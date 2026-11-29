@@ -39,6 +39,9 @@ describe("createWorkout legacy text parse", () => {
     vi.clearAllMocks();
     env.AI_FEATURES_ENABLED = "true";
     vi.mocked(storage.users.getUser).mockResolvedValue({ id: USER_ID, aiCoachEnabled: true, weightUnit: "kg", distanceUnit: "km" } as never);
+    // clearAllMocks keeps implementations, so the own-plan-day case's `true`
+    // would otherwise leak into later cases and skip their parse (#2334).
+    vi.mocked(storage.plans.ownsPlanDay).mockResolvedValue(false);
     vi.mocked(checkAiBudget).mockResolvedValue({ allowed: true, warning: false, currentCostCents: 0, limitCents: 200 });
     vi.mocked(parseExercisesFromText).mockResolvedValue(PARSED as never);
     vi.mocked(createWorkoutAndScheduleCoaching).mockResolvedValue({ id: "w1", exerciseSets: [] } as never);
