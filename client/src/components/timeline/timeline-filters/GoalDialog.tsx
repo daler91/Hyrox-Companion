@@ -1,6 +1,7 @@
 import { Loader2, Target } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CharacterCount } from "@/components/ui/character-count";
 import {
   Dialog,
   DialogContent,
@@ -50,9 +51,10 @@ export function GoalDialog({
             placeholder="e.g. complete hyrox in under 90 minutes, finish my first marathon sub-4h…"
             className="resize-none"
             rows={3}
+            aria-describedby="plan-goal-count"
             data-testid="input-plan-goal"
           />
-          <p className="text-xs text-muted-foreground text-right">{goalText.length}/500</p>
+          <CharacterCount id="plan-goal-count" value={goalText} max={500} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
