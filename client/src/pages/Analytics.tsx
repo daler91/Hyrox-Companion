@@ -19,7 +19,6 @@ import {
 import { Suspense, useMemo, useState } from "react";
 import { Link } from "wouter";
 
-import { ProgressTab } from "@/components/analytics/ProgressTab";
 import { TrainingOverviewTab } from "@/components/analytics/TrainingOverviewTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +72,12 @@ const RacePredictorTab = lazyWithReload(() =>
   import("@/components/analytics/RacePredictorTab").then((m) => ({
     default: m.RacePredictorTab,
   })),
+);
+// ProgressTab (Records + Progression sub-tabs) was the last non-default tab
+// still bundled eagerly: it pulled PersonalRecordsTab, ExerciseProgressionTab,
+// their charts and the progression helpers into every Analytics visit.
+const ProgressTab = lazyWithReload(() =>
+  import("@/components/analytics/ProgressTab").then((m) => ({ default: m.ProgressTab })),
 );
 const MafTrendTab = lazyWithReload(() =>
   import("@/components/analytics/MafTrendTab").then((m) => ({ default: m.MafTrendTab })),
@@ -299,7 +304,9 @@ export default function Analytics() {
         </TabsContent>
 
         <TabsContent value="progress" className="space-y-6">
-          <ProgressTab dateParams={dateParams} />
+          <Suspense fallback={<LoadingSpinner className="w-full py-12" />}>
+            <ProgressTab dateParams={dateParams} />
+          </Suspense>
         </TabsContent>
 
         <TabsContent value="sessions" className="space-y-6">

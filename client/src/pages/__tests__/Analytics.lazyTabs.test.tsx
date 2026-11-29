@@ -26,6 +26,9 @@ vi.mock("@/components/analytics/CategoryBreakdownTab", () => {
     "Failed to fetch dynamically imported module: /assets/CategoryBreakdownTab-0ld.js",
   );
 });
+vi.mock("@/components/analytics/ProgressTab", () => {
+  throw new TypeError("Failed to fetch dynamically imported module: /assets/ProgressTab-0ld.js");
+});
 vi.mock("@/components/analytics/FuellingTab", () => {
   throw new TypeError("Failed to fetch dynamically imported module: /assets/FuellingTab-0ld.js");
 });
@@ -82,6 +85,7 @@ describe("Analytics lazy tabs", () => {
   it.each([
     ["Coach Insights", "tab-coach-insights"],
     ["Breakdown", "tab-breakdown"],
+    ["Progress", "tab-progress"],
     ["Fuelling", "tab-fuelling"],
   ])("reloads the page when the %s tab's chunk is gone", async (_name, tabTestId) => {
     const user = userEvent.setup();
