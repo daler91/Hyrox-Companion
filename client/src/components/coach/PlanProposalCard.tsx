@@ -4,7 +4,16 @@ import type {
   PlanAdjustmentUpdatedFields,
   PlanProposalStatus,
 } from "@shared/schema";
-import { ArrowRight, CalendarClock, Check, ChevronDown, Loader2, Undo2, Wand2, XIcon } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarClock,
+  Check,
+  ChevronDown,
+  Loader2,
+  Undo2,
+  Wand2,
+  XIcon,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -149,8 +158,8 @@ function ChangeRow({ change, selection, notApplied = false }: ChangeRowProps) {
               id={switchId}
               checked={selection.included}
               onCheckedChange={() => {
-              selection.onToggle(change.planDayId);
-            }}
+                selection.onToggle(change.planDayId);
+              }}
               disabled={selection.disabled}
               aria-label={`Include ${change.dayLabel}`}
               data-testid={`switch-include-change-${change.planDayId}`}
@@ -162,11 +171,11 @@ function ChangeRow({ change, selection, notApplied = false }: ChangeRowProps) {
         {diffs.map((diff) => (
           <div key={diff.label} className="text-xs">
             <span className="font-medium text-muted-foreground">{diff.label}: </span>
-            <span className="line-through decoration-muted-foreground/60 text-muted-foreground break-words">
+            <del className="line-through decoration-muted-foreground/60 text-muted-foreground break-words">
               {diff.before}
-            </span>
+            </del>
             <ArrowRight className="inline h-3 w-3 mx-1 text-muted-foreground" aria-hidden="true" />
-            <span className="break-words">{diff.after}</span>
+            <ins className="no-underline break-words">{diff.after}</ins>
           </div>
         ))}
       </div>
@@ -199,14 +208,18 @@ function headerLabel(status: PlanProposalStatus, count: number, appliedCount: nu
   const days = `${count} ${count === 1 ? "day" : "days"}`;
   if (status === "pending") return `Proposed plan changes (${days})`;
   if (status === "applied") {
-    return appliedCount < count ? `Applied — ${appliedCount} of ${count} changes` : `Applied — ${days} updated`;
+    return appliedCount < count
+      ? `Applied — ${appliedCount} of ${count} changes`
+      : `Applied — ${days} updated`;
   }
   return CLOSED_LABELS[status];
 }
 
 function StatusIcon({ status }: { readonly status: PlanProposalStatus }) {
-  if (status === "applied") return <Check className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />;
-  if (status === "pending") return <Wand2 className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />;
+  if (status === "applied")
+    return <Check className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />;
+  if (status === "pending")
+    return <Wand2 className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />;
   return <XIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />;
 }
 
@@ -308,7 +321,13 @@ interface ProposalActionsProps {
   readonly onDismiss: (id: string) => void;
 }
 
-function ProposalActions({ proposal, isApplying, selectedIds, onApply, onDismiss }: ProposalActionsProps) {
+function ProposalActions({
+  proposal,
+  isApplying,
+  selectedIds,
+  onApply,
+  onDismiss,
+}: ProposalActionsProps) {
   const selected = selectedIds?.length ?? proposal.changes.length;
   return (
     <div className="flex items-center gap-2 pt-1">
@@ -316,8 +335,8 @@ function ProposalActions({ proposal, isApplying, selectedIds, onApply, onDismiss
         size="sm"
         className="min-h-11 md:min-h-8"
         onClick={() => {
-              onApply(proposal, selectedIds);
-            }}
+          onApply(proposal, selectedIds);
+        }}
         disabled={isApplying || selected === 0}
         aria-busy={isApplying}
         data-testid="button-apply-plan-proposal"
@@ -361,8 +380,8 @@ function UndoAction({ proposal, isUndoing, onUndo }: UndoActionProps) {
         variant="outline"
         className="min-h-11 md:min-h-8"
         onClick={() => {
-              onUndo(proposal);
-            }}
+          onUndo(proposal);
+        }}
         disabled={isUndoing}
         aria-busy={isUndoing}
         data-testid="button-undo-plan-proposal"
@@ -421,7 +440,8 @@ export function PlanProposalCard({
   // An undone proposal still names what its apply changed, so its folded
   // changes mark the ones the athlete left out, as an applied one's do.
   const decided = proposal.status === "applied" || proposal.status === "reverted";
-  const appliedIds = decided && proposal.appliedPlanDayIds ? new Set(proposal.appliedPlanDayIds) : undefined;
+  const appliedIds =
+    decided && proposal.appliedPlanDayIds ? new Set(proposal.appliedPlanDayIds) : undefined;
 
   return (
     <Card
