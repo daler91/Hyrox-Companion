@@ -203,8 +203,8 @@ where the plan's `80-90kg` → `80-198 lbs` bug lived, so the app does not need 
   - `cmToFtIn` / `ftInToCm`: height.
 - Rounding: `roundStoredWeight`, `roundStoredDistance`.
 - Per-row unit stamps (audit L4): `stampForPreferences`, `storedWeightToDisplay`,
-  `storedDistanceToDisplay`, `restampSetPatch`, with the private `parsedDistanceToMeters` and
-  `metersToStoredDistance`. The web wraps them in `lib/setDisplay.ts` (`toPreferenceScale`) and in
+  `storedDistanceToDisplay`, `restampSetPatch`, with the private `parsedDistanceToMeters` and the
+  exported `metersToStoredDistance`. The web wraps them in `lib/setDisplay.ts` (`toPreferenceScale`) and in
   the optimistic patch in `hooks/useExerciseSetsForOwner.ts:187`. The app needs both for Room rows
   and outbox replays, and has both: `ui/workout/SetUnits.kt` and `core/data/SetRestamp.kt` (see
   [Ports done](#ports-done)).
