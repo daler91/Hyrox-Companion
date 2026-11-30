@@ -31,19 +31,20 @@ import { EnergyBalanceCard } from "./nutrition/EnergyBalanceCard";
 import { FirstRunStarter } from "./nutrition/FirstRunStarter";
 import { FoodSearch } from "./nutrition/FoodSearch";
 import {
+  DeferredLogFoodDialog,
+  DeferredParsedMealReviewSheet,
   LazyCustomFoodDialog,
   LazyMealTargetDialog,
   LazyRecipeBuilderDialog,
   LazyTargetsDialog,
 } from "./nutrition/LazyNutritionDialogs";
 import { LogFoodActions } from "./nutrition/LogFoodActions";
-import { type LogDialogState, LogFoodDialog } from "./nutrition/LogFoodDialog";
+import type { LogDialogState } from "./nutrition/LogFoodDialog";
 import { MealSection } from "./nutrition/MealSection";
 import type { MealTargetDialogState } from "./nutrition/MealTargetDialog";
 import { MicronutrientPanel } from "./nutrition/MicronutrientPanel";
 import { MyFoodsSection } from "./nutrition/MyFoodsSection";
 import { NutritionInsightsPanel } from "./nutrition/NutritionInsightsPanel";
-import { ParsedMealReviewSheet } from "./nutrition/ParsedMealReviewSheet";
 import { QuickAddBar } from "./nutrition/QuickAddBar";
 import type { RecipePrefill } from "./nutrition/RecipeBuilderDialog";
 import { useQuickLog } from "./nutrition/useQuickLog";
@@ -443,7 +444,7 @@ export default function Nutrition() {
         <NutritionInsightsPanel />
       </div>
 
-      <LogFoodDialog
+      <DeferredLogFoodDialog
         state={dialog}
         date={date}
         onClose={() => setDialog(null)}
@@ -468,7 +469,7 @@ export default function Nutrition() {
         prefill={recipe.prefill ?? null}
         onClose={() => setRecipe({ open: false, id: null })}
       />
-      <ParsedMealReviewSheet
+      <DeferredParsedMealReviewSheet
         result={mealReview?.result ?? null}
         date={date}
         entryMethod={mealReview?.entryMethod ?? "nl"}
