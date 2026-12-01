@@ -15,11 +15,12 @@ export default function Landing() {
   const sectionRef = useInView();
 
   return (
-    <div className="min-h-screen bg-background" ref={sectionRef}>
+    <div className="min-h-screen bg-background scroll-smooth" ref={sectionRef}>
       <a href="#main-content" className="skip-to-content">
         Skip to main content
       </a>
       <style>{`
+        html { scroll-behavior: smooth; }
         .fade-up {
           opacity: 0;
           transform: translateY(24px);
