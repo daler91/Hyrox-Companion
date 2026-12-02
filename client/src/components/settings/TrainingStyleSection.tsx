@@ -23,40 +23,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-/** Maffetone's category question (audit M6); "" means "not answered". Values
- *  mirror MafCategory in shared/maf.ts. */
-export type MafCategoryInput = "" | import("@shared/maf").MafCategory;
-export type MafHrDataAvailableInput = "" | "yes" | "no";
+import {
+  getStyleLabel,
+  type MafCategoryInput,
+  type MafHrDataAvailableInput,
+  type StyleAuditEntry,
+} from "./trainingStyleModel";
 
-export interface StyleAuditEntry {
-  changedAtIso: string;
-  fromStyleId: string;
-  toStyleId: string;
-  recalculations: string[];
-}
-
-const STYLE_LABELS: Record<string, string> = {
-  balanced_default: "Balanced",
-  maf_method: "MAF Method",
-};
-
-export function getStyleLabel(styleId: string): string {
-  return STYLE_LABELS[styleId] ?? "Balanced";
-}
-
-export function buildRecalculationSummary(styleId: string): string[] {
-  const summary = [
-    "Coach recommendation prompt context switched to the selected style.",
-    "Future plan generation uses the updated style constraints.",
-    // The save's recompute request queues this refresh on the server (A1,
-    // CODEBASE_ANALYSIS_2026-10-03); it runs only when AI coaching is allowed.
-    "Saved Coach Insights refresh in the background for the new style.",
-  ];
-  if (styleId === "maf_method") {
-    summary.push("MAF heart-rate ceiling recomputed and baseline test reminder scheduled.");
-  }
-  return summary;
-}
+export type { MafCategoryInput, MafHrDataAvailableInput, StyleAuditEntry } from "./trainingStyleModel";
 
 interface TrainingStyleSectionProps {
   readonly trainingStyleId: string;
