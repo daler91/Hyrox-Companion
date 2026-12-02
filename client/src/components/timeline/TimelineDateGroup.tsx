@@ -94,10 +94,10 @@ function TimelineDateHeader({
 
   return (
     <div className={cn("flex items-center gap-3 mb-3 py-2", isTodayDate && "text-primary font-semibold")}>
-      <div className={`h-3 w-3 rounded-full ${getDotColor(isTodayDate, isPast)}`} />
-      <span className={cn("whitespace-nowrap", !isTodayDate && "text-muted-foreground")}>
+      <div className={`h-3 w-3 rounded-full ${getDotColor(isTodayDate, isPast)}`} aria-hidden="true" />
+      <h2 className={cn("whitespace-nowrap", !isTodayDate && "text-muted-foreground")}>
         {label}
-      </span>
+      </h2>
       {/* Wraps internally on narrow screens so the date label keeps one
           line and the fuelling chip / week / note controls stack instead. */}
       <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
