@@ -3,7 +3,7 @@ import { DEFAULT_NOTIFY_HOUR } from "@shared/notifyHours";
 import type {
   MafCategoryInput,
   MafHrDataAvailableInput,
-} from "@/components/settings/TrainingStyleSection";
+} from "@/components/settings/trainingStyleModel";
 import type { UserPreferences } from "@/lib/api";
 
 // The save mutation sends weeklyGoal as a number; local form state stores

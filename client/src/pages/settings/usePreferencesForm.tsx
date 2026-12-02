@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   buildRecalculationSummary,
   type StyleAuditEntry,
-} from "@/components/settings/TrainingStyleSection";
+} from "@/components/settings/trainingStyleModel";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { api, QUERY_KEYS, type UserPreferences } from "@/lib/api";
