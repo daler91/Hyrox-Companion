@@ -26,6 +26,10 @@ vi.mock("@/components/analytics/CategoryBreakdownTab", () => {
     "Failed to fetch dynamically imported module: /assets/CategoryBreakdownTab-0ld.js",
   );
 });
+// Progress became a lazy tab too; its chunk can go missing the same way.
+vi.mock("@/components/analytics/ProgressTab", () => {
+  throw new TypeError("Failed to fetch dynamically imported module: /assets/ProgressTab-0ld.js");
+});
 vi.mock("@/components/analytics/FuellingTab", () => {
   throw new TypeError("Failed to fetch dynamically imported module: /assets/FuellingTab-0ld.js");
 });
@@ -83,6 +87,7 @@ describe("Analytics lazy tabs", () => {
     ["Coach Insights", "tab-coach-insights"],
     ["Breakdown", "tab-breakdown"],
     ["Fuelling", "tab-fuelling"],
+    ["Progress", "tab-progress"],
   ])("reloads the page when the %s tab's chunk is gone", async (_name, tabTestId) => {
     const user = userEvent.setup();
     renderAnalytics();
