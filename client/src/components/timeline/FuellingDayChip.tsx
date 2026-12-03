@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { computeTargetProgress } from "@/pages/nutrition/utils";
+import { computeTargetProgress } from "@/pages/nutrition/targetProgress";
 
 /**
  * Compact per-day fuelling chip for the Timeline date header (Phase 2 of the
