@@ -544,7 +544,6 @@ function MuscleCoverageTile({
     <div
       className={cn("rounded-md border p-3 text-sm", tone.tileClass)}
       data-testid={`muscle-tile-${muscle.muscle}`}
-      title={`${muscle.label}: ${tone.label}`}
     >
       <div className="flex min-h-10 items-start justify-between gap-2">
         <p className="font-semibold leading-tight text-foreground">{muscle.label}</p>
