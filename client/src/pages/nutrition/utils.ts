@@ -1,8 +1,10 @@
 import { round1 } from "@shared/numeric";
 import { emptyTotals, KCAL_PER_G, roundMacros, scaleNutrition } from "@shared/nutritionScaling";
-import type { Food, MicroSummaryRow, NutritionMacroTotals, NutritionTarget } from "@shared/schema";
+import type { Food, MicroSummaryRow, NutritionMacroTotals } from "@shared/schema";
 import type { MealType } from "@shared/schema/enums";
 import { MICRO_DISPLAY_DEFS } from "@shared/schema/micros";
+
+import { computeTargetProgress, type TargetLike, type TargetProgressRow } from "./targetProgress";
 
 const YMD = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
@@ -181,52 +183,7 @@ export const MACRO_TARGET_FIELDS = [
 ] as const;
 export type MacroTargetFieldKey = (typeof MACRO_TARGET_FIELDS)[number]["key"];
 
-/** One macro's progress toward its target (FR-5.2). `pct` is uncapped (can exceed 100). */
-export interface TargetProgressRow {
-  key: "calories" | "protein" | "carb" | "fat";
-  label: string;
-  value: number;
-  target: number;
-  pct: number;
-  remaining: number;
-}
-
-const TARGET_FIELDS = [
-  { key: "calories", targetKey: "calories", label: "Calories" },
-  { key: "protein", targetKey: "proteinG", label: "Protein" },
-  { key: "carb", targetKey: "carbG", label: "Carbs" },
-  { key: "fat", targetKey: "fatG", label: "Fat" },
-] as const;
-
-/** The macro fields any target shape must carry to drive progress (a baseline
- *  `NutritionTarget` or a day's periodised `EffectiveTargetSummary`). */
-export type TargetLike = Pick<NutritionTarget, "calories" | "proteinG" | "carbG" | "fatG">;
-
-/**
- * Today's totals against the current target, one row per macro the user has set
- * a goal for (unset/zero goals are skipped). Display-only; pure.
- */
-export function computeTargetProgress(
-  totals: NutritionMacroTotals,
-  target: TargetLike | null,
-): TargetProgressRow[] {
-  if (!target) return [];
-  const rows: TargetProgressRow[] = [];
-  for (const f of TARGET_FIELDS) {
-    const goal = target[f.targetKey];
-    if (goal == null || goal <= 0) continue;
-    const value = totals[f.key];
-    rows.push({
-      key: f.key,
-      label: f.label,
-      value,
-      target: goal,
-      pct: Math.round((value / goal) * 100),
-      remaining: round1(goal - value),
-    });
-  }
-  return rows;
-}
+export { computeTargetProgress, type TargetLike, type TargetProgressRow } from "./targetProgress";
 
 /** One macro's "effect on the day": today's running total, this serving's
  *  addition, and where that lands against the goal. Percentages are uncapped. */

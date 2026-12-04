@@ -37,7 +37,7 @@ import {
   useIsOnboardingCompleted,
 } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { useFuellingRange } from "@/hooks/useNutrition";
+import { useFuellingRange } from "@/hooks/useFuellingRange";
 import { useTimelineState } from "@/hooks/useTimelineState";
 import { getTodayString } from "@/lib/dateUtils";
 import { featureFlags } from "@/lib/featureFlags";
