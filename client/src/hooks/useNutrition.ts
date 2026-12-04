@@ -12,7 +12,6 @@ import type {
   FoodServing,
   FoodWithPortionMemory,
   FoodWithServingsResponse,
-  FuellingRangeResponse,
   MealTarget,
   MealType,
   MicroSummaryResponse,
@@ -32,7 +31,7 @@ import type {
   UpsertMealTargetInput,
   UpsertNutritionTargetInput,
 } from "@shared/schema";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -359,23 +358,7 @@ export function useBlockView(from: string, to: string, enabled = true) {
   });
 }
 
-/**
- * Per-day fuelling progress over a date range, for the Timeline home-screen chips
- * (Phase 2). One request for the rows on screen. `refetchOnMount` keeps the
- * chips fresh when returning to the Timeline after logging elsewhere. The range
- * moves as the athlete scrolls (PF7, CODEBASE_ANALYSIS_2026-10-03), so the last
- * range's days stay up while the next loads rather than every chip blinking out.
- */
-export function useFuellingRange(from: string, to: string, enabled = true) {
-  return useQuery<FuellingRangeResponse>({
-    queryKey: QUERY_KEYS.nutritionRange(from, to),
-    queryFn: () => api.nutrition.getFuellingRange(from, to),
-    enabled: enabled && from.length > 0 && to.length > 0,
-    staleTime: 60_000,
-    refetchOnMount: true,
-    placeholderData: keepPreviousData,
-  });
-}
+export { useFuellingRange } from "./useFuellingRange";
 
 // --- Phase 4: natural-language meal logging ---------------------------------
 
