@@ -203,6 +203,14 @@ export function LogWorkoutStepperLayout(props: LogWorkoutStepperLayoutProps) {
       />
 
       <StepIndicator current={step} onJump={setStep} />
+      <span
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-testid="stepper-step-announcement"
+      >
+        Step {step} of 3: {STEP_LABELS[step]}
+      </span>
 
       <div className="mt-6">
         {step === 1 && (
