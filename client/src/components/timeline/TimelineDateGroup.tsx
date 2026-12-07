@@ -1,13 +1,21 @@
 import { useDroppable } from "@dnd-kit/core";
-import type { FuellingDayPoint, PersonalRecord,TimelineAnnotation, TimelineEntry } from "@shared/schema";
-import { format, isBefore,isToday, isTomorrow, isYesterday, parseISO } from "date-fns";
+import type {
+  FuellingDayPoint,
+  PersonalRecord,
+  TimelineAnnotation,
+  TimelineEntry,
+} from "@shared/schema";
+import { format, isBefore, isToday, isTomorrow, isYesterday, parseISO } from "date-fns";
 import { StickyNote } from "lucide-react";
 import React, { forwardRef } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { getBulkDeleteSelectionKey, isTimelineEntryBulkDeletable } from "@/hooks/workout-actions/bulkDelete";
+import {
+  getBulkDeleteSelectionKey,
+  isTimelineEntryBulkDeletable,
+} from "@/hooks/workout-actions/bulkDelete";
 import { cn } from "@/lib/utils";
 
 import { FuellingDayChip } from "./FuellingDayChip";
@@ -48,7 +56,6 @@ function getDateLabel(dateObj: Date) {
   if (isYesterday(dateObj)) return "Yesterday";
   return format(dateObj, "EEEE, MMM d");
 }
-
 
 function getDotColor(isTodayDate: boolean, isPast: boolean) {
   if (isTodayDate) return "bg-primary";
@@ -93,10 +100,18 @@ function TimelineDateHeader({
     : "opacity-100 md:opacity-0 md:group-hover/date:opacity-100 transition-opacity";
 
   return (
-    <div className={cn("flex items-center gap-3 mb-3 py-2", isTodayDate && "text-primary font-semibold")}>
-      <div className={`h-3 w-3 rounded-full ${getDotColor(isTodayDate, isPast)}`} aria-hidden="true" />
+    <div
+      className={cn(
+        "flex items-center gap-3 mb-3 py-2",
+        isTodayDate && "text-primary font-semibold",
+      )}
+    >
+      <div
+        className={`h-3 w-3 rounded-full ${getDotColor(isTodayDate, isPast)}`}
+        aria-hidden="true"
+      />
       <h2 className={cn("whitespace-nowrap", !isTodayDate && "text-muted-foreground")}>
-        {label}
+        <time dateTime={date}>{label}</time>
       </h2>
       {/* Wraps internally on narrow screens so the date label keeps one
           line and the fuelling chip / week / note controls stack instead. */}
@@ -122,7 +137,10 @@ function TimelineDateHeader({
                   aria-label={`Log a note for ${label}`}
                   data-testid={`button-add-annotation-${date}`}
                 >
-                  <StickyNote className={cn("h-3.5 w-3.5", isTodayDate ? "mr-1" : "sm:mr-1")} aria-hidden="true" />
+                  <StickyNote
+                    className={cn("h-3.5 w-3.5", isTodayDate ? "mr-1" : "sm:mr-1")}
+                    aria-hidden="true"
+                  />
                   <span className={isTodayDate ? undefined : "hidden sm:inline"}>Note</span>
                 </Button>
               </TooltipTrigger>
@@ -171,7 +189,11 @@ const TimelineDateGroupComponent = forwardRef<HTMLDivElement, TimelineDateGroupP
     // Register as a drop target so a draggable timeline card can be released
     // on the date heading or the space below its entries. `data.date` is
     // read back in the DndContext's onDragEnd handler to fire the move.
-    const { setNodeRef: setDropNodeRef, isOver, active } = useDroppable({
+    const {
+      setNodeRef: setDropNodeRef,
+      isOver,
+      active,
+    } = useDroppable({
       id: `timeline-date:${date}`,
       data: { date },
     });
@@ -179,8 +201,8 @@ const TimelineDateGroupComponent = forwardRef<HTMLDivElement, TimelineDateGroupP
     // The card itself knows its origin date (entry.data.entry.date) — we
     // only want to highlight drop targets that would actually change the
     // date, not the group the card came from.
-    const activeEntryDate =
-      (active?.data?.current as { entry?: { date?: string } } | undefined)?.entry?.date;
+    const activeEntryDate = (active?.data?.current as { entry?: { date?: string } } | undefined)
+      ?.entry?.date;
     const isDropTarget = isOver && activeEntryDate && activeEntryDate !== date;
 
     // Defensive: an empty date group with no annotations should not render a
@@ -269,7 +291,7 @@ const TimelineDateGroupComponent = forwardRef<HTMLDivElement, TimelineDateGroupP
         </div>
       </div>
     );
-  }
+  },
 );
 
 TimelineDateGroupComponent.displayName = "TimelineDateGroup";
