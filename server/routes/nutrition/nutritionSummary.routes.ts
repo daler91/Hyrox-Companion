@@ -241,7 +241,8 @@ async function handleDailySummary(req: Request, res: Response): Promise<void> {
   const base = buildDailySummary(logDate, rows);
   const [effectiveTarget, energy] = await Promise.all([
     resolveEffectiveTarget(userId, logDate),
-    resolveDayEnergy(userId, logDate, base.totals.calories),
+    // Reuse the user row read above instead of re-reading it (⚡ Bolt).
+    resolveDayEnergy(userId, logDate, base.totals.calories, user ?? null),
   ]);
   // Per-meal fuel targets ride on the day's effective target; gated on one
   // existing so flat-target / no-target users pay nothing extra.

@@ -90,4 +90,17 @@ describe("resolveDayEnergy", () => {
     expect(out?.activeKcal).toBe(0);
     expect(out?.reasonCodes).toContain("no_training_logged");
   });
+  it("uses a preloaded user row instead of reading it again", async () => {
+    const out = await resolveDayEnergy("u1", "2026-06-11", 2000, makeUser());
+
+    expect(storage.users.getUser).not.toHaveBeenCalled();
+    expect(storage.analytics.getWorkoutLogsByDateRange).toHaveBeenCalledWith("u1", "2026-06-11", "2026-06-11");
+    expect(out?.bmrKcal).toBe(1730);
+  });
+
+  it("treats a preloaded null user as not found without any reads", async () => {
+    expect(await resolveDayEnergy("u1", "2026-06-11", 2000, null)).toBeNull();
+    expect(storage.users.getUser).not.toHaveBeenCalled();
+    expect(storage.analytics.getWorkoutLogsByDateRange).not.toHaveBeenCalled();
+  });
 });
