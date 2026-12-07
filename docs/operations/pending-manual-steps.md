@@ -100,7 +100,7 @@ complete` in 1.1 s). The dashboard and `plan` checks below passed; the build
   ```
 
   - **CLI version:** `railway config` needs a recent CLI, and the `railway`
-    SDK the repo pins (3.13.1 then, 3.17.0 now) refuses to evaluate the file
+    SDK the repo pins (3.13.1 then, 3.20.3 now) refuses to evaluate the file
     under a CLI older than 5.42.1.
   - **Windows:** that version check runs `process.env._ || "railway"` through
     Node, which cannot start the npm `railway.cmd` / `railway.ps1` shims, so it

@@ -57,7 +57,8 @@ Use this checklist whenever adding a new training methodology so implementation 
   `validateMafTransition()` in `server/routes/preferences.ts` does for `maf_method`.
 - Support style switching in settings with a confirmation message. In
   `client/src/components/settings/TrainingStyleSection.tsx` that means the `SelectItem`
-  list, `STYLE_LABELS`, `getStyleConstraintText()` and `buildRecalculationSummary()`.
+  list and `getStyleConstraintText()`, and in `trainingStyleModel.ts` next to it,
+  `STYLE_LABELS` and `buildRecalculationSummary()`.
   Unknown ids render as "Balanced" in all of these, as they do in the coach panel's
   `activeStyleLabel` ternary (`client/src/components/CoachPanel.tsx`), which also needs
   the new label.
