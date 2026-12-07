@@ -657,7 +657,7 @@ model: it has its own input types, filled by adapters (see [Ports done](#ports-d
 ### `shared/schema/micros.ts` (part of `schema*`)
 
 `MICRO_DISPLAY_DEFS` is data: key, label, unit and RDI for 14 micronutrients. The web uses it only
-for the micronutrient preview in Log Food (`pages/nutrition/utils.ts:103`). It shipped with the
+for the micronutrient preview in Log Food (`pages/nutrition/utils.ts:104`). It shipped with the
 app's Log Food preview (Wave 6): `core/nutrition/Micros.kt`, pinned by the `micros.constants`
 fixture, so the app's %RDI matches the server's `GET /api/v1/nutrition/micros`.
 
