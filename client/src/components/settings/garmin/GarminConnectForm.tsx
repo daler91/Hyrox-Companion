@@ -29,9 +29,15 @@ export function GarminConnectForm({
   const [showPassword, setShowPassword] = useState(false);
   const canConnect = Boolean(email) && Boolean(password) && !isConnecting && !garminLoading;
 
+  const passwordToggleLabel = showPassword ? "Hide password" : "Show password";
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (canConnect) onConnect();
+  };
+
+  const togglePasswordVisibility = () => {
+    setShowPassword((prev) => !prev);
   };
 
   return (
@@ -93,8 +99,8 @@ export function GarminConnectForm({
                   variant="ghost"
                   size="icon"
                   className="absolute right-0 top-0 h-full w-10 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={togglePasswordVisibility}
+                  aria-label={passwordToggleLabel}
                   data-testid="button-toggle-password-visibility"
                 >
                   {showPassword ? (
@@ -105,7 +111,7 @@ export function GarminConnectForm({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                <p>{showPassword ? "Hide password" : "Show password"}</p>
+                <p>{passwordToggleLabel}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
