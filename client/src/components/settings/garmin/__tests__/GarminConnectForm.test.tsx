@@ -95,4 +95,22 @@ describe("GarminConnectForm", () => {
     await user.keyboard("{Enter}");
     expect(props.onConnect).not.toHaveBeenCalled();
   });
+
+  it("toggles password visibility when the eye icon is clicked", async () => {
+    const user = userEvent.setup();
+    renderForm({ password: "secret" });
+
+    const passwordInput = screen.getByTestId("input-garmin-password");
+    const toggleButton = screen.getByTestId("button-toggle-password-visibility");
+
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(toggleButton).toHaveAttribute("aria-label", "Show password");
+
+    await user.click(toggleButton);
+    expect(passwordInput).toHaveAttribute("type", "text");
+    expect(toggleButton).toHaveAttribute("aria-label", "Hide password");
+
+    await user.click(toggleButton);
+    expect(passwordInput).toHaveAttribute("type", "password");
+  });
 });
