@@ -1,9 +1,11 @@
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { useState } from "react";
 
 import { GarminIcon } from "@/components/icons/GarminIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface GarminConnectFormProps {
   readonly email: string;
@@ -24,11 +26,18 @@ export function GarminConnectForm({
   isConnecting,
   onConnect,
 }: GarminConnectFormProps) {
+  const [showPassword, setShowPassword] = useState(false);
   const canConnect = Boolean(email) && Boolean(password) && !isConnecting && !garminLoading;
+
+  const passwordToggleLabel = showPassword ? "Hide password" : "Show password";
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (canConnect) onConnect();
+  };
+
+  const togglePasswordVisibility = () => {
+    setShowPassword((prev) => !prev);
   };
 
   return (
@@ -68,18 +77,45 @@ export function GarminConnectForm({
       </div>
       <div className="space-y-2">
         <Label htmlFor="garmin-password">Garmin password</Label>
-        <Input
-          id="garmin-password"
-          type="password"
-          autoComplete="off"
-          placeholder="********"
-          value={password}
-          onChange={(event) => onPasswordChange(event.target.value)}
-          disabled={isConnecting || garminLoading}
-          required
-          aria-required="true"
-          data-testid="input-garmin-password"
-        />
+        <div className="relative">
+          <Input
+            id="garmin-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="off"
+            placeholder="********"
+            value={password}
+            onChange={(event) => onPasswordChange(event.target.value)}
+            disabled={isConnecting || garminLoading}
+            required
+            aria-required="true"
+            className="pr-10"
+            data-testid="input-garmin-password"
+          />
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-full w-10 text-muted-foreground hover:text-foreground"
+                  onClick={togglePasswordVisibility}
+                  aria-label={passwordToggleLabel}
+                  data-testid="button-toggle-password-visibility"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{passwordToggleLabel}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
       </div>
       <Button
         type="submit"
