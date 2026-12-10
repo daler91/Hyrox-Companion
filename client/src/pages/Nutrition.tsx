@@ -355,7 +355,7 @@ export default function Nutrition() {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold">Nutrition</h1>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1" role="group" aria-label="Date navigation">
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>

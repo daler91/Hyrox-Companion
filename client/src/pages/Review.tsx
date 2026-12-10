@@ -68,7 +68,7 @@ export default function Review() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" role="group" aria-label="Week navigation">
           {review?.isCurrentWeek && (
             <Badge variant="secondary" data-testid="weekly-review-in-progress">
               In progress
@@ -122,6 +122,9 @@ export default function Review() {
           </TooltipProvider>
         </div>
       </div>
+      <span role="status" aria-live="polite" className="sr-only" data-testid="week-announcement">
+        {review ? `Viewing week of ${formatWeekRange(review.weekStart, review.weekEnd)}` : ""}
+      </span>
 
       {isLoading && !review && <LoadingSpinner />}
 
