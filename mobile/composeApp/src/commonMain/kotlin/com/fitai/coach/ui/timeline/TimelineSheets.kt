@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,17 +32,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fitai.coach.core.api.generated.PatchPlansDaysByDayIdStatusRequest.SkipReason
-import com.fitai.coach.core.api.generated.PlanDayRecoveryMoveOption
-import com.fitai.coach.core.api.generated.PlanDayRecoveryPreview
 import com.fitai.coach.core.api.generated.TimelineCoachNotes
 import com.fitai.coach.core.api.generated.TimelineEntry
-import com.fitai.coach.core.data.RecoveryAction
 import com.fitai.coach.core.dates.addDaysToIsoDate
 import com.fitai.coach.ui.components.ButtonSize
 import com.fitai.coach.ui.components.ButtonVariant
@@ -53,10 +55,7 @@ import com.fitai.coach.ui.components.FitaiChip
 import com.fitai.coach.ui.components.FitaiDateField
 import com.fitai.coach.ui.components.FitaiDialog
 import com.fitai.coach.ui.components.FitaiTextField
-import com.fitai.coach.ui.components.LoadingState
 import com.fitai.coach.ui.components.RpeSelector
-import com.fitai.coach.ui.format.shortDate
-import com.fitai.coach.ui.format.shortWeekday
 import com.fitai.coach.ui.format.weekdayDate
 import com.fitai.coach.ui.fuelling.FuellingPlanPanel
 import com.fitai.coach.ui.fuelling.PlanFuelling
@@ -64,6 +63,7 @@ import com.fitai.coach.ui.icons.generated.LucideIcons
 import com.fitai.coach.ui.planday.PriorityTier
 import com.fitai.coach.ui.theme.FitaiTheme
 import com.fitai.coach.ui.theme.Radius
+import com.fitai.coach.ui.theme.Sizes
 import com.fitai.coach.ui.theme.Spacing
 import com.fitai.coach.ui.workout.StatTile
 
@@ -338,8 +338,8 @@ data class LogActions(
     val onComplete: (rpe: Int?, notes: String) -> Unit,
     val onAskCoach: () -> Unit,
     val onSkip: () -> Unit,
-    /** Fit a missed session back in or let it go; null when that isn't on offer. */
-    val onRecover: (() -> Unit)?,
+    /** Opens the recovery sheet on the way forward tapped for a missed session; null when that isn't on offer. */
+    val onRecover: ((RecoveryOption) -> Unit)?,
     val onEdit: () -> Unit,
 )
 
@@ -355,23 +355,31 @@ fun LogSheet(session: SheetSession, actions: LogActions, onDismiss: () -> Unit) 
     var notes by rememberSaveable(entry.id) { mutableStateOf(entry.notes.orEmpty()) }
     SessionSheet(onDismiss) {
         SheetHeader(session, onDismiss)
-        actions.onRecover?.let { recover ->
-            Text(recoveryPrompt(entry), style = FitaiTheme.typography.body, color = FitaiTheme.colors.text)
-            FitaiButton("Fit it back in or let it go", onClick = recover, variant = ButtonVariant.Secondary)
-        }
+        actions.onRecover?.let { recover -> MissedRecoveryPrompt(entry, recover) }
         TargetTiles(entry)
         PriorityControl(session)
         WhyThisWorkout(entry)
         FuellingPlanPanel(entry, session.fuelling)
         WorkoutSection(session)
         SheetSection("Effort & notes", LucideIcons.Gauge) {
-            RpeSelector(rpe, { rpe = it })
-            FitaiTextField(value = notes, onValueChange = { notes = it }, label = "Notes", singleLine = false)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+                HowHardLabel()
+                RpeSelector(rpe, { rpe = it }, compact = true)
+            }
+            FitaiTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = "Notes",
+                placeholder = "How did it feel? Anything the coach should know?",
+                singleLine = false,
+            )
         }
+        HorizontalDivider(color = FitaiTheme.colors.border)
         FitaiButton(
             "Complete workout",
             onClick = { actions.onComplete(rpe, notes) },
             size = ButtonSize.Lg,
+            leadingIcon = LucideIcons.Check,
             modifier = Modifier.fillMaxWidth(),
         )
         SheetAction(ASK_COACH, LucideIcons.MessageSquare, actions.onAskCoach, ButtonVariant.Secondary)
@@ -380,12 +388,30 @@ fun LogSheet(session: SheetSession, actions: LogActions, onDismiss: () -> Unit) 
     }
 }
 
-private fun recoveryPrompt(entry: TimelineEntry): String = when {
-    entry.recovery == TimelineEntry.Recovery.Folded -> "Missed again after it was moved. What now?"
-    entry.priority == TimelineEntry.Priority.Key -> "A key session — worth fitting back in."
-    entry.priority == TimelineEntry.Priority.Optional -> "An optional session — fine to let this one go."
-    else -> "Fit it back in, or let it go?"
+/** "HOW HARD? (optional)" over the effort grid (RpePrompt): small capitals behind a gauge, the aside in ordinary case. */
+@Composable
+private fun HowHardLabel() {
+    val colors = FitaiTheme.colors
+    val type = FitaiTheme.typography
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+        Icon(LucideIcons.Gauge, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(LABEL_ICON))
+        Text(
+            "HOW HARD?",
+            style = type.caption.copy(fontWeight = FontWeight.Medium, letterSpacing = LABEL_TRACKING),
+            color = colors.textMuted,
+            modifier = Modifier.semantics {
+                heading()
+                contentDescription = "How hard? Optional"
+            },
+        )
+        Text("(optional)", style = type.caption, color = colors.textMuted, modifier = Modifier.clearAndSetSemantics {})
+    }
 }
+
+private val LABEL_ICON = 14.dp
+
+/** The web's tracking-wide on a small-capitals label. */
+private val LABEL_TRACKING = 0.4.sp
 
 /** What a skipped session's sheet offers (SkippedActions). */
 data class SkippedActions(val onUndo: () -> Unit, val onAskCoach: () -> Unit, val onDelete: () -> Unit)
@@ -443,7 +469,7 @@ fun MoveDateSheet(entry: TimelineEntry, today: String, onMove: (String) -> Unit,
                 supportingText = if (entry.workoutLogId != null) "A logged workout can move up to tomorrow." else null,
             )
             FitaiButton("Move", onClick = { onMove(date) }, enabled = canMoveTo(entry, date, tomorrow), modifier = Modifier.fillMaxWidth())
-            FitaiButton("Cancel", onClick = onDismiss, variant = ButtonVariant.Ghost, modifier = Modifier.fillMaxWidth())
+            FitaiButton("Cancel", onClick = onDismiss, variant = ButtonVariant.Secondary, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -456,184 +482,84 @@ private val SKIP_REASONS = listOf(
 )
 
 /**
- * "Skip this workout?" with an optional reason, and moving it instead: most
- * skips are a scheduling problem (SkipConfirmDialog).
+ * "Skip this workout?" (SkipConfirmDialog): an optional reason as pills, then
+ * moving it instead, since most skips are a scheduling problem, and only then
+ * the skip itself with cancel under it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SkipSheet(entry: TimelineEntry, today: String, onConfirm: (SkipReason?) -> Unit, onMove: (String) -> Unit, onDismiss: () -> Unit) {
     var reason by remember(entry.id) { mutableStateOf<SkipReason?>(null) }
-    var pickedDate by remember(entry.id) { mutableStateOf("") }
-    val tomorrow = addDaysToIsoDate(today, 1)
+    val colors = FitaiTheme.colors
+    val type = FitaiTheme.typography
     FitaiBottomSheet(onDismissRequest = onDismiss) {
         SheetBody {
             Text(
                 "Skip this workout?",
-                style = FitaiTheme.typography.h2,
-                color = FitaiTheme.colors.text,
-                modifier = Modifier.semantics {
-                    heading()
-                },
+                style = type.h2,
+                color = colors.text,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().semantics { heading() },
             )
             Text(
                 "This will mark \"${entry.focus}\" as skipped. You can still go back and complete it later if needed.",
-                style = FitaiTheme.typography.body,
-                color = FitaiTheme.colors.textMuted,
+                style = type.bodySm,
+                color = colors.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text("Why? (optional)", style = FitaiTheme.typography.label, color = FitaiTheme.colors.textMuted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                SKIP_REASONS.forEach { (value, label) ->
-                    FitaiChip(label, selected = reason == value, onClick = { reason = if (reason == value) null else value })
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                    Text("Why?", style = type.bodySm.copy(fontWeight = FontWeight.Medium), color = colors.text)
+                    Text("(optional)", style = type.bodySm, color = colors.textMuted)
                 }
-            }
-            FitaiButton("Skip workout", onClick = { onConfirm(reason) }, variant = ButtonVariant.Danger, modifier = Modifier.fillMaxWidth())
-            if (entry.planDayId != null) {
-                HorizontalDivider(color = FitaiTheme.colors.border)
-                Text("Instead of skipping", style = FitaiTheme.typography.label, color = FitaiTheme.colors.text)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                    skipMoves(today).filter { canMoveTo(entry, it.date, tomorrow) }.forEach { move ->
-                        FitaiButton(move.label, onClick = { onMove(move.date) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+                    SKIP_REASONS.forEach { (value, label) ->
+                        FitaiChip(
+                            label,
+                            selected = reason == value,
+                            onClick = { reason = if (reason == value) null else value },
+                            shape = CircleShape,
+                        )
                     }
                 }
-                FitaiDateField(pickedDate, { pickedDate = it }, "Move to a specific date", minDate = MIN_MOVE_DATE)
-                FitaiButton(
-                    "Move",
-                    onClick = { onMove(pickedDate) },
-                    variant = ButtonVariant.Secondary,
-                    enabled = canMoveTo(entry, pickedDate, tomorrow),
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
-            FitaiButton("Cancel", onClick = onDismiss, variant = ButtonVariant.Ghost, modifier = Modifier.fillMaxWidth())
+            if (entry.planDayId != null) {
+                HorizontalDivider(color = colors.border)
+                MoveInstead(entry, today, onMove)
+            }
+            FitaiButton("Skip workout", onClick = { onConfirm(reason) }, modifier = Modifier.fillMaxWidth())
+            FitaiButton("Cancel", onClick = onDismiss, variant = ButtonVariant.Secondary, modifier = Modifier.fillMaxWidth())
         }
     }
 }
 
-private enum class RecoveryChoice { Fold, Shorten, LetGo }
-
-/** "Missed: {focus}": fold it into another day, shorten it, or let it go. */
+/** "Instead of skipping": tomorrow or next week in one tap, or a date of the athlete's choosing with Move beside it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RecoverySheet(state: RecoveryState, onAction: (RecoveryAction) -> Unit, onDismiss: () -> Unit) {
-    val colors = FitaiTheme.colors
-    val type = FitaiTheme.typography
-    FitaiBottomSheet(onDismissRequest = onDismiss) {
-        SheetBody {
-            val entry = when (state) {
-                is RecoveryState.Loading -> state.entry
-                is RecoveryState.Ready -> state.entry
-                is RecoveryState.Failed -> state.entry
-            }
-            Text("Missed: ${entry.focus}", style = type.h2, color = colors.text, modifier = Modifier.semantics { heading() })
-            when (state) {
-                is RecoveryState.Loading -> LoadingState(message = "Working out what each option does to your plan…")
-                is RecoveryState.Failed -> {
-                    Text(state.message, style = type.body, color = colors.danger)
-                    FitaiButton("Close", onClick = onDismiss, variant = ButtonVariant.Secondary)
-                }
-                is RecoveryState.Ready -> RecoveryOptions(state.preview, state.saving, onAction)
+private fun MoveInstead(entry: TimelineEntry, today: String, onMove: (String) -> Unit) {
+    var pickedDate by remember(entry.id) { mutableStateOf("") }
+    val tomorrow = addDaysToIsoDate(today, 1)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+        Text(
+            "Instead of skipping",
+            style = FitaiTheme.typography.bodySm.copy(fontWeight = FontWeight.Medium),
+            color = FitaiTheme.colors.text,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+            skipMoves(today).filter { canMoveTo(entry, it.date, tomorrow) }.forEach { move ->
+                FitaiButton(move.label, onClick = { onMove(move.date) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
             }
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RecoveryOptions(preview: PlanDayRecoveryPreview, saving: Boolean, onAction: (RecoveryAction) -> Unit) {
-    val colors = FitaiTheme.colors
-    val type = FitaiTheme.typography
-    val recommended = when (preview.recommendation.action) {
-        PlanDayRecoveryPreview.Recommendation.Action.Shorten -> RecoveryChoice.Shorten
-        PlanDayRecoveryPreview.Recommendation.Action.LetGo -> RecoveryChoice.LetGo
-        else -> RecoveryChoice.Fold
-    }
-    var choice by remember(preview.planDayId) { mutableStateOf(recommended) }
-    var targetDate by remember(preview.planDayId) { mutableStateOf(preview.recommendation.targetDate) }
-
-    Text(preview.recommendation.reason, style = type.body, color = colors.textMuted)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-        OptionChip("Fold into another day", RecoveryChoice.Fold, preview.fold.available, choice == RecoveryChoice.Fold, recommended) {
-            choice = RecoveryChoice.Fold
-            targetDate = preview.fold.suggestedDate
-        }
-        OptionChip("Shorten it", RecoveryChoice.Shorten, preview.shorten.available, choice == RecoveryChoice.Shorten, recommended) {
-            choice = RecoveryChoice.Shorten
-            targetDate = preview.shorten.suggestedDate
-        }
-        OptionChip("Let it go", RecoveryChoice.LetGo, true, choice == RecoveryChoice.LetGo, recommended) { choice = RecoveryChoice.LetGo }
-    }
-    val move: PlanDayRecoveryMoveOption? = when (choice) {
-        RecoveryChoice.Fold -> preview.fold
-        else -> null
-    }
-    val targets = move?.targets ?: if (choice == RecoveryChoice.Shorten) preview.shorten.targets else emptyList()
-    val unavailable = move?.unavailableReason ?: if (choice == RecoveryChoice.Shorten) preview.shorten.unavailableReason else null
-    unavailable?.let { Text(it, style = type.bodySm, color = colors.textMuted) }
-    if (targets.isNotEmpty()) {
-        Text("Which day?", style = type.label, color = colors.textMuted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-            targets.forEach { target ->
-                FitaiChip(
-                    "${shortWeekday(target.date)} ${shortDate(target.date)}",
-                    selected = targetDate == target.date,
-                    onClick = { targetDate = target.date },
-                )
-            }
-        }
-        targets.firstOrNull { it.date == targetDate }?.let { Text(it.impact.summary, style = type.bodySm, color = colors.textMuted) }
-    } else if (choice == RecoveryChoice.LetGo) {
-        Text(preview.letGo.impact.summary, style = type.bodySm, color = colors.textMuted)
-        preview.letGo.impact.followOn?.takeIf { it.isNotEmpty() }?.let { FollowOnList(it) }
-    }
-
-    val action: RecoveryAction? = when (choice) {
-        RecoveryChoice.Fold -> targetDate?.let { RecoveryAction.Fold(it) }
-        RecoveryChoice.Shorten -> targetDate?.let { RecoveryAction.Shorten(it) }
-        RecoveryChoice.LetGo -> RecoveryAction.LetGo
-    }
-    val label = when {
-        action == null -> "Choose a day"
-        choice == RecoveryChoice.Fold -> "Fold into ${shortWeekday(targetDate!!)}"
-        choice == RecoveryChoice.Shorten -> "Shorten and move to ${shortWeekday(targetDate!!)}"
-        else -> "Let it go"
-    }
-    FitaiButton(label, onClick = { action?.let(onAction) }, enabled = action != null, loading = saving, modifier = Modifier.fillMaxWidth())
-}
-
-/**
- * What staying missed changes in the sessions after it, a line each: "Thursday's
- * Back Squat will repeat 5x5 @ 100 kg instead of climbing to 102.5 kg." The
- * server writes them from the plan adaptation's own rule, so the sheet and the
- * plan cannot disagree.
- */
-@Composable
-private fun FollowOnList(lines: List<String>) {
-    val colors = FitaiTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-        lines.forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                Icon(
-                    LucideIcons.CornerDownRight,
-                    contentDescription = null,
-                    tint = colors.textMuted,
-                    modifier = Modifier.padding(top = Spacing.Xxs).size(FOLLOW_ON_ICON),
-                )
-                Text(line, style = FitaiTheme.typography.bodySm, color = colors.text)
-            }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+            FitaiDateField(pickedDate, { pickedDate = it }, "Move to a specific date", Modifier.weight(1f), minDate = MIN_MOVE_DATE)
+            FitaiButton(
+                "Move",
+                onClick = { onMove(pickedDate) },
+                variant = ButtonVariant.Secondary,
+                enabled = canMoveTo(entry, pickedDate, tomorrow),
+                modifier = Modifier.height(Sizes.Input),
+            )
         }
     }
-}
-
-private val FOLLOW_ON_ICON = 14.dp
-
-@Composable
-private fun OptionChip(
-    label: String,
-    value: RecoveryChoice,
-    available: Boolean,
-    selected: Boolean,
-    recommended: RecoveryChoice,
-    onClick: () -> Unit,
-) {
-    FitaiChip(if (value == recommended) "$label · Recommended" else label, selected = selected, onClick = onClick, enabled = available)
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +41,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +62,6 @@ import com.fitai.coach.ui.components.ErrorState
 import com.fitai.coach.ui.components.FitaiBadge
 import com.fitai.coach.ui.components.FitaiButton
 import com.fitai.coach.ui.components.FitaiCard
-import com.fitai.coach.ui.components.FitaiChip
 import com.fitai.coach.ui.components.FitaiDialog
 import com.fitai.coach.ui.components.FitaiToastHost
 import com.fitai.coach.ui.components.LoadingState
@@ -242,9 +241,9 @@ fun TimelineScreen(navigation: TimelineNavigation, openPlanDayId: String? = null
                         onAskCoach = askCoach,
                         onSkip = { sheet = OpenSheet.Skip(entry.id) },
                         onRecover = if (offersRecovery(entry)) {
-                            {
+                            { option ->
                                 close()
-                                vm.openRecovery(entry)
+                                vm.openRecovery(entry, option)
                             }
                         } else {
                             null
@@ -275,10 +274,19 @@ fun TimelineScreen(navigation: TimelineNavigation, openPlanDayId: String? = null
     recovery?.let { RecoverySheet(it, onAction = vm::recover, onDismiss = vm::closeRecovery) }
     noteSheet?.let { open ->
         val editing = open.editingId?.let { id -> state.rows.days.flatMap { it.annotations }.firstOrNull { it.id == id } }
-        AnnotationSheet(editing, open.startDate, onSave = { draft ->
-            vm.saveAnnotation(open.editingId, draft)
-            noteSheet = null
-        }, onDismiss = { noteSheet = null })
+        AnnotationSheet(
+            editing,
+            open.startDate,
+            existing = state.annotations,
+            actions = AnnotationActions(
+                onSave = { id, draft ->
+                    vm.saveAnnotation(id, draft)
+                    noteSheet = null
+                },
+                onDelete = vm::deleteAnnotation,
+            ),
+            onDismiss = { noteSheet = null },
+        )
     }
 }
 
@@ -335,11 +343,13 @@ private fun TimelineList(
             item(key = "header") {
                 Header(
                     state,
-                    vm::selectPlan,
-                    vm::filterBy,
+                    ControlActions(
+                        selectPlan = vm::selectPlan,
+                        filter = vm::filterBy,
+                        newAiPlan = onNewAiPlan,
+                        toggleSelecting = if (state.selection == null) vm::startSelecting else vm::stopSelecting,
+                    ),
                     PlanToolActions(vm::renamePlan, vm::setPlanGoal, vm::schedulePlan, vm::setPlanArchived, vm::deletePlan),
-                    onNewAiPlan,
-                    onSelect = if (state.selection == null) vm::startSelecting else vm::stopSelecting,
                 )
                 state.reviewPrompt?.let { prompt ->
                     ReviewPromptCard(prompt, onOpen = {
@@ -358,7 +368,11 @@ private fun TimelineList(
             }
             if (state.rows.hiddenPast > 0) {
                 item(key = "more-past") {
-                    MoreButton("Show ${state.rows.hiddenPast} more past ${plural(state.rows.hiddenPast)}", vm::showMorePast)
+                    MoreButton(
+                        "Show ${state.rows.hiddenPast} more past ${plural(state.rows.hiddenPast)}",
+                        vm::showMorePast,
+                        LucideIcons.ChevronUp,
+                    )
                 }
             } else if (state.hasOlder) {
                 item(key = "more-past") {
@@ -378,7 +392,11 @@ private fun TimelineList(
             }
             if (state.rows.hiddenUpcoming > 0) {
                 item(key = "more-upcoming") {
-                    MoreButton("Show ${state.rows.hiddenUpcoming} more upcoming ${plural(state.rows.hiddenUpcoming)}", vm::showMoreUpcoming)
+                    MoreButton(
+                        "Show ${state.rows.hiddenUpcoming} more upcoming ${plural(state.rows.hiddenUpcoming)}",
+                        vm::showMoreUpcoming,
+                        LucideIcons.ChevronDown,
+                    )
                 }
             }
             item(key = "log") { MoreButton("Log a workout", navigation.logWorkout) }
@@ -482,6 +500,7 @@ private fun DayContent(
                 moves = quickMoves(entry, state.today),
                 onMove = { date -> vm.move(entry, date) },
                 onPickDate = if (canMove(entry)) ({ onPickDate(entry) }) else null,
+                onRecover = { option -> vm.openRecovery(entry, option) },
             ),
             chips = remember(entry, state.records, state.units) { exerciseChips(entry, state.records, state.units) },
             fuelling = remember(entry, state.bodyweightKg) { FuellingTarget.of(entry, state.bodyweightKg) },
@@ -517,60 +536,22 @@ private fun NoMatches(state: TimelineUiState, onShowAll: () -> Unit) {
     }
 }
 
+/**
+ * The top of the timeline, in the web's order: the page's name, the controls
+ * card, then "This Week".
+ */
 @Composable
-private fun Header(
-    state: TimelineUiState,
-    onSelectPlan: (String?) -> Unit,
-    onFilter: (TimelineEntry.Status?) -> Unit,
-    planTools: PlanToolActions,
-    onNewAiPlan: () -> Unit,
-    onSelect: () -> Unit,
-) {
-    val colors = FitaiTheme.colors
-    val type = FitaiTheme.typography
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("training", style = type.h1, color = colors.text, modifier = Modifier.weight(1f).semantics { heading() })
-            if (state.hasAnyEntries) {
-                FitaiButton(
-                    if (state.selection ==
-                        null
-                    ) {
-                        "Select"
-                    } else {
-                        "Done"
-                    },
-                    onClick = onSelect,
-                    variant = ButtonVariant.Ghost,
-                    size = ButtonSize.Sm,
-                )
-            }
-            FitaiButton(
-                "New AI plan",
-                onClick = onNewAiPlan,
-                variant = ButtonVariant.Secondary,
-                size = ButtonSize.Sm,
-                leadingIcon = LucideIcons.Sparkles,
-            )
-        }
+private fun Header(state: TimelineUiState, controls: ControlActions, planTools: PlanToolActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xxl)) {
+        Text(
+            "Training",
+            style = FitaiTheme.typography.h1,
+            color = FitaiTheme.colors.text,
+            modifier = Modifier.semantics { heading() },
+        )
         if (state.coachReviewing) CoachReviewingBanner()
+        TimelineControls(state, controls, planTools)
         state.week?.let { WeekCard(it) }
-        if (state.plans.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                item { FitaiChip("All plans", selected = state.selectedPlanId == null, onClick = { onSelectPlan(null) }) }
-                items(state.plans, key = { it.id }) { plan ->
-                    FitaiChip(planChipLabel(plan), selected = state.selectedPlanId == plan.id, onClick = {
-                        onSelectPlan(plan.id)
-                    })
-                }
-            }
-            state.plans.firstOrNull { it.id == state.selectedPlanId }?.let { plan -> PlanToolsRow(plan, state.today, planTools) }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-            items(STATUS_FILTERS, key = { it.second }) { (status, label) ->
-                FitaiChip(label, selected = state.statusFilter == status, onClick = { onFilter(status) })
-            }
-        }
     }
 }
 
@@ -660,11 +641,10 @@ private fun NoteButton(dayLabel: String, spelledOut: Boolean, onClick: () -> Uni
     }
 }
 
+/** A full-width outlined row that shows more of the timeline (the web's "Show N more past workouts"). */
 @Composable
-private fun MoreButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = FitaiTheme.typography.label, color = FitaiTheme.colors.accent)
-    }
+private fun MoreButton(label: String, onClick: () -> Unit, icon: ImageVector? = null) {
+    FitaiButton(label, onClick = onClick, variant = ButtonVariant.Secondary, leadingIcon = icon, modifier = Modifier.fillMaxWidth())
 }
 
 /** What the first-run timeline offers (WelcomeEmptyState). */

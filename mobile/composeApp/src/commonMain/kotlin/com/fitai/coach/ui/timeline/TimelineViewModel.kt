@@ -89,6 +89,8 @@ data class TimelineUiState(
     val units: UnitPreferences = UnitPreferences(),
     /** Setting a start date, after the template plan was created (or from the empty timeline). */
     val planStart: PlanStart = PlanStart(),
+    /** Every training note, newest first, for the note sheet's list; the rows carry only those on the days shown. */
+    val annotations: List<TimelineAnnotation> = emptyList(),
 )
 
 /** Starting a plan from the empty timeline: the template being created, and the plan whose start date is being set. */
@@ -100,11 +102,19 @@ fun TimelineUiState.isPending(entry: TimelineEntry): Boolean =
 
 /** The recovery sheet for a missed day: loading, the options, or why they couldn't load. */
 sealed interface RecoveryState {
-    data class Loading(val entry: TimelineEntry) : RecoveryState
+    val entry: TimelineEntry
 
-    data class Ready(val entry: TimelineEntry, val preview: PlanDayRecoveryPreview, val saving: Boolean = false) : RecoveryState
+    data class Loading(override val entry: TimelineEntry, val tapped: RecoveryOption? = null) : RecoveryState
 
-    data class Failed(val entry: TimelineEntry, val message: String) : RecoveryState
+    /** [tapped] is the option chosen on the card, which the sheet opens on; null opens on the recommendation. */
+    data class Ready(
+        override val entry: TimelineEntry,
+        val preview: PlanDayRecoveryPreview,
+        val saving: Boolean = false,
+        val tapped: RecoveryOption? = null,
+    ) : RecoveryState
+
+    data class Failed(override val entry: TimelineEntry, val message: String) : RecoveryState
 }
 
 /**
@@ -169,6 +179,7 @@ class TimelineViewModel(
                 upcomingDays = shown.days.second,
             ).withAnnotations(more.annotations, today),
             week = weekSummary(entries, plans.orEmpty(), shown.planId, summary, today),
+            annotations = more.annotations.sortedByDescending { it.startDate },
             records = more.records,
             // From every entry, not the rows shown: a status filter hides the sessions a miss changed.
             aftermath = missedAftermath(entries, today, prefs?.userTimezone),
@@ -378,12 +389,13 @@ class TimelineViewModel(
         toasts.send("Back on your plan")
     }
 
-    fun openRecovery(entry: TimelineEntry) {
+    /** Opens the recovery sheet for a missed session, on the option [tapped] on its card when there was one. */
+    fun openRecovery(entry: TimelineEntry, tapped: RecoveryOption? = null) {
         val planDayId = entry.planDayId ?: return
-        _recovery.value = RecoveryState.Loading(entry)
+        _recovery.value = RecoveryState.Loading(entry, tapped)
         viewModelScope.launch {
             _recovery.value = try {
-                RecoveryState.Ready(entry, timeline.recoveryPreview(planDayId))
+                RecoveryState.Ready(entry, timeline.recoveryPreview(planDayId), tapped = tapped)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

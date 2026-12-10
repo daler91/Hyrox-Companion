@@ -182,7 +182,7 @@ private fun PlanDayContent(
                 IconButton(onClick = onBack) { Icon(LucideIcons.ArrowLeft, contentDescription = "back", tint = colors.text) }
                 Text(longDate(entry.date), style = type.label, color = colors.textMuted)
             }
-            Text("edit session", style = type.h1, color = colors.text, modifier = Modifier.semantics { heading() })
+            Text("Edit session", style = type.h1, color = colors.text, modifier = Modifier.semantics { heading() })
         }
         item(key = "text") { TextEditor(entry, onSave = vm::saveText) }
         if (PriorityTier.editable(entry)) item(key = "priority") { PriorityPicker(entry, vm::setPriority) }

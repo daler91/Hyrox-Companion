@@ -35,8 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fitai.coach.core.api.generated.TimelineEntry
 import com.fitai.coach.ui.components.BadgeTone
+import com.fitai.coach.ui.components.ButtonSize
+import com.fitai.coach.ui.components.ButtonVariant
 import com.fitai.coach.ui.components.CardTone
 import com.fitai.coach.ui.components.FitaiBadge
+import com.fitai.coach.ui.components.FitaiButton
 import com.fitai.coach.ui.components.FitaiCard
 import com.fitai.coach.ui.format.shortDate
 import com.fitai.coach.ui.fuelling.FuellingTarget
@@ -101,6 +104,8 @@ class CardActions(
     val onMove: (date: String) -> Unit,
     /** "Pick date…"; null when the session can't move. */
     val onPickDate: (() -> Unit)?,
+    /** Opens the recovery sheet on the option tapped in a missed session's prompt; null leaves the prompt off. */
+    val onRecover: ((RecoveryOption) -> Unit)? = null,
 )
 
 /**
@@ -141,7 +146,12 @@ fun TimelineCard(
                 strava?.options?.suggestion?.let { suggestion -> LinkSuggestion(suggestion, strava) }
                 holdLine(entry)?.let { MissedSessionHoldNote(it) }
                 entry.aiRationale?.takeIf { it.isNotBlank() }?.let { CardCoachNote(entry, it, today) }
-                RecoveryNote(entry, actions.onUndoRecovery)
+                val recover = actions.onRecover
+                if (recover != null && offersRecovery(entry)) {
+                    MissedRecoveryPrompt(entry, recover)
+                } else {
+                    RecoveryNote(entry, actions.onUndoRecovery)
+                }
                 aftermath?.let { MissedAftermathNote(it) }
             }
         }
@@ -245,6 +255,49 @@ private fun RecoveryNote(entry: TimelineEntry, onUndo: () -> Unit) {
         }
     }
 }
+
+/**
+ * A missed session still to decide (MissedRecoveryPrompt): the question, and
+ * the three ways forward right on the card. Each opens the recovery sheet on
+ * that option, with what it does to the plan.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MissedRecoveryPrompt(entry: TimelineEntry, onRecover: (RecoveryOption) -> Unit) {
+    val colors = FitaiTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.warning.copy(alpha = RECOVERY_PROMPT_TINT), Radius.Md)
+            .border(1.dp, colors.warning.copy(alpha = RECOVERY_PROMPT_BORDER), Radius.Md)
+            .padding(Spacing.Md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Xs),
+    ) {
+        Text(recoveryPrompt(entry), style = FitaiTheme.typography.bodySm, color = colors.text)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+            recoveryPromptOptions(entry).forEachIndexed { index, option ->
+                FitaiButton(
+                    option.promptLabel,
+                    onClick = { onRecover(option) },
+                    variant = if (isEmphasised(entry, option, index)) ButtonVariant.Secondary else ButtonVariant.Ghost,
+                    size = ButtonSize.Sm,
+                    leadingIcon = recoveryIcon(option),
+                )
+            }
+        }
+    }
+}
+
+/** The icon each way forward carries, on the card and in the sheet. */
+fun recoveryIcon(option: RecoveryOption): ImageVector = when (option) {
+    RecoveryOption.Fold -> LucideIcons.CalendarPlus
+    RecoveryOption.Shorten -> LucideIcons.Scissors
+    RecoveryOption.LetGo -> LucideIcons.Feather
+}
+
+/** The prompt's amber wash and edge (the web's bg-warning/5 and border-warning/30). */
+const val RECOVERY_PROMPT_TINT = 0.05f
+private const val RECOVERY_PROMPT_BORDER = 0.3f
 
 /** The tint a card takes from its status (getCardBorderClass): done is green, a miss still to decide and a skip are amber. */
 fun cardTone(entry: TimelineEntry): CardTone = when {

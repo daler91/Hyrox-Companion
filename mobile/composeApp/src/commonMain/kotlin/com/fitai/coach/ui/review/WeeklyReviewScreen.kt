@@ -111,7 +111,7 @@ private fun Header(state: WeeklyReviewUiState, onBack: () -> Unit, onPrevious: (
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(LucideIcons.ArrowLeft, contentDescription = "back", tint = colors.text) }
-            Text("weekly review", style = type.h1, color = colors.text, modifier = Modifier.weight(1f).semantics { heading() })
+            Text("Weekly review", style = type.h1, color = colors.text, modifier = Modifier.weight(1f).semantics { heading() })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
             Text(

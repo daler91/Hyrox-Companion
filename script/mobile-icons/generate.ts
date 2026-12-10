@@ -94,6 +94,14 @@ export const ICONS: Readonly<Record<string, string>> = {
   CalendarClock: "calendar-clock",
   CornerDownRight: "corner-down-right",
   Scissors: "scissors",
+  Radar: "radar",
+  ChevronUp: "chevron-up",
+  CalendarPlus: "calendar-plus",
+  Filter: "funnel",
+  TriangleAlert: "triangle-exclamation-point",
+  Heart: "heart",
+  Stethoscope: "stethoscope",
+  Plane: "plane",
 };
 
 /**

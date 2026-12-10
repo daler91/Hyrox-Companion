@@ -90,7 +90,7 @@ fun AnalyticsScreen(navigation: AnalyticsNavigation) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                     Text(
-                        "analytics",
+                        "Analytics",
                         style = FitaiTheme.typography.h1,
                         color = FitaiTheme.colors.text,
                         modifier = Modifier.semantics {

@@ -6,8 +6,13 @@ import androidx.compose.ui.graphics.luminance
 import com.fitai.coach.ui.components.BadgeTone
 import com.fitai.coach.ui.components.CARD_TONE_FILL
 import com.fitai.coach.ui.components.badgeColors
+import com.fitai.coach.ui.components.rpeColors
+import com.fitai.coach.ui.timeline.ANNOTATION_FILL
 import com.fitai.coach.ui.timeline.COACH_NOTE_TINT
 import com.fitai.coach.ui.timeline.LINK_PROMPT_TINT
+import com.fitai.coach.ui.timeline.RECOVERY_PROMPT_TINT
+import com.fitai.coach.ui.timeline.RECOVERY_RECOMMENDATION_FILL
+import com.fitai.coach.ui.timeline.RECOVERY_SELECTED_FILL
 import com.fitai.coach.ui.timeline.StravaOrange
 import kotlin.math.max
 import kotlin.math.min
@@ -106,6 +111,41 @@ class ContrastTest {
             // The chips it lists what it went on with, inside the note.
             val chip = badgeColors(BadgeTone.Secondary, c)
             text("coach's note chip on a $name", chip.content, chip.container.compositeOver(note))
+        }
+    }
+
+    @Test
+    fun theEffortGridAndTheMissedSessionPromptMeetAa() = bothThemes { c ->
+        // A chosen effort is filled in its band's colour, the same in both themes.
+        for (rpe in 1..10) rpeColors(rpe).let { text("RPE $rpe on its band", it.content, it.container) }
+
+        // "Fit it back in, or let it go?" and its buttons, on a missed card and at the top of the session's sheet.
+        val missed = c.warning.copy(alpha = CARD_TONE_FILL).compositeOver(c.card)
+        for ((name, surface) in listOf("a missed card" to missed, "a sheet" to c.background)) {
+            text("recovery prompt on $name", c.text, c.warning.copy(alpha = RECOVERY_PROMPT_TINT).compositeOver(surface))
+        }
+
+        // In the recovery sheet: the coach's recommendation, and the chosen option and day.
+        val recommendation = c.muted.copy(alpha = RECOVERY_RECOMMENDATION_FILL).compositeOver(c.background)
+        text("recommendation", c.text, recommendation)
+        graphic("recommendation's lightbulb", c.accentText, recommendation)
+        val chosen = c.accentText.copy(alpha = RECOVERY_SELECTED_FILL).compositeOver(c.background)
+        text("chosen option's title", c.text, chosen)
+        text("chosen option's description", c.textMuted, chosen)
+        text("\"Best fit\" on the chosen day", c.accentText, chosen)
+        graphic("chosen option's border", c.accentText, c.background)
+    }
+
+    @Test
+    fun aTrainingAnnotationMeetsAaOnItsQuietBox() = bothThemes { c ->
+        val box = c.muted.copy(alpha = ANNOTATION_FILL).compositeOver(c.background)
+        text("annotation's note", c.text, box)
+        text("annotation's dates", c.textMuted, box)
+        for (tone in listOf(BadgeTone.Danger, BadgeTone.Warning, BadgeTone.Info, BadgeTone.Success, BadgeTone.Neutral)) {
+            val badge = badgeColors(tone, c)
+            text("$tone annotation badge", badge.content, badge.container.compositeOver(box))
+            // Its colour down the box's leading edge.
+            graphic("$tone annotation stripe", badge.content, box)
         }
     }
 

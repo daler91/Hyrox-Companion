@@ -174,6 +174,18 @@ object LucideIcons {
         )
     }
 
+    val CalendarPlus: ImageVector by lazy {
+        lucide(
+            "CalendarPlus",
+            "M16 18h6",
+            "M16 2v3",
+            "M19 15v6",
+            "M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3",
+            "M3 9h18",
+            "M8 2v3",
+        )
+    }
+
     val CalendarRange: ImageVector by lazy {
         lucide(
             "CalendarRange",
@@ -231,6 +243,13 @@ object LucideIcons {
         lucide(
             "ChevronRight",
             "m9 18 6-6-6-6",
+        )
+    }
+
+    val ChevronUp: ImageVector by lazy {
+        lucide(
+            "ChevronUp",
+            "m18 15-6-6-6 6",
         )
     }
 
@@ -334,6 +353,13 @@ object LucideIcons {
         )
     }
 
+    val Filter: ImageVector by lazy {
+        lucide(
+            "Filter",
+            "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z",
+        )
+    }
+
     val Flag: ImageVector by lazy {
         lucide(
             "Flag",
@@ -363,6 +389,13 @@ object LucideIcons {
             "Gauge",
             "m12 14 4-4",
             "M3.34 19a10 10 0 1 1 17.32 0",
+        )
+    }
+
+    val Heart: ImageVector by lazy {
+        lucide(
+            "Heart",
+            "M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5",
         )
     }
 
@@ -456,6 +489,13 @@ object LucideIcons {
         )
     }
 
+    val Plane: ImageVector by lazy {
+        lucide(
+            "Plane",
+            "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",
+        )
+    }
+
     val Plus: ImageVector by lazy {
         lucide(
             "Plus",
@@ -470,6 +510,20 @@ object LucideIcons {
             "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z",
             "M8 12h8",
             "M12 8v8",
+        )
+    }
+
+    val Radar: ImageVector by lazy {
+        lucide(
+            "Radar",
+            "M19.07 4.93A10 10 0 0 0 6.99 3.34",
+            "M4 6h.01",
+            "M2.29 9.62A10 10 0 1 0 21.31 8.35",
+            "M16.24 7.76A6 6 0 1 0 8.23 16.67",
+            "M12 18h.01",
+            "M17.99 11.66A6 6 0 0 1 15.77 16.67",
+            "M10 12A2 2 0 1 0 14 12A2 2 0 1 0 10 12Z",
+            "m13.41 10.59 5.66-5.66",
         )
     }
 
@@ -624,6 +678,17 @@ object LucideIcons {
         )
     }
 
+    val Stethoscope: ImageVector by lazy {
+        lucide(
+            "Stethoscope",
+            "M11 2v2",
+            "M5 2v2",
+            "M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1",
+            "M8 15a6 6 0 0 0 12 0v-3",
+            "M18 10A2 2 0 1 0 22 10A2 2 0 1 0 18 10Z",
+        )
+    }
+
     val StickyNote: ImageVector by lazy {
         lucide(
             "StickyNote",
@@ -682,6 +747,15 @@ object LucideIcons {
             "TrendingUp",
             "M16 7h6v6",
             "m22 7-8.5 8.5-5-5L2 17",
+        )
+    }
+
+    val TriangleAlert: ImageVector by lazy {
+        lucide(
+            "TriangleAlert",
+            "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+            "M12 9v4",
+            "M12 17h.01",
         )
     }
 

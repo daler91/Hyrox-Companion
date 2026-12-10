@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,101 +45,71 @@ class PlanToolActions(
     val delete: (planId: String) -> Unit,
 )
 
-private enum class PlanTool { Menu, Rename, Goal, Schedule, Archive, Delete }
+/** A tool of the selected plan that opens something: a sheet to fill in, or a question to confirm. */
+enum class PlanTool { Rename, Goal, Schedule, Archive, Delete }
 
 /**
- * Under the selected plan (PlanGoalRow and PlanToolsMenu): its goal, which
- * opens for editing, and the plan's tools. Rename, goal and reschedule each
- * open a sheet; archive, restore and delete ask first.
+ * The selected plan's goal under the controls (PlanGoalRow): the goal, or
+ * that none is set, and a pencil; either opens it for editing.
  */
 @Composable
-fun PlanToolsRow(plan: TrainingPlan, today: String, actions: PlanToolActions) {
+fun PlanGoalRow(plan: TrainingPlan, onEdit: () -> Unit) {
     val colors = FitaiTheme.colors
-    var open by remember(plan.id) { mutableStateOf<PlanTool?>(null) }
-    val close = { open = null }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
         Icon(LucideIcons.Target, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
         val goal = plan.goal?.takeIf { it.isNotBlank() }
         Text(
             goal ?: "No plan goal set",
             style = FitaiTheme.typography.bodySm.copy(fontStyle = if (goal == null) FontStyle.Italic else FontStyle.Normal),
             color = colors.textMuted,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .clickable(role = Role.Button, onClickLabel = "Edit plan goal") { open = PlanTool.Goal }
+                .clickable(role = Role.Button, onClickLabel = "Edit plan goal", onClick = onEdit)
                 .padding(vertical = Spacing.Xs),
         )
-        IconButton(onClick = { open = PlanTool.Menu }) {
-            Icon(LucideIcons.Ellipsis, contentDescription = "Plan tools", tint = colors.text)
+        IconButton(onClick = onEdit) {
+            Icon(LucideIcons.Pencil, contentDescription = "Edit plan goal", tint = colors.textMuted, modifier = Modifier.size(14.dp))
         }
     }
-    when (open) {
-        PlanTool.Menu -> PlanToolsSheet(plan, onPick = { open = it }, onDismiss = close)
+}
+
+/**
+ * What a plan tool opens. Rename, goal and reschedule each open a sheet;
+ * archive, restore and delete ask first.
+ */
+@Composable
+fun PlanToolDialogs(plan: TrainingPlan, tool: PlanTool?, today: String, actions: PlanToolActions, onClose: () -> Unit) {
+    when (tool) {
         PlanTool.Rename -> RenameSheet(plan, onSave = { name ->
             actions.rename(plan.id, name)
-            close()
-        }, onDismiss = close)
+            onClose()
+        }, onDismiss = onClose)
         PlanTool.Goal -> GoalSheet(plan, onSave = { goal ->
             actions.setGoal(plan.id, goal)
-            close()
-        }, onDismiss = close)
+            onClose()
+        }, onDismiss = onClose)
         PlanTool.Schedule -> ScheduleSheet(plan, today, onSchedule = { date ->
             actions.schedule(plan.id, date)
-            close()
-        }, onDismiss = close)
+            onClose()
+        }, onDismiss = onClose)
         PlanTool.Archive -> ArchiveDialog(plan, onConfirm = {
             actions.setArchived(plan, plan.retiredOn == null)
-            close()
-        }, onDismiss = close)
+            onClose()
+        }, onDismiss = onClose)
         PlanTool.Delete -> FitaiDialog(
             title = "Delete training plan?",
             text = "\"${plan.name}\" and all of its workout days are deleted. You can undo straight after.",
             confirmLabel = "Delete",
             onConfirm = {
                 actions.delete(plan.id)
-                close()
+                onClose()
             },
-            onDismiss = close,
+            onDismiss = onClose,
             destructive = true,
         )
         null -> Unit
-    }
-}
-
-@Composable
-private fun PlanToolsSheet(plan: TrainingPlan, onPick: (PlanTool) -> Unit, onDismiss: () -> Unit) {
-    val archived = plan.retiredOn != null
-    FitaiBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = Spacing.Lg).padding(bottom = Spacing.Lg)) {
-            Text(
-                plan.name,
-                style = FitaiTheme.typography.h3,
-                color = FitaiTheme.colors.text,
-                modifier = Modifier.padding(bottom = Spacing.Sm).semantics { heading() },
-            )
-            ToolRow("Rename plan", LucideIcons.Pencil) { onPick(PlanTool.Rename) }
-            ToolRow(if (plan.goal.isNullOrBlank()) "Set goal" else "Edit goal", LucideIcons.Target) { onPick(PlanTool.Goal) }
-            ToolRow("Reschedule", LucideIcons.CalendarDays) { onPick(PlanTool.Schedule) }
-            ToolRow(if (archived) "Restore plan" else "Archive plan", if (archived) LucideIcons.ArchiveRestore else LucideIcons.Archive) {
-                onPick(PlanTool.Archive)
-            }
-            ToolRow("Delete plan", LucideIcons.Trash, danger = true) { onPick(PlanTool.Delete) }
-        }
-    }
-}
-
-@Composable
-private fun ToolRow(label: String, icon: ImageVector, danger: Boolean = false, onClick: () -> Unit) {
-    val color = if (danger) FitaiTheme.colors.danger else FitaiTheme.colors.text
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = Spacing.Md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Md),
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-        Text(label, style = FitaiTheme.typography.body, color = color)
     }
 }
 
@@ -230,5 +199,6 @@ private fun ToolSheet(title: String, onDismiss: () -> Unit, content: @Composable
     }
 }
 
-/** A plan's chip: its name and length, and "archived" once it's been put away. */
-fun planChipLabel(plan: TrainingPlan): String = "${plan.name} (${plan.totalWeeks} wk)" + if (plan.retiredOn != null) " · archived" else ""
+/** A plan in the plan picker (PlanSelector): its name and length, and "Archived" once it's been put away. */
+fun planOptionLabel(plan: TrainingPlan): String =
+    "${plan.name} (${plan.totalWeeks} weeks)" + if (plan.retiredOn != null) " — Archived" else ""

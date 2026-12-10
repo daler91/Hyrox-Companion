@@ -6,7 +6,7 @@ name: log-workout
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "training"
+    visible: "Training"
     timeout: 30000
 - tapOn: "Log Workout"
 - tapOn: "Title (optional)"

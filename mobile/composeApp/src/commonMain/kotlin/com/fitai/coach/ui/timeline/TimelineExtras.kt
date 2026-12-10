@@ -192,7 +192,7 @@ fun annotationLabel(type: TimelineAnnotation.Type): String = when (type) {
 fun annotationTone(type: TimelineAnnotation.Type): BadgeTone = when (type) {
     TimelineAnnotation.Type.Injury -> BadgeTone.Danger
     TimelineAnnotation.Type.Illness -> BadgeTone.Warning
-    TimelineAnnotation.Type.Travel -> BadgeTone.Accent
+    TimelineAnnotation.Type.Travel -> BadgeTone.Info
     TimelineAnnotation.Type.Rest -> BadgeTone.Success
     TimelineAnnotation.Type.Unknown -> BadgeTone.Neutral
 }

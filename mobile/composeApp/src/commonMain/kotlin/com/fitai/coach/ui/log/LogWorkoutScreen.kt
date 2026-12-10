@@ -101,7 +101,7 @@ fun LogWorkoutScreen(onSaved: () -> Unit) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                 Text(
-                    "log workout",
+                    "Log workout",
                     style = FitaiTheme.typography.h1,
                     color = FitaiTheme.colors.text,
                     modifier = Modifier.semantics {

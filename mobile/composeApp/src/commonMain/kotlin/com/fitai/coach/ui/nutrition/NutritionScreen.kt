@@ -377,7 +377,7 @@ private fun DayFooter(
 @Composable
 private fun Header(state: NutritionUiState, vm: NutritionViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-        Text("nutrition", style = FitaiTheme.typography.h1, color = FitaiTheme.colors.text, modifier = Modifier.semantics { heading() })
+        Text("Nutrition", style = FitaiTheme.typography.h1, color = FitaiTheme.colors.text, modifier = Modifier.semantics { heading() })
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = vm::previousDay) {
                 Icon(LucideIcons.ChevronLeft, contentDescription = "previous day", tint = FitaiTheme.colors.text)

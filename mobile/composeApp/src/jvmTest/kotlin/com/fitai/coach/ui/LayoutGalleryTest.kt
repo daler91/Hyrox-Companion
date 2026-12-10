@@ -10,11 +10,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -23,7 +26,17 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.fitai.coach.core.auth.AuthState
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.LocalDate
+import java.time.ZoneOffset
 import javax.imageio.ImageIO
 import kotlin.test.Test
 
@@ -59,19 +72,33 @@ class LayoutGalleryTest {
                         LocalSystemTheme provides theme,
                     ) { App() }
                 }
-                val gallery = Gallery(this, out)
+                val gallery = Gallery(this, out, todaysSession(upstream))
                 // A step that never shows still leaves a picture of what did.
                 runCatching { gallery.draw() }.onFailure { gallery.shot("stuck") }.getOrThrow()
             }
         }
     }
 
-    private class Gallery(private val ui: DesktopComposeUiTest, private val out: File) {
+    /** What the server at [upstream] calls today's planned session; null on a day with none. */
+    private fun todaysSession(upstream: String): String? = runCatching {
+        val request = HttpRequest.newBuilder(URI.create("$upstream/api/v1/timeline")).header("Authorization", "Bearer gallery").build()
+        val timeline = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).body()
+        val today = LocalDate.now(ZoneOffset.UTC).toString()
+        Json.parseToJsonElement(timeline).jsonArray.map { it.jsonObject }
+            .firstOrNull { it["date"]?.jsonPrimitive?.content == today && it["status"]?.jsonPrimitive?.content == "planned" }
+            ?.get("focus")?.jsonPrimitive?.content
+    }.getOrNull()
+
+    private class Gallery(private val ui: DesktopComposeUiTest, private val out: File, private val todaysSession: String?) {
         fun draw() {
             ui.awaitNode(hasText("Training"))
             settle()
+            top()
             scrollTo(hasText(MISSED_DAY))
             shot("timeline")
+            missedSession()
+            todaysSession()
+            notes()
             scrollTo(hasText(RUN_NOTES, substring = true))
             shot("timeline-recording")
 
@@ -103,20 +130,69 @@ class LayoutGalleryTest {
             pages("log", count = 2)
 
             tap(hasContentDescription("Nutrition"))
-            ui.awaitNode(hasText("nutrition"))
+            ui.awaitNode(screenTitle("Nutrition"))
             pages("nutrition", count = 3)
 
             tap(hasContentDescription("Analytics"))
-            ui.awaitNode(hasText("analytics"))
+            ui.awaitNode(screenTitle("Analytics"))
             pages("analytics", count = 3)
         }
 
-        /** A long screen as [count] pictures, each most of a screen further down than the last. */
-        private fun pages(name: String, count: Int) {
+        /** The controls and "This Week" above the first day, then the plan tools behind "more". */
+        private fun top() = runCatching {
+            ui.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(0)
+            shot("timeline-top")
+            tap(hasContentDescription("Plan tools"))
+            shot("plan-tools")
+            // A menu closes when something in it is picked: into picking sessions to delete, and straight out again.
+            tap(hasText("Bulk delete") and hasClickAction())
+            tap(hasContentDescription("Plan tools"))
+            tap(hasText("Exit bulk delete") and hasClickAction())
+        }
+
+        /** Yesterday's missed session: its sheet, on the answer tapped on the card. */
+        private fun missedSession() = runCatching {
+            tap(hasText("Fold into another day") and hasClickAction())
+            ui.awaitNode(hasText("Which day?"))
+            pages("recovery", count = 2, inSheet = true)
+            tap(hasText("Cancel") and hasClickAction())
+        }
+
+        /** Today's session: its sheet from top to bottom, then skipping it. */
+        private fun todaysSession() = runCatching {
+            val session = hasText(requireNotNull(todaysSession) { "nothing is planned today" })
+            scrollTo(session)
+            tap(session and hasClickAction())
+            ui.awaitNode(hasText("Complete workout"))
+            pages("logsheet", count = 4, inSheet = true)
+            tap(hasText("Skip") and hasClickAction())
+            ui.awaitNode(hasText("Skip this workout?"))
+            shot("skip")
+            tap(hasText("Cancel") and hasClickAction())
+        }
+
+        /** "Training annotations": the form, then the notes there are. */
+        private fun notes() = runCatching {
+            tap(hasContentDescription("Log a note for Today"))
+            ui.awaitNode(hasText("Training annotations"))
+            pages("notes", count = 2, inSheet = true)
+            // The sheet has no button of its own to close it: its handle carries the action a screen reader uses.
+            val handle = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
+            ui.onAllNodes(handle).onLast().performSemanticsAction(SemanticsActions.Dismiss)
+            settle()
+        }
+
+        /**
+         * A long screen as [count] pictures, each most of a screen further down
+         * than the last. [inSheet] pages the sheet that is open (the last
+         * thing on screen that scrolls) and not the list behind it.
+         */
+        private fun pages(name: String, count: Int, inSheet: Boolean = false) {
             shot("$name-1")
             for (page in 2..count) {
                 runCatching {
-                    ui.onAllNodes(hasScrollAction()).onFirst().performTouchInput {
+                    val scrolling = ui.onAllNodes(hasScrollAction())
+                    (if (inSheet) scrolling.onLast() else scrolling.onFirst()).performTouchInput {
                         swipeUp(startY = bottom * SWIPE_FROM, endY = bottom * SWIPE_TO, durationMillis = SWIPE_MS)
                     }
                 }

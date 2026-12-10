@@ -37,7 +37,7 @@ class NutritionReportsUiTest {
             )
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
 
             // In against out, labelled by how "out" was measured, with the working behind an info button.
@@ -70,7 +70,7 @@ class NutritionReportsUiTest {
             on("GET", "/api/v1/nutrition/insights", """{"insights":null}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Oats"))
             // No profile to estimate from: no energy card. No micro data yet: the panel says why.
@@ -81,7 +81,7 @@ class NutritionReportsUiTest {
             onNodeWithText("The AI Coach is turned off", substring = true).assertExists()
             onNode(hasText("Generate insights") and hasClickAction()).assertIsNotEnabled()
             onNodeWithText("Enable AI Coach").performSemanticsAction(SemanticsActions.OnClick)
-            awaitNode(hasText("settings"))
+            awaitNode(screenTitle("Settings"))
             assertTrue(api.sent("POST", "/api/v1/nutrition/insights").isEmpty())
         }
     }

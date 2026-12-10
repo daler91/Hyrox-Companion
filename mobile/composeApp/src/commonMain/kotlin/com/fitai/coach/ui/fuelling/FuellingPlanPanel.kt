@@ -273,7 +273,7 @@ private fun AdjustFields(draft: PlanDraft, save: (PatchPlansDaysByDayIdRequest) 
         }
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
             Text("Expected effort", style = FitaiTheme.typography.label, color = FitaiTheme.colors.textMuted)
-            RpeSelector(draft.rpe, { save(draft.pickRpe(it)) })
+            RpeSelector(draft.rpe, { save(draft.pickRpe(it)) }, compact = true)
         }
         FitaiTextField(
             draft.timeText,

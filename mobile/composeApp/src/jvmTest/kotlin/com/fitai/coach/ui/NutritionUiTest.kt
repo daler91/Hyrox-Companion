@@ -53,7 +53,7 @@ class NutritionUiTest {
             on("POST", "/api/v1/nutrition/logs/batch", """{"created":1,"logDate":"$today"}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             // The day's totals, then the Log food button below them.
             awaitNode(hasText("Set targets"))
@@ -97,7 +97,7 @@ class NutritionUiTest {
             on("DELETE", "/api/v1/nutrition/logs/e1", """{"success":true}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
 
             // A favourite with a known portion logs at once, and the toast can take it back.
@@ -135,7 +135,7 @@ class NutritionUiTest {
             on("POST", "/api/v1/nutrition/logs/repeat", """{"created":2,"logDate":"$yesterday"}""", status = 201)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasContentDescription("Add Oats to favourites"))
             onNodeWithContentDescription("Add Oats to favourites").performClick()
@@ -174,7 +174,7 @@ class NutritionUiTest {
             on("DELETE", "/api/v1/nutrition/foods/c1", """{"success":true}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log food"))
@@ -228,7 +228,7 @@ class NutritionUiTest {
             on("DELETE", "/api/v1/nutrition/foods/f1/servings/s1", """{"success":true}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log food"))
@@ -281,7 +281,7 @@ class NutritionUiTest {
             on("PATCH", "/api/v1/nutrition/recipes/r1", recipe)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log food"))

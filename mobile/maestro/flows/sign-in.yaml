@@ -23,5 +23,5 @@ tags:
 - hideKeyboard
 - tapOn: "sign in"
 - extendedWaitUntil:
-    visible: "training"
+    visible: "Training"
     timeout: 30000
