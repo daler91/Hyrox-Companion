@@ -26,9 +26,13 @@ const TrainingGoalsCard = lazyWithReload(() => import("@/components/settings/pre
 const WorkoutReviewCard = lazyWithReload(() => import("@/components/settings/preferences/WorkoutReviewCard").then((m) => ({ default: m.WorkoutReviewCard })));
 const PushNotificationSection = lazyWithReload(() => import("@/components/settings/PushNotificationSection").then((m) => ({ default: m.PushNotificationSection })));
 const StravaSection = lazyWithReload(() => import("@/components/settings/StravaSection").then((m) => ({ default: m.StravaSection })));
+// The athlete card lives on the Training tab, inside its Suspense, so it is
+// split like its siblings. It was the tab's last eager section and kept the
+// fact list, editor rows, add-fact form and the useAthleteFacts /
+// athleteCardModel chunks in the route's first download.
+const AthleteCardSection = lazyWithReload(() => import("@/components/settings/athlete-card/AthleteCardSection").then((m) => ({ default: m.AthleteCardSection })));
 const TrainingStyleSection = lazyWithReload(() => import("@/components/settings/TrainingStyleSection").then((m) => ({ default: m.TrainingStyleSection })));
 
-import { AthleteCardSection } from "@/components/settings/athlete-card/AthleteCardSection";
 import { UnitsPreferencesCard } from "@/components/settings/preferences/UnitsPreferencesCard";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import {
