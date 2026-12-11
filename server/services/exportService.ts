@@ -327,7 +327,11 @@ export async function generateJSON(userId: string, storage: IStorage) {
 }
 
 const CSV_FORMULA_CHARACTERS = /^[+\-=@|\t\r]/;
-const CSV_QUOTABLE_CHARACTERS = /[,\n"]/;
+// 🛡️ Sentinel: `\r` must force quoting too. Excel, LibreOffice and Sheets treat
+// a bare CR as a row break, so an unquoted `ok\r=cmd|'/C calc'!A0` split into a
+// new row whose first cell is a live formula — CSV_FORMULA_CHARACTERS only
+// inspects the start of the whole value, never the start of that second line.
+const CSV_QUOTABLE_CHARACTERS = /[,\r\n"]/;
 
 function escapeCsv(val: string | null | undefined): string {
   if (val == null) return "";

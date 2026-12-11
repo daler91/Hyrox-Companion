@@ -226,6 +226,15 @@ describe('exportService - generateCSV', () => {
     expect(csv).toBe(expectedRows);
   });
 
+  it('quotes a bare carriage return so it cannot start a new row with a formula', async () => {
+    const timeline = [{ workoutLogId: 'w-1', date: '2023-10-01', notes: "ok\r=cmd|'/C calc'!A0" }];
+    const csv = await generateCSV(mockUserId, createMockStorage(timeline, []));
+    const row = csv.split('\n')[1];
+    expect(row).toBe(`2023-10-01,,,,,,"ok\r=cmd|'/C calc'!A0",,`);
+    // No unquoted CR anywhere: every CR sits inside a quoted field.
+    expect(row.replaceAll(/"[^"]*"/g, '')).not.toContain('\r');
+  });
+
   it('shows the race-day mainWorkout when a race day has no exercises (no empty cell)', async () => {
     // Read-time derivation gives race/shakeout/recovery days no exercise sets; the
     // CSV must fall back to mainWorkout (structuredSummary([]) and (undefined) → null).
