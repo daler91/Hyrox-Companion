@@ -30,7 +30,11 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  */
 /** What every page of entries gets before it is sent. */
 async function enrich(userId: string, entries: TimelineEntry[]): Promise<TimelineEntry[]> {
-  const [estimated, athlete] = await Promise.all([withSessionEstimates(userId, entries), storage.users.getUser(userId)]);
+  // ⚡ Bolt: one user-row read shared by both enrichers. Before, the estimate
+  // step ran its own getUser, so any page with an upcoming planned day (most
+  // first pages) ran the same `SELECT * FROM users WHERE id = $1` twice.
+  const athleteRead = storage.users.getUser(userId);
+  const [estimated, athlete] = await Promise.all([withSessionEstimates(userId, entries, athleteRead), athleteRead]);
   return withSessionDerivedFields(withCoachNotes(estimated), athlete);
 }
 

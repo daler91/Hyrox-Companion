@@ -125,6 +125,8 @@ describe("GET /api/v1/timeline", () => {
       expect(res.status).toBe(200);
       expect(res.body[0].sessionEstimate).toEqual({ durationMin: expect.any(Number), rpe: expect.any(Number), source: "sets", clamped: false });
       expect(res.body[1]).toEqual(sent(mockEntries)[0]);
+      // The estimate and the MAF fields share one user-row read.
+      expect(storage.users.getUser).toHaveBeenCalledTimes(1);
     });
   });
 
