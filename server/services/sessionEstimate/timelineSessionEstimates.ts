@@ -1,5 +1,5 @@
 import { estimatePlannedSession } from "@shared/plannedSessionEstimate";
-import type { TimelineEntry } from "@shared/schema";
+import type { TimelineEntry, User } from "@shared/schema";
 
 import { storage } from "../../storage";
 import { getRunPaceRatio } from "./runPace";
@@ -16,13 +16,20 @@ function isUpcomingPlanned(entry: TimelineEntry): boolean {
  * duration or RPE (the app's fuelling chip on each planned card, which can't
  * run the estimate itself). Deterministic only: the per-day AI nudge stays
  * with GET /nutrition/planned-session-estimate/{planDayId}.
+ *
+ * `athlete` lets a caller that already reads the user row hand over that
+ * in-flight read, so the request runs one `users` query, not two.
  */
-export async function withSessionEstimates(userId: string, entries: TimelineEntry[]): Promise<TimelineEntry[]> {
+export async function withSessionEstimates(
+  userId: string,
+  entries: TimelineEntry[],
+  athlete?: Promise<Pick<User, "distanceUnit"> | undefined>,
+): Promise<TimelineEntry[]> {
   if (!entries.some(isUpcomingPlanned)) return entries;
 
   const [user, runPaceRatio] = await Promise.all([
     // The unit only reads a distance set with no unit stamp; a failed read falls back to km.
-    storage.users.getUser(userId).catch(() => undefined),
+    (athlete ?? storage.users.getUser(userId)).catch(() => undefined),
     getRunPaceRatio(userId),
   ]);
   const distanceUnit = user?.distanceUnit ?? "km";

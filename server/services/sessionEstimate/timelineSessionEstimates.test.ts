@@ -87,6 +87,23 @@ describe("withSessionEstimates", () => {
     expect(runPace).not.toHaveBeenCalled();
   });
 
+  it("uses a caller's in-flight user read instead of running its own", async () => {
+    runPace.mockResolvedValue(1);
+
+    const [planned] = await withSessionEstimates("u1", [entry({})], Promise.resolve({ distanceUnit: "miles" }));
+
+    expect(getUser).not.toHaveBeenCalled();
+    expect(planned.sessionEstimate).toEqual(estimatePlannedSession({ exerciseSets: sets, structureBlocks: [], distanceUnit: "miles", runPaceRatio: 1 }));
+  });
+
+  it("still estimates when a caller's user read fails", async () => {
+    runPace.mockResolvedValue(1);
+
+    const [planned] = await withSessionEstimates("u1", [entry({})], Promise.reject(new Error("db down")));
+
+    expect(planned.sessionEstimate?.durationMin).not.toBeNull();
+  });
+
   it("still estimates when the athlete's preferences can't be read", async () => {
     getUser.mockRejectedValue(new Error("db down"));
     runPace.mockResolvedValue(1);
