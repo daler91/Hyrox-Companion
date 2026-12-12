@@ -349,7 +349,14 @@ describe("ExerciseTable unit stamps (finding D2)", () => {
     // 100 kg logged before the athlete switched to lb. Read raw and labelled
     // with the current preference it said "100 lb", 2.2x lighter than lifted.
     const sets: ExerciseSet[] = [
-      makeSet({ id: "kg-row", reps: 8, weight: 100, plannedReps: 8, plannedWeight: 90, weightUnit: "kg" }),
+      makeSet({
+        id: "kg-row",
+        reps: 8,
+        weight: 100,
+        plannedReps: 8,
+        plannedWeight: 90,
+        weightUnit: "kg",
+      }),
     ];
 
     render(
@@ -401,16 +408,24 @@ describe("ExerciseTable unit stamps (finding D2)", () => {
   });
 
   it("leaves a row stamped in the athlete's own unit exactly as stored", () => {
-    const sets: ExerciseSet[] = [makeSet({ id: "lb-row", reps: 5, weight: 225, weightUnit: "lbs" })];
+    const sets: ExerciseSet[] = [
+      makeSet({ id: "lb-row", reps: 5, weight: 225, weightUnit: "lbs" }),
+    ];
 
     render(
-      <ExerciseTable workoutId="log-1" exerciseSets={sets} weightUnit="lb" {...noop} readableSummary />,
+      <ExerciseTable
+        workoutId="log-1"
+        exerciseSets={sets}
+        weightUnit="lb"
+        {...noop}
+        readableSummary
+      />,
     );
 
     expect(screen.getByLabelText("Edit Back Squat: 1 set of 5 reps at 225 lb")).toBeInTheDocument();
   });
 
-  it("flags a row parsed below 60 confidence with an Unsure badge, keeping the plain label as its title", () => {
+  it("flags a row parsed below 60 confidence with an Unsure badge, keeping the plain label visible", () => {
     const sets: ExerciseSet[] = [
       makeSet({ id: "unsure-row", exerciseName: "back_squat", confidence: 59 }),
     ];
@@ -418,7 +433,7 @@ describe("ExerciseTable unit stamps (finding D2)", () => {
     render(<ExerciseTable workoutId="log-1" exerciseSets={sets} weightUnit="kg" {...noop} />);
 
     expect(screen.getByTestId("exercise-row-low-confidence")).toHaveTextContent("Unsure");
-    expect(screen.getByTitle("Back Squat")).toBeInTheDocument();
+    expect(screen.getByText("Back Squat")).toBeInTheDocument();
   });
 
   it.each([60, 95, null])("shows no Unsure badge for a row with confidence %s", (confidence) => {
