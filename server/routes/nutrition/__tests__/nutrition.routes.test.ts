@@ -244,6 +244,8 @@ describe("nutrition routes", () => {
       const res = await getSummary();
       // BMR 1730 × 1.2 + 600 measured = 2676 out vs 89 kcal logged.
       expect(res.body.energy).toMatchObject({ basis: "measured", outKcal: 2676, inKcal: 89 });
+      // The energy block reuses the route's user row rather than reading it again.
+      expect(storage.users.getUser).toHaveBeenCalledTimes(1);
     });
 
     it("returns a flat effective target (no periodisation) with per-meal targets", async () => {

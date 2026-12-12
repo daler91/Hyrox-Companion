@@ -1,5 +1,6 @@
 import { computeEnergyBalance, type EnergyBalanceSummary } from "@shared/energyBalance";
 import type { ActivityLevel, BmrSex } from "@shared/nutritionTargets";
+import type { User } from "@shared/schema";
 
 import { storage } from "../../storage";
 
@@ -28,13 +29,18 @@ function toBmrSex(gender: string | null | undefined): BmrSex {
  * Strava/Garmin sync (or manual entry); when at least one workout carries them
  * the balance uses the measured path, otherwise the static TDEE estimate.
  * Returns null (summary omits the block) when the profile can't support a BMR.
+ *
+ * ⚡ Bolt: takes the user row the caller already loaded instead of reading it
+ * again. `GET /nutrition/summary` (fetched on every Nutrition visit and day
+ * change) reads the user for its timezone/bodyweight first, so fetching here
+ * made a second identical `users` query per request; now it runs one.
  */
 export async function resolveDayEnergy(
   userId: string,
   date: string,
   intakeKcal: number,
+  user: Pick<User, "bodyweightKg" | "heightCm" | "age" | "gender" | "activityLevel"> | undefined,
 ): Promise<EnergyBalanceSummary | null> {
-  const user = await storage.users.getUser(userId);
   // No BMR inputs → no balance; skip the workout read so summaries stay as
   // cheap as before for profiles that can't show one.
   if (!user?.bodyweightKg || !user.heightCm || !user.age) return null;
