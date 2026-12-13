@@ -20,6 +20,7 @@ import type {
   PersonalRecordMetric,
   PlanDaySkipReason,
   SessionGrade,
+  User,
   WeeklyReview,
   WeeklyReviewAnnotation,
   WeeklyReviewCounts,
@@ -204,9 +205,13 @@ async function loadWeekGrades(
   userId: string,
   logs: WorkoutLogRow[],
   now: Date,
+  user: User | undefined,
 ): Promise<Map<string, SessionGrade> | undefined> {
   try {
-    return await gradeWorkoutLogs(storage, userId, logs, { now });
+    // ⚡ Bolt: hand grading the user row the review already read. Without it,
+    // loadGradeContext re-reads the same `users` row whenever the week has a
+    // plan-linked run, so a plan athlete's review ran that query twice.
+    return await gradeWorkoutLogs(storage, userId, logs, { now, user });
   } catch (err) {
     // err is a DB/compute error; no PII beyond the internal id context.
     // bearer:disable javascript_lang_logger_leak
@@ -340,7 +345,7 @@ export async function buildWeeklyReview(
   // week's counts need ranges that overlap that week, not this one.
   const current = buildCounts(logs, planDays, annotations, today);
   const previous = buildCounts(priorLogs, priorPlanDays, annotations, today);
-  const grades = options.includeSessionGrades ? await loadWeekGrades(storage, userId, logs, now) : undefined;
+  const grades = options.includeSessionGrades ? await loadWeekGrades(storage, userId, logs, now, user) : undefined;
 
   return {
     weekStart: week.weekStart,

@@ -555,6 +555,20 @@ describe("session grades on the review", () => {
     expect(review.gradeSummary).toEqual({ graded: 2, onTarget: 1, driftedHarder: 1, easyTooHard: 0 });
   });
 
+  it("hands grading the user row it already read instead of a second users query", async () => {
+    grading.gradeWorkoutLogs.mockResolvedValue(new Map());
+    const user = { weeklyGoal: 4, userTimezone: "UTC", maxHeartRate: 190 };
+    const storage = storageFor({ logs: [log()], user });
+
+    await buildWeeklyReview(storage, "u1", { now: WEDNESDAY, includeSessionGrades: true });
+
+    expect(grading.gradeWorkoutLogs).toHaveBeenCalledWith(storage, "u1", expect.any(Array), {
+      now: WEDNESDAY,
+      user,
+    });
+    expect(storage.users.getUser).toHaveBeenCalledTimes(1);
+  });
+
   it("still serves the review when grading fails", async () => {
     grading.gradeWorkoutLogs.mockRejectedValue(new Error("db down"));
     const review = await buildWeeklyReview(storageFor({ logs: [log()] }), "u1", {
