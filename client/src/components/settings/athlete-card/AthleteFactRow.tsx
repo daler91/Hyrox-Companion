@@ -1,6 +1,6 @@
 import { ATHLETE_FACT_MAX_LENGTH } from "@shared/athleteFacts";
 import type { AthleteFact, UpdateAthleteFact } from "@shared/schema";
-import { Archive, Pencil } from "lucide-react";
+import { Archive, Loader2, Pencil } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
@@ -157,11 +157,28 @@ export function AthleteFactRow({ fact, due }: AthleteFactRowProps) {
                 update.mutate({ id: fact.id, changes: { confirm: true } });
               }}
               disabled={update.isPending}
+              aria-busy={update.isPending && update.variables?.changes.confirm === true}
             >
-              Yes, still true
+              {update.isPending && update.variables?.changes.confirm === true && (
+                <Loader2 className="h-3 w-3 mr-1.5 animate-spin" aria-hidden="true" />
+              )}
+              {update.isPending && update.variables?.changes.confirm === true
+                ? "Confirming…"
+                : "Yes, still true"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={retire} disabled={update.isPending}>
-              No, retire it
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={retire}
+              disabled={update.isPending}
+              aria-busy={update.isPending && update.variables?.changes.active === false}
+            >
+              {update.isPending && update.variables?.changes.active === false && (
+                <Loader2 className="h-3 w-3 mr-1.5 animate-spin" aria-hidden="true" />
+              )}
+              {update.isPending && update.variables?.changes.active === false
+                ? "Retiring…"
+                : "No, retire it"}
             </Button>
           </div>
         </div>
