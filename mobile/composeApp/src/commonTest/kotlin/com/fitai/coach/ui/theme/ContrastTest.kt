@@ -13,6 +13,7 @@ import com.fitai.coach.ui.timeline.LINK_PROMPT_TINT
 import com.fitai.coach.ui.timeline.RECOVERY_PROMPT_TINT
 import com.fitai.coach.ui.timeline.RECOVERY_RECOMMENDATION_FILL
 import com.fitai.coach.ui.timeline.RECOVERY_SELECTED_FILL
+import com.fitai.coach.ui.timeline.REVIEW_PROMPT_TINT
 import com.fitai.coach.ui.timeline.StravaOrange
 import kotlin.math.max
 import kotlin.math.min
@@ -134,6 +135,14 @@ class ContrastTest {
         text("chosen option's description", c.textMuted, chosen)
         text("\"Best fit\" on the chosen day", c.accentText, chosen)
         graphic("chosen option's border", c.accentText, c.background)
+    }
+
+    @Test
+    fun theWeeklyReviewPromptMeetsAaOnItsTint() = bothThemes { c ->
+        val prompt = c.accentText.copy(alpha = REVIEW_PROMPT_TINT).compositeOver(c.background)
+        text("review prompt title", c.text, prompt)
+        text("review prompt description", c.textMuted, prompt)
+        graphic("review prompt icon", c.accentText, prompt)
     }
 
     @Test

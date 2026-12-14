@@ -1,6 +1,7 @@
 package com.fitai.coach.ui.timeline
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,6 @@ import com.fitai.coach.ui.components.EmptyState
 import com.fitai.coach.ui.components.ErrorState
 import com.fitai.coach.ui.components.FitaiBadge
 import com.fitai.coach.ui.components.FitaiButton
-import com.fitai.coach.ui.components.FitaiCard
 import com.fitai.coach.ui.components.FitaiDialog
 import com.fitai.coach.ui.components.FitaiToastHost
 import com.fitai.coach.ui.components.LoadingState
@@ -78,6 +78,7 @@ import com.fitai.coach.ui.plans.GeneratePlanViewModel
 import com.fitai.coach.ui.review.ReviewPrompt
 import com.fitai.coach.ui.session.LocalUserSession
 import com.fitai.coach.ui.theme.FitaiTheme
+import com.fitai.coach.ui.theme.Radius
 import com.fitai.coach.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -350,11 +351,12 @@ private fun TimelineList(
                         toggleSelecting = if (state.selection == null) vm::startSelecting else vm::stopSelecting,
                     ),
                     PlanToolActions(vm::renamePlan, vm::setPlanGoal, vm::schedulePlan, vm::setPlanArchived, vm::deletePlan),
-                )
-                state.reviewPrompt?.let { prompt ->
-                    ReviewPromptCard(prompt, onOpen = {
-                        navigation.openReview(prompt.weekStart)
-                    }, onDismiss = { vm.dismissReviewPrompt(prompt.weekStart) })
+                ) {
+                    state.reviewPrompt?.let { prompt ->
+                        ReviewPromptCard(prompt, onOpen = {
+                            navigation.openReview(prompt.weekStart)
+                        }, onDismiss = { vm.dismissReviewPrompt(prompt.weekStart) })
+                    }
                 }
             }
             state.selection?.let { picked ->
@@ -538,10 +540,10 @@ private fun NoMatches(state: TimelineUiState, onShowAll: () -> Unit) {
 
 /**
  * The top of the timeline, in the web's order: the page's name, the controls
- * card, then "This Week".
+ * card, the weekly review's [reviewPrompt] on the days it shows, then "This Week".
  */
 @Composable
-private fun Header(state: TimelineUiState, controls: ControlActions, planTools: PlanToolActions) {
+private fun Header(state: TimelineUiState, controls: ControlActions, planTools: PlanToolActions, reviewPrompt: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xxl)) {
         Text(
             "Training",
@@ -551,6 +553,7 @@ private fun Header(state: TimelineUiState, controls: ControlActions, planTools: 
         )
         if (state.coachReviewing) CoachReviewingBanner()
         TimelineControls(state, controls, planTools)
+        reviewPrompt()
         state.week?.let { WeekCard(it) }
     }
 }
@@ -563,13 +566,20 @@ private fun Header(state: TimelineUiState, controls: ControlActions, planTools: 
 private fun ReviewPromptCard(prompt: ReviewPrompt, onOpen: () -> Unit, onDismiss: () -> Unit) {
     val colors = FitaiTheme.colors
     val type = FitaiTheme.typography
-    FitaiCard(Modifier.fillMaxWidth().padding(top = Spacing.Md)) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
-            Icon(LucideIcons.CalendarRange, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(20.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.accentText.copy(alpha = REVIEW_PROMPT_TINT), Radius.Lg)
+            .border(1.dp, colors.accentText.copy(alpha = REVIEW_PROMPT_BORDER), Radius.Lg)
+            .padding(Spacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Md),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Md)) {
+            Icon(LucideIcons.CalendarCheck, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
                     if (prompt.wrappingUp) "Your training week is wrapping up" else "Last week is ready to review",
-                    style = type.label,
+                    style = type.body.copy(fontWeight = FontWeight.Medium),
                     color = colors.text,
                 )
                 Text(
@@ -581,14 +591,25 @@ private fun ReviewPromptCard(prompt: ReviewPrompt, onOpen: () -> Unit, onDismiss
                     style = type.bodySm,
                     color = colors.textMuted,
                 )
-                FitaiButton("Open review", onClick = onOpen, size = ButtonSize.Sm)
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+            FitaiButton("Open review", onClick = onOpen, size = ButtonSize.Sm)
             IconButton(onClick = onDismiss) {
-                Icon(LucideIcons.X, contentDescription = "Dismiss weekly review prompt", tint = colors.textMuted)
+                Icon(
+                    LucideIcons.X,
+                    contentDescription = "Dismiss weekly review prompt",
+                    tint = colors.text,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
 }
+
+/** The prompt's wash and edge in the brand colour (the web's bg-primary/5 and border-primary/30). */
+const val REVIEW_PROMPT_TINT = 0.05f
+private const val REVIEW_PROMPT_BORDER = 0.3f
 
 /**
  * The web's date row (TimelineDateHeader): a dot and the day, then at the

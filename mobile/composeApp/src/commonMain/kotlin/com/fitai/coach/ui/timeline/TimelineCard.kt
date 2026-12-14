@@ -271,10 +271,10 @@ internal fun MissedRecoveryPrompt(entry: TimelineEntry, onRecover: (RecoveryOpti
             .background(colors.warning.copy(alpha = RECOVERY_PROMPT_TINT), Radius.Md)
             .border(1.dp, colors.warning.copy(alpha = RECOVERY_PROMPT_BORDER), Radius.Md)
             .padding(Spacing.Md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.Xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Sm),
     ) {
         Text(recoveryPrompt(entry), style = FitaiTheme.typography.bodySm, color = colors.text)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Sm), verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
             recoveryPromptOptions(entry).forEachIndexed { index, option ->
                 FitaiButton(
                     option.promptLabel,
