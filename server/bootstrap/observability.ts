@@ -104,7 +104,7 @@ export function scrubSentryEvent<T extends Sentry.Event>(event: T): T {
   // carry user identifiers or tokens.
   if (event.breadcrumbs) scrubBreadcrumbs(event.breadcrumbs);
   // Contexts are the secondary leak channel — Sentry's express integration
-  // mirrors request/response objects here when `sendDefaultPii` is on, and
+  // mirrors request/response objects here when `dataCollection` allows it, and
   // misconfigured user code can set anything. Drop the well-known body-bearing
   // keys; leave the rest (runtime, os, device, etc.) so we keep the diagnostic
   // value.
@@ -156,7 +156,26 @@ export function configureObservability(deps: { init?: typeof Sentry.init; getCli
     dsn: env.SENTRY_DSN,
     environment: env.NODE_ENV || "development",
     release: resolveSentryRelease(),
-    sendDefaultPii: false,
+    // Sentry v11 removed `sendDefaultPii` in favour of `dataCollection`, whose
+    // defaults are permissive: user identity and IP, cookies, every header,
+    // HTTP bodies, URL query strings, and gen-AI prompts and responses on the
+    // Gemini spans. Leaving this block out is not a no-op: it turns all of that
+    // on. Every PII-bearing category is off; request headers stay for
+    // diagnostics minus the ones the logger redacts. scrubSentryEvent and
+    // scrubSentryTransaction below remain the second layer.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { request: { deny: [...SENSITIVE_REQUEST_HEADERS] }, response: false },
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
+      stackFrameVariables: false,
+    },
     tracesSampleRate: env.NODE_ENV === "production" ? 0.1 : 1,
     beforeSend: scrubSentryEvent,
     beforeSendTransaction: scrubSentryTransaction,
