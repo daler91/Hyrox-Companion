@@ -18,11 +18,8 @@ import com.fitai.coach.core.units.KM_TO_MILES
 import com.fitai.coach.core.units.convertWeight
 import com.fitai.coach.core.units.metersToUserDistance
 import com.fitai.coach.ui.components.BadgeTone
-import com.fitai.coach.ui.format.formatClock
 import com.fitai.coach.ui.format.formatNumber
 import com.fitai.coach.ui.format.formatSetDistance
-import com.fitai.coach.ui.format.formatWeight
-import com.fitai.coach.ui.format.shortDate
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -33,12 +30,10 @@ private typealias HistorySet = GetExercisesByExerciseNameHistoryResponseItem
 
 /** What an exercise looked like last time, and the target for this time (LastTimeRow.tsx). */
 data class ExerciseHistory(
-    /** "Nov 2: 3 × 10 reps · 60 kg"; null when the exercise hasn't been logged before. */
-    val lastTime: String?,
     /** The suggested next prescription; strength exercises only. */
     val next: NextTarget?,
     val weightUnit: String,
-    /** Last time's sets in order, for "Use last". */
+    /** Last time's sets in order, for the "Last time" line and "Use last"; empty when the exercise hasn't been logged before. */
     val lastSets: List<HistorySet> = emptyList(),
 )
 
@@ -71,33 +66,90 @@ fun exerciseHistory(
             exerciseName = exerciseName,
         )
     }
-    return ExerciseHistory(
-        lastTime = last.takeIf { it.isNotEmpty() }?.let(::lastTimeSummary),
-        next = next,
-        weightUnit = weightUnit,
-        lastSets = last,
-    )
+    return ExerciseHistory(next = next, weightUnit = weightUnit, lastSets = last)
 }
 
 private fun progressionSet(set: HistorySet) =
     ProgressionSet(reps = set.reps, weight = set.weight, plannedReps = set.plannedReps, plannedWeight = set.plannedWeight)
 
+/** The values of one set that a row's summary reads, whether it is this workout's or last time's. */
+private class SetValues(
+    val reps: Int?,
+    val weight: Double?,
+    val weightUnit: String?,
+    val distance: Double?,
+    val distanceUnit: String?,
+    val time: Double?,
+)
+
 /**
- * "Nov 2: 3 × 10 reps · 60 kg" when every set was the same, else each set in
- * turn: "Nov 2: 10 reps · 60 kg / 8 reps · 60 kg".
+ * What a row says of an exercise's sets, as the web's does (formatPrescription
+ * over buildPrimaryMetric): how many sets, times the one figure the exercise
+ * is counted in (reps, else distance, else time), then the load where it
+ * carries one. "3 × 5 reps · 100 kg", "1 × 500 m"; a figure the sets disagree
+ * on reads "varies" ("load varies" for the weight).
  */
-fun lastTimeSummary(sets: List<HistorySet>): String {
-    val parts = sets.map(::historySetSummary)
-    val body = if (parts.distinct().size == 1 && sets.size > 1) "${sets.size} × ${parts.first()}" else parts.joinToString(" / ")
-    return "${shortDate(sets.first().date)}: $body"
+private fun prescriptionSummary(exerciseName: String, sets: List<SetValues>): String {
+    val first = sets.firstOrNull() ?: return "0"
+    // What the exercise logs; a custom one, or one the catalogue doesn't know, goes by what its sets have.
+    val fields = EXERCISE_DEFINITIONS[exerciseName]?.fields.takeIf { exerciseName != CUSTOM_EXERCISE }
+    val metric = primaryMetric(fields, first)
+    val carriesLoad = (fields == null || "weight" in fields) && (metric == REPS || sets.any { it.weight != null })
+    val load = when {
+        !carriesLoad -> null
+        sets.any { it.weight != first.weight } -> "load varies"
+        else -> first.weight?.let { formatLoad(it, first.weightUnit) }
+    }
+    return listOfNotNull("${sets.size}", metricFigure(metric, sets, first)?.let { "× $it" }, load?.let { "· $it" }).joinToString(" ")
 }
 
-private fun historySetSummary(set: HistorySet): String = buildList {
-    set.reps?.let { add("$it reps") }
-    set.weight?.let { add(formatWeight(it, set.weightUnit)) }
-    set.distance?.let { add(formatSetDistance(it, set.distanceUnit)) }
-    set.time?.let { add(formatClock(it)) }
-}.ifEmpty { listOf("—") }.joinToString(" · ")
+/** The figure an exercise is counted in: the first of reps, distance and time it logs (pickMetricField). */
+private fun primaryMetric(fields: List<String>?, first: SetValues): String = when {
+    fields != null -> PRIMARY_METRICS.firstOrNull { it in fields } ?: REPS
+    first.distance != null -> DISTANCE
+    first.time != null -> TIME
+    else -> REPS
+}
+
+/** That figure as the row prints it, "varies" when the sets disagree, null when none was logged. */
+private fun metricFigure(metric: String, sets: List<SetValues>, first: SetValues): String? = when (metric) {
+    DISTANCE -> when {
+        sets.any { it.distance != first.distance } -> VARIES
+        else -> first.distance?.let { formatSetDistance(it, first.distanceUnit) }
+    }
+    TIME -> if (sets.any { it.time != first.time }) VARIES else first.time?.let { "${formatNumber(it)} min" }
+    else -> if (sets.any { it.reps != first.reps }) VARIES else first.reps?.let { "$it reps" }
+}
+
+private const val REPS = "reps"
+private const val DISTANCE = "distance"
+private const val TIME = "time"
+private const val VARIES = "varies"
+
+/** The figure an exercise is counted in, in the web's order of preference (METRIC_PRIORITY). */
+private val PRIMARY_METRICS = listOf(REPS, DISTANCE, TIME)
+
+/**
+ * The weight unit as the results card names it: the web's review sheet says
+ * "lb" for pounds there (ReviewSurface's getWeightUnit), where the rest of
+ * the app says "lbs".
+ */
+fun loadUnit(weightUnit: String?): String = if (weightUnit == "lbs") "lb" else "kg"
+
+/** A load in the results card, "215 lb". */
+private fun formatLoad(value: Double, weightUnit: String?): String = "${formatNumber(value)} ${loadUnit(weightUnit)}"
+
+/** What a closed exercise row says of its sets: "3 × 5 reps · 100 kg". */
+fun groupSummary(group: ExerciseGroup): String = prescriptionSummary(
+    group.exerciseName,
+    group.sets.map { SetValues(it.reps, it.weight, it.weightUnit, it.distance, it.distanceUnit, it.time) },
+)
+
+/** "Last time" under an exercise, without its date: "3 × 10 reps · 60 kg" (summariseLastSession). */
+fun lastTimeLine(exerciseName: String, sets: List<HistorySet>): String = prescriptionSummary(
+    exerciseName,
+    sets.map { SetValues(it.reps, it.weight, it.weightUnit, it.distance, it.distanceUnit, it.time) },
+)
 
 /**
  * "Use last" (buildUseLastPatches): each set takes the values of the same set
@@ -174,23 +226,27 @@ private fun plannedFieldSummary(sets: List<ExerciseSetRow>, field: PlannedField)
     val unitOf = sets.first()
     return when {
         values.any { it != first } -> "${field.label} varied"
-        field == PlannedField.Weight -> formatWeight(first, unitOf.weightUnit)
+        field == PlannedField.Weight -> formatLoad(first, unitOf.weightUnit)
         field == PlannedField.Distance -> formatSetDistance(first, unitOf.distanceUnit)
         field == PlannedField.Time -> "${formatNumber(first)} min"
         else -> "${formatNumber(first)} reps"
     }
 }
 
-/** "3 × 11 reps · 60 kg (+1 rep)": the target, and the one thing that moved. */
-fun nextTargetLabel(target: NextTarget, weightUnit: String): String {
-    val why = when (val step = target.step) {
-        NextTargetStep.Reps -> "+1 rep"
-        is NextTargetStep.Weight -> "+${formatWeight(step.amount, weightUnit)}"
-        NextTargetStep.Repeat -> "repeat: missed last time"
-        is NextTargetStep.Deload -> "deload −${formatWeight(step.amount, weightUnit)}"
-    }
-    return "${target.setCount} × ${target.reps} reps · ${formatWeight(target.weight, weightUnit)} ($why)"
+/** "3 × 11 reps · 60 kg": the target on its own, for the "Next" line under an exercise. */
+fun nextTargetLine(target: NextTarget, weightUnit: String): String =
+    "${target.setCount} × ${target.reps} reps · ${formatLoad(target.weight, weightUnit)}"
+
+/** The one thing that moved, for the badge beside the target: "+1 rep", "+2.5 kg". */
+fun nextTargetReason(target: NextTarget, weightUnit: String): String = when (val step = target.step) {
+    NextTargetStep.Reps -> "+1 rep"
+    is NextTargetStep.Weight -> "+${formatLoad(step.amount, weightUnit)}"
+    NextTargetStep.Repeat -> "repeat: missed last time"
+    is NextTargetStep.Deload -> "deload −${formatLoad(step.amount, weightUnit)}"
 }
+
+/** Whether the next target asks for less than last time, so its badge isn't drawn as a gain. */
+fun nextTargetEases(target: NextTarget): Boolean = target.step is NextTargetStep.Deload || target.step == NextTargetStep.Repeat
 
 /** The verdict's short label (sessionGradeFormat.ts getGradeLabel). */
 fun gradeLabel(intent: SessionGradeIntent, verdict: SessionGradeVerdict): String = when (verdict) {
@@ -282,7 +338,7 @@ data class SummaryStat(val label: String, val value: String, val unit: String? =
  * still a while, then distance, heart rate, calories and effort. Maximum heart
  * rate is the app's own addition, after the average it qualifies.
  */
-fun summaryStats(workout: WorkoutLogDetail, distanceUnit: String?): List<SummaryStat> = buildList {
+fun summaryStats(workout: WorkoutLogDetail, distanceUnit: String?, includeRpe: Boolean = true): List<SummaryStat> = buildList {
     workout.duration?.takeIf { it > 0 }?.let {
         add(SummaryStat(if (reportsMovingTime(workout.deviceActivity)) "Moving time" else "Duration", "$it", "min"))
     }
@@ -293,7 +349,27 @@ fun summaryStats(workout: WorkoutLogDetail, distanceUnit: String?): List<Summary
     workout.avgHeartrate?.takeIf { it > 0 }?.let { add(SummaryStat("Avg HR", "$it", "bpm", mafStatus(workout.mafCompliance))) }
     workout.maxHeartrate?.takeIf { it > 0 }?.let { add(SummaryStat("Max HR", "$it", "bpm")) }
     workout.calories?.takeIf { it > 0 }?.let { add(SummaryStat("Calories", "$it", "kcal")) }
-    workout.rpe?.let { add(SummaryStat("RPE", "$it/10")) }
+    // Left out where the effort picker under the results already shows the rating (the review sheet).
+    if (includeRpe) workout.rpe?.let { add(SummaryStat("RPE", "$it/10")) }
+}
+
+/** Whose recording the secondary figures came from, for the line's label: "STRAVA", "GARMIN". */
+fun recordingSource(workout: WorkoutLogDetail): String =
+    if (workout.source == "garmin" || workout.garminActivityId != null) "Garmin" else "Strava"
+
+/**
+ * Where the results came from, beside their heading (sourceLabelFor): the
+ * device that recorded them, else the written session they were read from.
+ * Null with no sets, or no text for them to have come from.
+ */
+fun resultsSource(workout: WorkoutLogDetail): String? {
+    val written = listOf(workout.prescribedMainWorkout ?: workout.mainWorkout, workout.prescribedAccessory ?: workout.accessory)
+    return when {
+        workout.exerciseSets.isEmpty() || written.all { it.isNullOrBlank() } -> null
+        workout.source == "garmin" -> "from Garmin"
+        workout.source == "strava" -> "from Strava"
+        else -> "from coach text"
+    }
 }
 
 /**

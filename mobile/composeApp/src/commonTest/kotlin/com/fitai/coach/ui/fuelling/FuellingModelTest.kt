@@ -234,4 +234,12 @@ class FuellingModelTest {
         reasonCodes = emptyList(),
         explanation = "",
     )
+
+    @Test
+    fun aLoggedWorkoutsFuellingRowSaysWhatRecoveryIsStillOwed() {
+        // Protein first: it is the one recovery can't do without.
+        assertEquals("23g protein to go", sessionFuellingSummary(postCarbGap = 49.0, postProteinGap = 23.0))
+        assertEquals("49g carbs to go", sessionFuellingSummary(postCarbGap = 49.0, postProteinGap = 0.0))
+        assertEquals("Recovery on target", sessionFuellingSummary(postCarbGap = 0.0, postProteinGap = 0.0))
+    }
 }

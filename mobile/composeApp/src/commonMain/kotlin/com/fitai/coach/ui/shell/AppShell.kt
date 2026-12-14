@@ -166,7 +166,8 @@ fun AppShell() {
         bottomBar = { BottomBar(current = backStack.currentTab, onSelect = backStack::select) },
         floatingActionButton = {
             // Not over the log form: the web offers the coach from the timeline, and here it sat on the form's own Continue button.
-            if (backStack.currentTab != TopLevel.LogWorkout) {
+            // Nor over a logged workout, which keeps its own "Ask coach" pinned where this would float.
+            if (backStack.currentTab != TopLevel.LogWorkout && backStack.entries.lastOrNull() !is Route.WorkoutDetail) {
                 CoachButton(onClick = { openCoach(null) })
             }
         },

@@ -4,14 +4,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import com.fitai.coach.core.auth.AuthState
 import kotlin.test.Test
@@ -86,9 +85,10 @@ class BulkDeleteAndCombineUiTest {
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Morning run"))
             onAllNodesWithText("Morning run").onLast().performClick()
-            awaitNode(hasText("Delete workout"))
-            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Combine with another workout"))
-            onNode(hasText("Combine with another workout") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            // Combine sits in the bar pinned under the workout, beside delete.
+            awaitNode(hasContentDescription("Delete workout"))
+            awaitNode(hasContentDescription("Combine with another workout"))
+            onNodeWithContentDescription("Combine with another workout").performSemanticsAction(SemanticsActions.OnClick)
 
             // Each field starts as both combined; the title keeps just this one's.
             awaitNode(hasText("Combine workouts"))

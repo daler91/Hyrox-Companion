@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,7 +39,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.fitai.coach.core.api.generated.PatchPlansDaysByDayIdStatusRequest.SkipReason
 import com.fitai.coach.core.api.generated.TimelineCoachNotes
 import com.fitai.coach.core.api.generated.TimelineEntry
@@ -55,7 +53,9 @@ import com.fitai.coach.ui.components.FitaiChip
 import com.fitai.coach.ui.components.FitaiDateField
 import com.fitai.coach.ui.components.FitaiDialog
 import com.fitai.coach.ui.components.FitaiTextField
+import com.fitai.coach.ui.components.HowHardLabel
 import com.fitai.coach.ui.components.RpeSelector
+import com.fitai.coach.ui.components.TitleRenameField
 import com.fitai.coach.ui.format.weekdayDate
 import com.fitai.coach.ui.fuelling.FuellingPlanPanel
 import com.fitai.coach.ui.fuelling.PlanFuelling
@@ -104,7 +104,7 @@ private fun SheetHeader(session: SheetSession, onDismiss: () -> Unit, badge: Car
     var renaming by rememberSaveable(entry.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
         if (renaming) {
-            RenameField(entry.focus, onSave = {
+            TitleRenameField(entry.focus, onSave = {
                 renaming = false
                 session.onRename(it)
             }, onCancel = { renaming = false })
@@ -137,23 +137,6 @@ private fun SheetHeader(session: SheetSession, onDismiss: () -> Unit, badge: Car
             }
         }
         Text(weekdayDate(entry.date), style = type.bodySm, color = colors.textMuted)
-    }
-}
-
-/** The title as a field, with save and cancel (EditableWorkoutTitle). A blank or unchanged title saves nothing. */
-@Composable
-private fun RenameField(title: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
-    var text by rememberSaveable(title) { mutableStateOf(title) }
-    val colors = FitaiTheme.colors
-    val trimmed = text.trim()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        FitaiTextField(text, { text = it }, "Workout title", Modifier.weight(1f), showLabel = false)
-        IconButton(onClick = { if (trimmed == title) onCancel() else onSave(trimmed) }, enabled = trimmed.isNotEmpty()) {
-            Icon(LucideIcons.Check, contentDescription = "Save title", tint = colors.accentText)
-        }
-        IconButton(onClick = onCancel) {
-            Icon(LucideIcons.X, contentDescription = "Cancel renaming", tint = colors.textMuted)
-        }
     }
 }
 
@@ -389,33 +372,8 @@ fun LogSheet(session: SheetSession, actions: LogActions, onDismiss: () -> Unit) 
     }
 }
 
-/** "HOW HARD? (optional)" over the effort grid (RpePrompt): small capitals behind a gauge, the aside in ordinary case. */
-@Composable
-private fun HowHardLabel() {
-    val colors = FitaiTheme.colors
-    val type = FitaiTheme.typography
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-        Icon(LucideIcons.Gauge, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(LABEL_ICON))
-        Text(
-            "HOW HARD?",
-            style = type.caption.copy(fontWeight = FontWeight.Medium, letterSpacing = LABEL_TRACKING),
-            color = colors.textMuted,
-            modifier = Modifier.semantics {
-                heading()
-                contentDescription = "How hard? Optional"
-            },
-        )
-        Text("(optional)", style = type.caption, color = colors.textMuted, modifier = Modifier.clearAndSetSemantics {})
-    }
-}
-
-private val LABEL_ICON = 14.dp
-
 /** The web's three-row notes box. */
 private const val NOTES_LINES = 3
-
-/** The web's tracking-wide on a small-capitals label. */
-private val LABEL_TRACKING = 0.4.sp
 
 /** What a skipped session's sheet offers (SkippedActions). */
 data class SkippedActions(val onUndo: () -> Unit, val onAskCoach: () -> Unit, val onDelete: () -> Unit)

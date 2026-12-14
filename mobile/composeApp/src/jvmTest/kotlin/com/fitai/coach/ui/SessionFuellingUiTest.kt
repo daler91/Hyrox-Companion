@@ -49,7 +49,14 @@ class SessionFuellingUiTest {
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Leg day"))
             onAllNodesWithText("Leg day").onLast().performClick()
-            awaitNode(hasText("Fuelling around this session"))
+            awaitNode(hasContentDescription("Delete workout"))
+
+            // Closed, the row says what recovery is still owed; it opens to both windows.
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Fuelling"))
+            awaitNode(hasText("25g protein to go"))
+            assertTrue(onAllNodesWithText("Log recovery meal").fetchSemanticsNodes().isEmpty())
+            onNode(hasText("Fuelling") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            awaitNode(hasText("Log recovery meal"))
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log recovery meal"))
 
             // Breakfast before the session met its carbs; nothing yet after it.

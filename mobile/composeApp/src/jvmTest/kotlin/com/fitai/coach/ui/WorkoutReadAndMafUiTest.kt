@@ -24,6 +24,7 @@ import kotlin.test.assertTrue
 
 private const val WORKOUT = "/api/v1/workouts/w1"
 private const val MAF = "/api/v1/workouts/w1/maf-test"
+private const val MAF_HINT = "Track your pace at the same heart rate over time."
 
 private fun workout(extra: String = "", sets: String = "") =
     """{"id":"w1","userId":"u1","date":"${FakeApi.today}","focus":"Easy run","mainWorkout":"4 x 1 km at threshold",""" +
@@ -97,7 +98,9 @@ class WorkoutReadAndMafUiTest {
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Easy run"))
             onAllNodesWithText("Easy run").onLast().performClick()
-            awaitNode(hasText("Track your pace at the same heart rate over time."))
+            // The tag is a row of the session's details, under the results and the effort.
+            awaitNode(hasContentDescription("Delete workout"))
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(MAF_HINT))
 
             // Seeded from the run: its minutes as mm:ss, its metres in km.
             onNode(hasText("Tag") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
@@ -114,7 +117,7 @@ class WorkoutReadAndMafUiTest {
 
             onNode(hasSetTextAction() and hasContentDescription("Max heart rate (bpm)")).performTextReplacement("150")
             onAllNodes(hasText("Tag as MAF test") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
-            awaitNode(hasText("Tracked in your MAF trend"))
+            awaitNode(hasContentDescription("Tracked in your MAF trend"))
             awaitNode(hasText("Tagged as MAF test"))
             assertEquals(
                 """{"metrics":{"avgHeartRate":138,"maxHeartRate":150,"durationSeconds":2700,"distanceMeters":7000.0}}""",
@@ -135,7 +138,7 @@ class WorkoutReadAndMafUiTest {
             awaitNode(hasText("Remove MAF test?"))
             onNodeWithText("Remove").performClick()
             awaitNode(hasText("Removed from MAF trend"))
-            awaitNode(hasText("Track your pace at the same heart rate over time."))
+            awaitNode(hasText(MAF_HINT))
             assertEquals(1, api.sent("DELETE", MAF).size)
         }
     }

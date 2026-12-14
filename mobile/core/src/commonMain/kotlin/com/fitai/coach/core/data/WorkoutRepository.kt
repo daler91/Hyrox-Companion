@@ -20,7 +20,10 @@ import com.fitai.coach.core.api.generated.WorkoutLogWithSets
 import com.fitai.coach.core.structure.requireValidStructure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -59,11 +62,23 @@ public class WorkoutRepository(
         sync.handle(ApiEndpoints.PatchWorkoutsById, WorkoutPatchHandler())
     }
 
-    /** The workout with its sets as the device has them, or null until it is fetched. */
-    public fun workout(id: String): Flow<WorkoutLogDetail?> = combine(dao.observe(id), dao.observeSets(id)) { workout, sets ->
-        workout?.let { decodeOrNull(WorkoutLogDetail.serializer(), it.json) }
-            ?.copy(exerciseSets = sets.mapNotNull { it.toRow() })
-    }
+    /**
+     * The workout with its sets as the device has them, or null until it is fetched.
+     *
+     * A change to either table reads both again, the workout first. A fetch
+     * writes the workout and its sets together, and two observers combined
+     * hand out the new workout a moment before its sets: a workout with no
+     * sets, as far as a screen can tell. Read in this order, the sets are
+     * never older than the workout they are shown with.
+     */
+    public fun workout(id: String): Flow<WorkoutLogDetail?> = merge(dao.observe(id), dao.observeSets(id))
+        .conflate()
+        .map {
+            dao.get(id)
+                ?.let { decodeOrNull(WorkoutLogDetail.serializer(), it.json) }
+                ?.copy(exerciseSets = dao.sets(id).sortedBy { it.position }.mapNotNull { it.toRow() })
+        }
+        .distinctUntilChanged()
 
     /**
      * Fetches the workout and its sets. A set with an edit still waiting in the

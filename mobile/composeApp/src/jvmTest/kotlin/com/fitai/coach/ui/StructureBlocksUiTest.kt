@@ -53,7 +53,9 @@ class StructureBlocksUiTest {
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Metcon"))
             onAllNodesWithText("Metcon").onLast().performClick()
-            awaitNode(hasText("Structure"))
+            // With no sets yet, the description and its blocks start open under the results.
+            awaitNode(hasText("No structured sets for this workout."))
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Description & structure"))
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Record result"))
 
             // In the order they were done, with each block's setup and steps; only the AMRAP takes a result.

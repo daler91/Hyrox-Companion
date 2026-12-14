@@ -19,6 +19,17 @@ fun grams(value: Double): String = formatNumber(value)
 /** "12g to go" when short of the target, "on target" once met (targetLines.tsx gapText). */
 fun gapText(remaining: Double?): String = if (remaining != null && remaining > 0) "${grams(remaining)}g to go" else "on target"
 
+/**
+ * One line for the closed fuelling row of a logged workout
+ * (summariseSessionFuelling). The session is over, so only recovery can still
+ * be acted on: what is owed, protein first.
+ */
+fun sessionFuellingSummary(postCarbGap: Double, postProteinGap: Double): String = when {
+    postProteinGap > 0 -> "${grams(postProteinGap)}g protein to go"
+    postCarbGap > 0 -> "${grams(postCarbGap)}g carbs to go"
+    else -> "Recovery on target"
+}
+
 /** The line under a planned session's targets, when there's something to say (FuellingPlanPanel.tsx planHint). */
 enum class PlanHint(val text: String) {
     NoBodyweight("Set your bodyweight in Settings for targets tailored to you."),

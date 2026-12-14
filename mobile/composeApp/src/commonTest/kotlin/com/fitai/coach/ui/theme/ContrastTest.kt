@@ -119,6 +119,9 @@ class ContrastTest {
     fun theEffortGridAndTheMissedSessionPromptMeetAa() = bothThemes { c ->
         // A chosen effort is filled in its band's colour, the same in both themes.
         for (rpe in 1..10) rpeColors(rpe).let { text("RPE $rpe on its band", it.content, it.container) }
+        // The effort a recording's heart rate points to: its number in the accent, inside a dashed accent ring on a card.
+        text("suggested RPE on its cell", c.accentText, c.muted)
+        graphic("suggested RPE's dashed ring", c.accentText, c.card)
 
         // "Fit it back in, or let it go?" and its buttons, on a missed card and at the top of the session's sheet.
         val missed = c.warning.copy(alpha = CARD_TONE_FILL).compositeOver(c.card)
