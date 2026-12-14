@@ -162,7 +162,7 @@ private fun DeleteAnnotationDialog(label: String, onConfirm: () -> Unit, onDismi
 }
 
 /** What the note sheet can do: save a new note or the one being edited ([id] null for a new one), and delete one. */
-class AnnotationActions(val onSave: (id: String?, draft: AnnotationDraft) -> Unit, val onDelete: (id: String) -> Unit)
+data class AnnotationActions(val onSave: (id: String?, draft: AnnotationDraft) -> Unit, val onDelete: (id: String) -> Unit)
 
 /**
  * "Training annotations" (AnnotationsDialog): the form for a new note, or

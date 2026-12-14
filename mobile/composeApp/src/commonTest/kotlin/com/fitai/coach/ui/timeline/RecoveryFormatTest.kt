@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class RecoveryFormatTest {
     private fun entry(priority: TimelineEntry.Priority? = null, recovery: TimelineEntry.Recovery? = null) = TimelineEntry(
         id = "plan-d1",
-        date = "2026-09-22",
+        date = MISSED_ON,
         type = TimelineEntry.Type.Planned,
         status = TimelineEntry.Status.Missed,
         focus = "Tempo run",
@@ -43,12 +43,12 @@ class RecoveryFormatTest {
 
     private fun preview(
         recommended: PlanDayRecoveryPreview.Recommendation.Action = PlanDayRecoveryPreview.Recommendation.Action.Fold,
-        recommendedDate: String? = "2026-09-25",
+        recommendedDate: String? = TOMORROW,
         foldAvailable: Boolean = true,
         changes: List<PlanDayRecoveryPreview.Shorten.ChangesItem> = emptyList(),
     ) = PlanDayRecoveryPreview(
         planDayId = "d1",
-        missedDate = "2026-09-22",
+        missedDate = MISSED_ON,
         focus = "Tempo run",
         priority = PlanDayRecoveryPreview.Priority.Supporting,
         today = TODAY,
@@ -57,13 +57,13 @@ class RecoveryFormatTest {
         fold = PlanDayRecoveryMoveOption(
             available = foldAvailable,
             unavailableReason = "No day left this week.".takeUnless { foldAvailable },
-            suggestedDate = "2026-09-25".takeIf { foldAvailable },
-            targets = if (foldAvailable) listOf(target("2026-09-25"), target("2026-09-27")) else emptyList(),
+            suggestedDate = TOMORROW.takeIf { foldAvailable },
+            targets = if (foldAvailable) listOf(target(TOMORROW), target(SUNDAY)) else emptyList(),
         ),
         shorten = PlanDayRecoveryPreview.Shorten(
             available = true,
-            suggestedDate = "2026-09-27",
-            targets = listOf(target("2026-09-27")),
+            suggestedDate = SUNDAY,
+            targets = listOf(target(SUNDAY)),
             durationMin = 30.0,
             keptFraction = 0.6,
             changes = changes,
@@ -82,17 +82,17 @@ class RecoveryFormatTest {
 
     @Test
     fun candidateDaysAndWeeksAreNamedAgainstToday() {
-        assertEquals("Today", formatDayChip("2026-09-24", TODAY))
-        assertEquals("Tomorrow", formatDayChip("2026-09-25", TODAY))
-        assertEquals("Sun 27 Sep", formatDayChip("2026-09-27", TODAY))
-        assertEquals("Tuesday 22 Sep", formatLongDay("2026-09-22"))
+        assertEquals("Today", formatDayChip(TODAY, TODAY))
+        assertEquals("Tomorrow", formatDayChip(TOMORROW, TODAY))
+        assertEquals("Sun 27 Sep", formatDayChip(SUNDAY, TODAY))
+        assertEquals("Tuesday 22 Sep", formatLongDay(MISSED_ON))
 
-        assertEquals("This week", formatWeekLabel("2026-09-21", TODAY))
+        assertEquals("This week", formatWeekLabel(THIS_MONDAY, TODAY))
         assertEquals("Last week", formatWeekLabel("2026-09-14", TODAY))
         assertEquals("Next week", formatWeekLabel("2026-09-28", TODAY))
         assertEquals("Week of 5 Oct", formatWeekLabel("2026-10-05", TODAY))
-        assertTrue(weekContains("2026-09-21", "2026-09-27"))
-        assertFalse(weekContains("2026-09-21", "2026-09-28"))
+        assertTrue(weekContains(THIS_MONDAY, SUNDAY))
+        assertFalse(weekContains(THIS_MONDAY, "2026-09-28"))
     }
 
     @Test
@@ -103,7 +103,7 @@ class RecoveryFormatTest {
         assertEquals("new load", formatLoadChange(0.0, 80.0))
         assertEquals("unchanged", formatLoadChange(0.0, 0.0))
 
-        val week = PlanDayRecoveryImpact.WeeksItem("2026-09-21", 126.0, 186.0, 200.0, 296.0, keyBefore = 1, keyAfter = 2, keyScheduled = 2)
+        val week = PlanDayRecoveryImpact.WeeksItem(THIS_MONDAY, 126.0, 186.0, 200.0, 296.0, keyBefore = 1, keyAfter = 2, keyScheduled = 2)
         assertEquals("2h 6m → 3h 6m · load +48%", weekChange(week))
     }
 
@@ -170,17 +170,17 @@ class RecoveryFormatTest {
         // Folding with no day left falls back to what the server recommends.
         val full = preview(PlanDayRecoveryPreview.Recommendation.Action.LetGo, recommendedDate = null, foldAvailable = false)
         assertEquals(RecoveryOption.LetGo, startingOption(full, RecoveryOption.Fold))
-        assertFalse(moveFor(full, RecoveryOption.Fold)!!.available)
+        assertEquals(false, moveFor(full, RecoveryOption.Fold)?.available)
         assertNull(moveFor(full, RecoveryOption.LetGo))
     }
 
     @Test
     fun anOptionOpensOnTheRecommendedDayOnlyWhenItIsTheRecommendedOption() {
-        val recommendsSunday = preview(recommendedDate = "2026-09-27")
-        assertEquals("2026-09-27", startingDate(recommendsSunday, RecoveryOption.Fold))
+        val recommendsSunday = preview(recommendedDate = SUNDAY)
+        assertEquals(SUNDAY, startingDate(recommendsSunday, RecoveryOption.Fold))
         // Shortening isn't the recommendation here, so it opens on its own best day.
-        assertEquals("2026-09-27", startingDate(preview(recommendedDate = "2026-09-25"), RecoveryOption.Shorten))
-        assertEquals("2026-09-25", startingDate(preview(recommendedDate = null), RecoveryOption.Fold))
+        assertEquals(SUNDAY, startingDate(preview(recommendedDate = TOMORROW), RecoveryOption.Shorten))
+        assertEquals(TOMORROW, startingDate(preview(recommendedDate = null), RecoveryOption.Fold))
         assertNull(startingDate(preview(), RecoveryOption.LetGo))
     }
 
@@ -188,13 +188,13 @@ class RecoveryFormatTest {
     fun theConfirmButtonNamesWhatItDoesAndWhere() {
         assertEquals("Let it go", confirmLabel(RecoveryOption.LetGo, date = null, today = TODAY))
         assertEquals("Choose a day", confirmLabel(RecoveryOption.Fold, date = null, today = TODAY))
-        assertEquals("Fold into today", confirmLabel(RecoveryOption.Fold, "2026-09-24", TODAY))
-        assertEquals("Fold into tomorrow", confirmLabel(RecoveryOption.Fold, "2026-09-25", TODAY))
-        assertEquals("Shorten and move to Sun 27 Sep", confirmLabel(RecoveryOption.Shorten, "2026-09-27", TODAY))
+        assertEquals("Fold into today", confirmLabel(RecoveryOption.Fold, TODAY, TODAY))
+        assertEquals("Fold into tomorrow", confirmLabel(RecoveryOption.Fold, TOMORROW, TODAY))
+        assertEquals("Shorten and move to Sun 27 Sep", confirmLabel(RecoveryOption.Shorten, SUNDAY, TODAY))
 
         assertEquals(RecoveryAction.LetGo, recoveryAction(RecoveryOption.LetGo, date = null))
-        assertEquals(RecoveryAction.Fold("2026-09-25"), recoveryAction(RecoveryOption.Fold, "2026-09-25"))
-        assertEquals(RecoveryAction.Shorten("2026-09-27"), recoveryAction(RecoveryOption.Shorten, "2026-09-27"))
+        assertEquals(RecoveryAction.Fold(TOMORROW), recoveryAction(RecoveryOption.Fold, TOMORROW))
+        assertEquals(RecoveryAction.Shorten(SUNDAY), recoveryAction(RecoveryOption.Shorten, SUNDAY))
         assertNull(recoveryAction(RecoveryOption.Fold, date = null))
     }
 
@@ -216,11 +216,16 @@ class RecoveryFormatTest {
     fun aDaysCautionsAreItsWarningsNotItsNotes() {
         val warning = PlanDayRecoveryImpact.NotesItem.Tone.Warning
         val info = PlanDayRecoveryImpact.NotesItem.Tone.Info
-        assertEquals(0, cautions(target("2026-09-25", info)))
-        assertEquals(2, cautions(target("2026-09-25", warning, info, warning)))
+        assertEquals(0, cautions(target(TOMORROW, info)))
+        assertEquals(2, cautions(target(TOMORROW, warning, info, warning)))
         assertEquals("1 caution", cautionsLabel(1))
         assertEquals("2 cautions", cautionsLabel(2))
     }
 }
 
-private const val TODAY = "2026-09-24" // a Thursday
+// The week the cases share: the session was missed on the Tuesday, and today is the Thursday.
+private const val THIS_MONDAY = "2026-09-21"
+private const val MISSED_ON = "2026-09-22"
+private const val TODAY = "2026-09-24"
+private const val TOMORROW = "2026-09-25"
+private const val SUNDAY = "2026-09-27"

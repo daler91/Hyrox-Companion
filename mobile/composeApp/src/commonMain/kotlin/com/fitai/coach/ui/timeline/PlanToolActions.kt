@@ -47,7 +47,7 @@ class PlanToolActions(
 )
 
 /** What the timeline's controls change besides a plan's own tools. */
-class ControlActions(
+data class ControlActions(
     val selectPlan: (String?) -> Unit,
     val filter: (TimelineEntry.Status?) -> Unit,
     val newAiPlan: () -> Unit,

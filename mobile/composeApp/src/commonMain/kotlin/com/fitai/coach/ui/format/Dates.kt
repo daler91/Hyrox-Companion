@@ -20,7 +20,7 @@ fun shortDate(date: String): String {
 fun dayMonth(date: String): String {
     val month = date.takeIf { it.length >= DATE_LENGTH }?.substring(MONTH_START, MONTH_END)?.toIntOrNull()?.let { MONTHS.getOrNull(it - 1) }
     val day = date.takeIf { it.length >= DATE_LENGTH }?.substring(DAY_START, DATE_LENGTH)?.toIntOrNull()
-    return if (month != null && day != null) "$day $month" else date
+    return month?.let { name -> day?.let { number -> "$number $name" } } ?: date
 }
 
 /** "Today", "Tomorrow", "Yesterday", else "Monday, Nov 3", as the web's timeline labels a day. */

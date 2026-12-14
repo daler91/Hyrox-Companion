@@ -17,11 +17,14 @@ import com.fitai.coach.ui.format.shortWeekday
  * Pure, so the numbers the athlete reads can be tested without drawing anything.
  */
 
+/** Letting a session go reads the same on the card's button, the sheet's option and its confirm button. */
+private const val LET_IT_GO = "Let it go"
+
 /** A way forward for a missed session, as the card's buttons and the sheet's options name it. */
 enum class RecoveryOption(val promptLabel: String, val title: String) {
     Fold("Fold into another day", "Fold it into another day"),
     Shorten("Shorten it", "Shorten it"),
-    LetGo("Let it go", "Let it go"),
+    LetGo(LET_IT_GO, LET_IT_GO),
 }
 
 /** The card's question about a missed session (promptCopy). */
@@ -57,13 +60,15 @@ fun formatSessionLength(minutes: Double): String {
 }
 
 private const val MINUTES_PER_HOUR = 60
+private const val TODAY_CHIP = "Today"
+private const val TOMORROW_CHIP = "Tomorrow"
 private const val DAYS_PER_WEEK = 7
 private const val PERCENT = 100
 
 /** "Today", "Tomorrow", else "Thu 25 Sep", against the athlete's own [today] (formatDayChip). */
 fun formatDayChip(date: String, today: String): String = when (dayDiff(today, date)) {
-    0 -> "Today"
-    1 -> "Tomorrow"
+    0 -> TODAY_CHIP
+    1 -> TOMORROW_CHIP
     else -> "${shortWeekday(date)} ${dayMonth(date)}"
 }
 
@@ -178,13 +183,18 @@ fun shortenChanges(preview: PlanDayRecoveryPreview): String? =
 
 /** The confirm button: "Let it go", "Choose a day", "Fold into today", "Shorten and move to Thu 25 Sep" (confirmLabel). */
 fun confirmLabel(option: RecoveryOption, date: String?, today: String): String {
-    if (option == RecoveryOption.LetGo) return "Let it go"
-    val day = date?.let { formatDayChip(it, today) }?.let { if (it == "Today" || it == "Tomorrow") it.lowercase() else it }
+    val day = date?.let { formatDayChip(it, today) }
     return when {
+        option == RecoveryOption.LetGo -> LET_IT_GO
         day == null -> "Choose a day"
-        option == RecoveryOption.Fold -> "Fold into $day"
-        else -> "Shorten and move to $day"
+        else -> moveLabel(option, day)
     }
+}
+
+/** "Fold into today", "Shorten and move to Thu 25 Sep": a relative day reads in lower case mid-sentence. */
+private fun moveLabel(option: RecoveryOption, dayChip: String): String {
+    val day = if (dayChip == TODAY_CHIP || dayChip == TOMORROW_CHIP) dayChip.lowercase() else dayChip
+    return if (option == RecoveryOption.Fold) "Fold into $day" else "Shorten and move to $day"
 }
 
 /** What confirming does; null while a move still has no day picked. */
