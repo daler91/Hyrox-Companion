@@ -125,7 +125,7 @@ export const CoachPanelChatArea = forwardRef<HTMLDivElement, CoachPanelChatAreaP
         {olderMessages?.hasOlder && <LoadOlderMessagesButton control={olderMessages} />}
         <div className="space-y-3" role="log" aria-live="polite" aria-label="Coach conversation">
           {transcript.map((item) => {
-            if (item.type === "day") return <ChatDaySeparator key={item.key} label={item.label} />;
+            if (item.type === "day") return <ChatDaySeparator key={item.key} label={item.label} dateIso={item.dateIso} />;
             if (item.type === "summary") {
               return <SessionSummaryNote key={item.message.id} summary={item.message.content} />;
             }

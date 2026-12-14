@@ -1,11 +1,11 @@
 import { ChevronDown, History } from "lucide-react";
 
 /** Where the chat moves to a new day; the bubbles carry only the time. */
-export function ChatDaySeparator({ label }: { readonly label: string }) {
+export function ChatDaySeparator({ label, dateIso }: { readonly label: string; readonly dateIso: string }) {
   return (
     <div className="flex items-center gap-2 py-1" data-testid="chat-day-separator">
       <span className="h-px flex-1 bg-border" aria-hidden="true" />
-      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+      <time dateTime={dateIso} className="text-[11px] font-medium text-muted-foreground">{label}</time>
       <span className="h-px flex-1 bg-border" aria-hidden="true" />
     </div>
   );

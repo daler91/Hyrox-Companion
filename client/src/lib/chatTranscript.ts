@@ -1,4 +1,5 @@
 import type { Message } from "@/lib/chatMessage";
+import { toISODateString } from "@/lib/dateUtils";
 
 /**
  * How a chat surface lays out its messages (AI coach chat review, I2): a
@@ -26,7 +27,7 @@ export function chatDayLabel(sentAtMs: number, now: Date = new Date()): string {
 }
 
 export type TranscriptItem =
-  | { type: "day"; key: string; label: string }
+  | { type: "day"; key: string; label: string; dateIso: string }
   | { type: "summary"; message: Message }
   | { type: "message"; message: Message };
 
@@ -38,7 +39,7 @@ export function buildTranscript(messages: readonly Message[], now: Date = new Da
     if (message.sentAtMs !== undefined) {
       const day = new Date(message.sentAtMs).toDateString();
       if (day !== lastDay) {
-        items.push({ type: "day", key: `day-${items.length}-${day}`, label: chatDayLabel(message.sentAtMs, now) });
+        items.push({ type: "day", key: `day-${items.length}-${day}`, label: chatDayLabel(message.sentAtMs, now), dateIso: toISODateString(new Date(message.sentAtMs)) });
         lastDay = day;
       }
     }

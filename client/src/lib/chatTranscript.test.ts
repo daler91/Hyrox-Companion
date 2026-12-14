@@ -54,6 +54,19 @@ describe("buildTranscript", () => {
     ]);
   });
 
+  it("includes the ISO date on each day separator", () => {
+    const items = buildTranscript(
+      [
+        message("a", new Date(2026, 8, 30, 9, 0)),
+        message("b", new Date(2026, 9, 1, 8, 0)),
+      ],
+      NOW,
+    );
+
+    const days = items.filter((item) => item.type === "day") as Array<{ dateIso: string }>;
+    expect(days.map((d) => d.dateIso)).toEqual(["2026-09-30", "2026-10-01"]);
+  });
+
   it("sets the note a new session carried apart from the messages", () => {
     const items = buildTranscript(
       [message("note", new Date(2026, 9, 1, 7, 59), { kind: "summary", role: "assistant" }), message("q", new Date(2026, 9, 1, 8, 0))],
