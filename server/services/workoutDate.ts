@@ -1,3 +1,5 @@
+import type { User } from "@shared/schema";
+
 import { AppError, ErrorCode } from "../errors";
 import { storage } from "../storage";
 import { addDaysLocal, getLocalDateStrSafe } from "../timezone";
@@ -11,10 +13,17 @@ import { addDaysLocal, getLocalDateStrSafe } from "../timezone";
  *
  * Every write that dates a log goes through it: create, update and the merged
  * log of a combine (which checked the schema only until tech debt #46).
+ *
+ * `loadUser` lets a caller that reads the user row again later in the same
+ * request (createWorkout) share one read instead of issuing its own.
  */
-export async function assertWorkoutDateNotFuture(userId: string, date: string | undefined): Promise<void> {
+export async function assertWorkoutDateNotFuture(
+  userId: string,
+  date: string | undefined,
+  loadUser: () => Promise<User | undefined> = () => storage.users.getUser(userId),
+): Promise<void> {
   if (date === undefined) return;
-  const user = await storage.users.getUser(userId);
+  const user = await loadUser();
   const tomorrow = addDaysLocal(getLocalDateStrSafe(new Date(), user?.userTimezone), 1);
   if (date > tomorrow) {
     throw new AppError(ErrorCode.VALIDATION_ERROR, "Workout date cannot be in the future", 400);

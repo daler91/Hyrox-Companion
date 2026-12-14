@@ -1,4 +1,4 @@
-import { type exercisesPayloadSchema, type insertWorkoutLogSchema, lintWorkoutStructure, type ParsedExercise, type StructureBlockInput, type StructureSetRelink, type updateWorkoutLogSchema } from "@shared/schema";
+import { type exercisesPayloadSchema, type insertWorkoutLogSchema, lintWorkoutStructure, type ParsedExercise, type StructureBlockInput, type StructureSetRelink, type updateWorkoutLogSchema, type User } from "@shared/schema";
 import { generateSummary } from "@shared/workoutSummary";
 import type { z } from "zod";
 
@@ -16,6 +16,24 @@ import { assertWorkoutDateNotFuture } from "./workoutDate";
 import { assignWorkoutPlanDay, createWorkoutAndScheduleCoaching, updateWorkout } from "./workoutService";
 import { refreshDerivedStateAfterLoggedSetChange } from "./workoutService/loggedSetChange";
 
+type LoadUser = () => Promise<User | undefined>;
+
+/**
+ * ⚡ Bolt: createWorkout reads the athlete's user row in up to four places
+ * (the date bound, the legacy parse, the text summary and the PR units), and
+ * each used to issue its own `SELECT … FROM users`. On the common structured
+ * save that was two or three identical queries per "Log Workout", one of them
+ * sequential on the request path. This starts the read on first use and hands
+ * every later caller the same promise, so a create costs one users query (or
+ * none, when no step needs it). A rejected read is shared too, which matches
+ * the old behaviour: the first failing step already ended the request, or sat
+ * inside the PR step's own try/catch.
+ */
+function sharedUserLoader(userId: string): LoadUser {
+  let pending: Promise<User | undefined> | undefined;
+  return () => (pending ??= storage.users.getUser(userId));
+}
+
 type CreateWorkoutPayload = Omit<z.infer<typeof insertWorkoutLogSchema>, "mainWorkout"> & {
   /** Left out or blank, written from the exercises (see workoutText). */
   mainWorkout?: string;
@@ -28,10 +46,10 @@ type CreateWorkoutPayload = Omit<z.infer<typeof insertWorkoutLogSchema>, "mainWo
  * of its exercises in their units, as the web's composer wrote it
  * (generateSummary; docs/mobile-shared-logic.md, API field 11).
  */
-async function workoutText(userId: string, mainWorkout: string | undefined, exercises: readonly ParsedExercise[] | undefined): Promise<string> {
+async function workoutText(loadUser: LoadUser, mainWorkout: string | undefined, exercises: readonly ParsedExercise[] | undefined): Promise<string> {
   if (mainWorkout?.trim()) return mainWorkout;
   if (!exercises || exercises.length === 0) return mainWorkout ?? "";
-  const user = await storage.users.getUser(userId);
+  const user = await loadUser();
   return generateSummary(exercises, user?.weightUnit === "lbs" ? "lbs" : "kg", user?.distanceUnit || "km");
 }
 type UpdateWorkoutPayload = z.infer<typeof updateWorkoutLogSchema> & {
@@ -71,8 +89,8 @@ async function legacyParseAllowed(userId: string, aiCoachEnabled: boolean | null
  * undefined when the parse isn't allowed, so the caller keeps the payload's
  * own exercises and the workout saves with its text and no rows.
  */
-async function parseLegacyWorkoutText(userId: string, textToParse: string): Promise<ParsedExercise[] | undefined> {
-  const user = await storage.users.getUser(userId);
+async function parseLegacyWorkoutText(userId: string, textToParse: string, loadUser: LoadUser): Promise<ParsedExercise[] | undefined> {
+  const user = await loadUser();
   if (!(await legacyParseAllowed(userId, user?.aiCoachEnabled))) {
     // A static event and an internal user id only, no workout text.
     // bearer:disable javascript_lang_logger_leak
@@ -96,7 +114,8 @@ export async function createWorkout(input: {
   payload: CreateWorkoutPayload;
 }) {
   const { exercises, structureBlocks, ...workoutData } = input.payload;
-  await assertWorkoutDateNotFuture(input.userId, workoutData.date);
+  const loadUser = sharedUserLoader(input.userId);
+  await assertWorkoutDateNotFuture(input.userId, workoutData.date, loadUser);
   let structured = exercises as ParsedExercise[] | undefined;
   const hasStructureBlocks = Array.isArray(structureBlocks);
   // Skip the legacy AI reparse when the workout is backed by a plan day:
@@ -111,7 +130,7 @@ export async function createWorkout(input: {
     logger.warn({ context: "workout-structure", event: "legacy_only_parse_fallback_create", userId: input.userId }, "Missing structure-editor payload on create; using legacy parse fallback.");
     const textToParse = [workoutData.mainWorkout, workoutData.accessory].filter(Boolean).join("\n").trim();
     if (textToParse) {
-      structured = (await parseLegacyWorkoutText(input.userId, textToParse)) ?? structured;
+      structured = (await parseLegacyWorkoutText(input.userId, textToParse, loadUser)) ?? structured;
     }
   }
 
@@ -120,7 +139,7 @@ export async function createWorkout(input: {
     throw new AppError(ErrorCode.VALIDATION_ERROR, createLint.schemaErrors[0]?.message ?? "Structured workout has schema errors.", 400);
   }
 
-  const mainWorkout = await workoutText(input.userId, workoutData.mainWorkout, structured);
+  const mainWorkout = await workoutText(loadUser, workoutData.mainWorkout, structured);
   const createdWorkout = await createWorkoutAndScheduleCoaching({ ...workoutData, mainWorkout }, structured, input.userId, structureBlocks);
   // D10 (CODEBASE_ANALYSIS_2026-10-03): every workout write drops the athlete's
   // cached analytics slices, or the refetch after the save is answered from the
@@ -145,7 +164,7 @@ export async function createWorkout(input: {
     // hottest write path proportionally to the user's history size.
     const [allSets, user] = await Promise.all([
       storage.analytics.getExerciseSetsForPersonalRecords(input.userId, undefined, undefined, { onlyTraining: true }),
-      storage.users.getUser(input.userId),
+      loadUser(),
     ]);
     const priorSets = allSets.filter((set) => set.workoutLogId !== createdWorkout.id);
     newPersonalRecords = findPersonalRecordAchievements(priorSets, createdWorkout, {

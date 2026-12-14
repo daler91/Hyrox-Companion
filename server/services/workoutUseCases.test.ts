@@ -132,6 +132,27 @@ describe("createWorkout writes the text the athlete left out", () => {
     );
   });
 
+  it("reads the user row once for the date bound, the summary and the PR units", async () => {
+    vi.mocked(storage.users.getUser).mockResolvedValue({ id: USER_ID, weightUnit: "lbs", distanceUnit: "miles" } as never);
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([]);
+    vi.mocked(createWorkoutAndScheduleCoaching).mockResolvedValue({
+      id: "w1",
+      date: "2026-10-01",
+      exerciseSets: [{ id: "s1", workoutLogId: "w1", exerciseName: "back_squat", category: "strength", setNumber: 1, reps: 5, weight: 100 }],
+    } as never);
+
+    await createWorkout({ userId: USER_ID, payload: ROWS });
+
+    // Before the shared loader this was three identical users queries.
+    expect(storage.users.getUser).toHaveBeenCalledTimes(1);
+    expect(createWorkoutAndScheduleCoaching).toHaveBeenCalledWith(
+      expect.objectContaining({ mainWorkout: "Back Squat: 5 reps, 100lbs" }),
+      PARSED,
+      USER_ID,
+      undefined,
+    );
+  });
+
   it("keeps the athlete's own text, and leaves a workout without rows or text empty", async () => {
     await createWorkout({ userId: USER_ID, payload: { ...ROWS, mainWorkout: "Heavy singles" } });
     expect(createWorkoutAndScheduleCoaching).toHaveBeenLastCalledWith(expect.objectContaining({ mainWorkout: "Heavy singles" }), PARSED, USER_ID, undefined);
