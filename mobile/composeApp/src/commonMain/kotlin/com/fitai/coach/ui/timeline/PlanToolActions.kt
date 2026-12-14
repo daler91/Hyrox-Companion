@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fitai.coach.core.api.generated.TimelineEntry
 import com.fitai.coach.core.api.generated.TrainingPlan
 import com.fitai.coach.core.data.PlanTools
 import com.fitai.coach.core.dates.nextPlanStartDate
@@ -43,6 +44,15 @@ class PlanToolActions(
     val schedule: (planId: String, startDate: String) -> Unit,
     val setArchived: (plan: TrainingPlan, archived: Boolean) -> Unit,
     val delete: (planId: String) -> Unit,
+)
+
+/** What the timeline's controls change besides a plan's own tools. */
+class ControlActions(
+    val selectPlan: (String?) -> Unit,
+    val filter: (TimelineEntry.Status?) -> Unit,
+    val newAiPlan: () -> Unit,
+    /** Starts picking sessions to delete together, or stops. */
+    val toggleSelecting: () -> Unit,
 )
 
 /** A tool of the selected plan that opens something: a sheet to fill in, or a question to confirm. */

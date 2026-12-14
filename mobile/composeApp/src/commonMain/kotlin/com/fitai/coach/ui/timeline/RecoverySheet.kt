@@ -3,6 +3,7 @@ package com.fitai.coach.ui.timeline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,11 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,14 +75,19 @@ fun RecoverySheet(state: RecoveryState, onAction: (RecoveryAction) -> Unit, onDi
     val entry = state.entry
     FitaiBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.Lg)) {
-            Column(Modifier.padding(top = Spacing.Sm, bottom = Spacing.Lg), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                Text(
-                    "Missed: ${entry.focus.ifBlank { "session" }}",
-                    style = type.h2,
-                    color = colors.text,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(recoverySubtitle(entry), style = type.bodySm, color = colors.textMuted)
+            Row(Modifier.padding(bottom = Spacing.Lg), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).padding(top = Spacing.Sm), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                    Text(
+                        "Missed: ${entry.focus.ifBlank { "session" }}",
+                        style = type.h3,
+                        color = colors.text,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(recoverySubtitle(entry), style = type.bodySm, color = colors.textMuted)
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(LucideIcons.X, contentDescription = "Close", tint = colors.textMuted, modifier = Modifier.size(CLOSE_ICON))
+                }
             }
             when (state) {
                 is RecoveryState.Loading -> LoadingState(message = "Working out what each option does to your plan…")
@@ -181,12 +188,7 @@ private fun OptionCard(option: RecoveryOption, preview: PlanDayRecoveryPreview, 
             .padding(Spacing.Md),
         horizontalArrangement = Arrangement.spacedBy(Spacing.Md),
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = !disabled,
-            colors = RadioButtonDefaults.colors(selectedColor = colors.primary, unselectedColor = colors.primary),
-        )
+        RadioDot(selected)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Sm),
@@ -198,7 +200,7 @@ private fun OptionCard(option: RecoveryOption, preview: PlanDayRecoveryPreview, 
                 if (recommendedOption(preview) == option) FitaiBadge("Recommended", tone = BadgeTone.Accent)
             }
             Text(
-                if (disabled) move?.unavailableReason.orEmpty() else describeOption(preview, option),
+                if (disabled) move.unavailableReason.orEmpty() else describeOption(preview, option),
                 style = type.bodySm,
                 color = colors.textMuted,
             )
@@ -206,6 +208,18 @@ private fun OptionCard(option: RecoveryOption, preview: PlanDayRecoveryPreview, 
                 shortenChanges(preview)?.let { Text(it, style = type.caption, color = colors.textMuted) }
             }
         }
+    }
+}
+
+/** The web's radio: a small ring in the brand colour, filled at its centre when chosen. The card around it is the control. */
+@Composable
+private fun RadioDot(selected: Boolean) {
+    val color = FitaiTheme.colors.primary
+    Box(
+        Modifier.padding(top = Spacing.Xs).size(RADIO).border(1.dp, color, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Box(Modifier.size(RADIO_DOT).background(color, CircleShape))
     }
 }
 
@@ -362,6 +376,9 @@ private fun IconLine(icon: ImageVector, text: String, iconTint: Color, textColor
 private const val DAY_COLUMNS = 2
 private val DAY_CELL_MIN = 56.dp
 private val SMALL_ICON = 16.dp
+private val CLOSE_ICON = 18.dp
+private val RADIO = 16.dp
+private val RADIO_DOT = 8.dp
 private val CAUTION_ICON = 14.dp
 
 /** The web's bg-muted/60, bg-primary/5 and opacity-60. */

@@ -34,6 +34,7 @@ private const val MAX_RPE = 10
 
 /** The web lays the ten out five to a row at phone width. */
 private const val RPE_COLUMNS = 5
+private val RPE_ROWS = (1..MAX_RPE).chunked(RPE_COLUMNS)
 
 /** The effort band the web labels each RPE with. */
 fun rpeLabel(rpe: Int): String = when (rpe) {
@@ -75,7 +76,7 @@ fun RpeSelector(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(gap)) {
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                (1..MAX_RPE).chunked(RPE_COLUMNS).forEach { row ->
+                RPE_ROWS.forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         row.forEach { rpe ->
                             RpeCell(rpe, selected = value == rpe, size = cell) {

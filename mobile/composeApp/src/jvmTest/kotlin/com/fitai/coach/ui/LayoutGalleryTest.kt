@@ -39,6 +39,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Draws the app's main screens to PNG files, over a real server's data, to
@@ -64,7 +65,7 @@ class LayoutGalleryTest {
         val theme = if (System.getenv("FITAI_GALLERY_THEME") == "light") SystemTheme.Light else SystemTheme.Dark
         val api = FakeApi(upstream).apply { privacyAcknowledged() }
         AppHarness(FakeAuth(AuthState.SignedIn("dev-user")), api).use { app ->
-            runDesktopComposeUiTest(WIDTH_DP * SCALE, HEIGHT_DP * SCALE) {
+            runDesktopComposeUiTest(WIDTH_DP * SCALE, HEIGHT_DP * SCALE, testTimeout = TEST_TIMEOUT) {
                 setContent {
                     CompositionLocalProvider(
                         LocalViewModelStoreOwner provides app,
@@ -94,7 +95,8 @@ class LayoutGalleryTest {
             ui.awaitNode(hasText("Training"))
             settle()
             top()
-            scrollTo(hasText(MISSED_DAY))
+            // The day's name alone would stop at the week card's "Running Yesterday" chip.
+            scrollTo(hasText(MISSED_PROMPT))
             shot("timeline")
             missedSession()
             todaysSession()
@@ -160,9 +162,10 @@ class LayoutGalleryTest {
 
         /** Today's session: its sheet from top to bottom, then skipping it. */
         private fun todaysSession() = runCatching {
-            val session = hasText(requireNotNull(todaysSession) { "nothing is planned today" })
+            // Its card, not the week card's line that names it.
+            val session = hasText(requireNotNull(todaysSession) { "nothing is planned today" }) and hasClickAction()
             scrollTo(session)
-            tap(session and hasClickAction())
+            tap(session)
             ui.awaitNode(hasText("Complete workout"))
             pages("logsheet", count = 4, inSheet = true)
             tap(hasText("Skip") and hasClickAction())
@@ -173,6 +176,7 @@ class LayoutGalleryTest {
 
         /** "Training annotations": the form, then the notes there are. */
         private fun notes() = runCatching {
+            scrollTo(hasContentDescription("Log a note for Today"))
             tap(hasContentDescription("Log a note for Today"))
             ui.awaitNode(hasText("Training annotations"))
             pages("notes", count = 2, inSheet = true)
@@ -235,8 +239,11 @@ class LayoutGalleryTest {
         const val SWIPE_MS = 800L
         const val WAIT_MS = 30_000L
 
+        /** Two dozen screens, each given time to settle: well past the minute a UI test gets by default. */
+        val TEST_TIMEOUT = 10.minutes
+
         // What script/mobile-gallery/seed.sh puts there; without them the first screen is still drawn.
-        const val MISSED_DAY = "Yesterday"
+        const val MISSED_PROMPT = "Fit it back in, or let it go?"
         const val RUN_NOTES = "Morning Run"
         const val PLANNED_SESSION = "Threshold Run"
     }

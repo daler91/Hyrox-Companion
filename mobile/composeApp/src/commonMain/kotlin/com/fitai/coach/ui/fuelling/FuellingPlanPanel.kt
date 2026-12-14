@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -255,32 +257,62 @@ private const val HALF_TURN = 180f
 @Composable
 private fun AdjustFields(draft: PlanDraft, save: (PatchPlansDaysByDayIdRequest) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Md)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { save(draft.stepDuration(-DURATION_STEP)) }) {
-                Icon(LucideIcons.Minus, contentDescription = "Decrease expected duration", tint = FitaiTheme.colors.text)
-            }
-            FitaiTextField(
-                draft.durationText,
-                { save(draft.typeDuration(it)) },
-                "Expected duration (min)",
-                Modifier.weight(1f),
-                placeholder = "min",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            IconButton(onClick = { save(draft.stepDuration(DURATION_STEP)) }) {
-                Icon(LucideIcons.Plus, contentDescription = "Increase expected duration", tint = FitaiTheme.colors.text)
+        AdjustRow("Expected duration (min)") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { save(draft.stepDuration(-DURATION_STEP)) }) {
+                        Icon(LucideIcons.Minus, contentDescription = "Decrease expected duration", tint = FitaiTheme.colors.text)
+                    }
+                    FitaiTextField(
+                        draft.durationText,
+                        { save(draft.typeDuration(it)) },
+                        "Expected duration (min)",
+                        Modifier.width(DURATION_FIELD),
+                        placeholder = "min",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        showLabel = false,
+                    )
+                    IconButton(onClick = { save(draft.stepDuration(DURATION_STEP)) }) {
+                        Icon(LucideIcons.Plus, contentDescription = "Increase expected duration", tint = FitaiTheme.colors.text)
+                    }
+                }
+                // What a press of either button changes it by.
+                Text("± $DURATION_STEP", style = FitaiTheme.typography.caption, color = FitaiTheme.colors.textMuted)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-            Text("Expected effort", style = FitaiTheme.typography.label, color = FitaiTheme.colors.textMuted)
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+            AdjustLabel("Expected effort")
             RpeSelector(draft.rpe, { save(draft.pickRpe(it)) }, compact = true)
         }
-        FitaiTextField(
-            draft.timeText,
-            { text -> draft.typeTime(text)?.let(save) },
-            "Session time",
-            placeholder = "07:30",
-            error = if (draft.timeInvalid) "Use a 24-hour time, like 07:30" else null,
-        )
+        AdjustRow("Session time") {
+            FitaiTextField(
+                draft.timeText,
+                { text -> draft.typeTime(text)?.let(save) },
+                "Session time",
+                Modifier.width(TIME_FIELD),
+                placeholder = "07:30",
+                error = if (draft.timeInvalid) "Use a 24-hour time, like 07:30" else null,
+                showLabel = false,
+            )
+        }
     }
 }
+
+/** A field's name at the row's start and its control at the end (the web's adjust rows). */
+@Composable
+private fun AdjustRow(label: String, control: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Md)) {
+        // The control says its own name to a screen reader, so this copy of it is for the eye.
+        AdjustLabel(label, Modifier.weight(1f).clearAndSetSemantics {})
+        control()
+    }
+}
+
+@Composable
+private fun AdjustLabel(text: String, modifier: Modifier = Modifier) {
+    val style = FitaiTheme.typography.bodySm.copy(fontWeight = FontWeight.Medium)
+    Text(text, style = style, color = FitaiTheme.colors.text, modifier = modifier)
+}
+
+private val DURATION_FIELD = 72.dp
+private val TIME_FIELD = 148.dp

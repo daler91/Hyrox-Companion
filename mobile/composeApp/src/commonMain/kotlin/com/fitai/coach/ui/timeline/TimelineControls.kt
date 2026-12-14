@@ -1,5 +1,6 @@
 package com.fitai.coach.ui.timeline
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -30,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fitai.coach.core.api.generated.TimelineEntry
 import com.fitai.coach.core.api.generated.TrainingPlan
 import com.fitai.coach.ui.components.FitaiCard
 import com.fitai.coach.ui.components.FitaiSelect
@@ -39,15 +40,6 @@ import com.fitai.coach.ui.theme.FitaiTheme
 import com.fitai.coach.ui.theme.Radius
 import com.fitai.coach.ui.theme.Sizes
 import com.fitai.coach.ui.theme.Spacing
-
-/** What the timeline's controls change besides a plan's own tools. */
-class ControlActions(
-    val selectPlan: (String?) -> Unit,
-    val filter: (TimelineEntry.Status?) -> Unit,
-    val newAiPlan: () -> Unit,
-    /** Starts picking sessions to delete together, or stops. */
-    val toggleSelecting: () -> Unit,
-)
 
 /**
  * The timeline's controls (TimelineFilters): which plan, which sessions, and
@@ -138,7 +130,14 @@ private fun PlanToolsMenu(
         ) {
             Icon(LucideIcons.Ellipsis, contentDescription = null, tint = colors.text, modifier = Modifier.size(MENU_ICON))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.card) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.widthIn(min = MENU_MIN_WIDTH),
+            shape = Radius.Md,
+            containerColor = colors.card,
+            border = BorderStroke(1.dp, colors.border),
+        ) {
             selected?.let { plan ->
                 val archived = plan.retiredOn != null
                 MenuLabel(plan.name)
@@ -180,7 +179,7 @@ private fun MenuLabel(text: String) {
 private fun MenuItem(label: String, icon: ImageVector, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val color = if (danger) FitaiTheme.colors.danger else FitaiTheme.colors.text
     DropdownMenuItem(
-        text = { Text(label, style = FitaiTheme.typography.body, color = color) },
+        text = { Text(label, style = FitaiTheme.typography.bodySm, color = color) },
         onClick = onClick,
         leadingIcon = { Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(MENU_ICON)) },
         enabled = enabled,
@@ -188,3 +187,6 @@ private fun MenuItem(label: String, icon: ImageVector, danger: Boolean = false, 
 }
 
 private val MENU_ICON = 16.dp
+
+/** The web's w-56 menu. */
+private val MENU_MIN_WIDTH = 224.dp

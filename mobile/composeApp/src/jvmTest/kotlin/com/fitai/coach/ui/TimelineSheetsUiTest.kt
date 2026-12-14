@@ -117,7 +117,7 @@ class TimelineSheetsUiTest {
             awaitNode(hasText("Instead of skipping"))
             awaitNode(hasText("Next week"))
             press("Low energy")
-            press("Skip workout")
+            press("Skip Workout")
 
             waitUntil(timeoutMillis = 10_000) { api.sent("PATCH", "/api/v1/plans/days/d1/status").isNotEmpty() }
             val body = api.sent("PATCH", "/api/v1/plans/days/d1/status").single().body.orEmpty()

@@ -372,6 +372,7 @@ fun LogSheet(session: SheetSession, actions: LogActions, onDismiss: () -> Unit) 
                 label = "Notes",
                 placeholder = "How did it feel? Anything the coach should know?",
                 singleLine = false,
+                minLines = NOTES_LINES,
             )
         }
         HorizontalDivider(color = FitaiTheme.colors.border)
@@ -409,6 +410,9 @@ private fun HowHardLabel() {
 }
 
 private val LABEL_ICON = 14.dp
+
+/** The web's three-row notes box. */
+private const val NOTES_LINES = 3
 
 /** The web's tracking-wide on a small-capitals label. */
 private val LABEL_TRACKING = 0.4.sp
@@ -496,7 +500,7 @@ fun SkipSheet(entry: TimelineEntry, today: String, onConfirm: (SkipReason?) -> U
         SheetBody {
             Text(
                 "Skip this workout?",
-                style = type.h2,
+                style = type.h3,
                 color = colors.text,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().semantics { heading() },
@@ -528,7 +532,7 @@ fun SkipSheet(entry: TimelineEntry, today: String, onConfirm: (SkipReason?) -> U
                 HorizontalDivider(color = colors.border)
                 MoveInstead(entry, today, onMove)
             }
-            FitaiButton("Skip workout", onClick = { onConfirm(reason) }, modifier = Modifier.fillMaxWidth())
+            FitaiButton("Skip Workout", onClick = { onConfirm(reason) }, modifier = Modifier.fillMaxWidth())
             FitaiButton("Cancel", onClick = onDismiss, variant = ButtonVariant.Secondary, modifier = Modifier.fillMaxWidth())
         }
     }

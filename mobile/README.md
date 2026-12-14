@@ -43,11 +43,12 @@ rewrites them for the commit.
 ### Comparing with the web app
 
 The app's screens follow the web app's layout at phone width.
-`LayoutGalleryTest` draws the app's main screens (the timeline, an upcoming
-session's card and its sheet, a workout, the coach panel, Settings, Log,
-Nutrition and Analytics) to PNG files over a real server's data, to set beside
-the web app in a browser at the same size (391 x 868). It is skipped unless it
-is given a server:
+`LayoutGalleryTest` draws the app's main screens (the timeline and its plan
+tools, a missed session's recovery sheet, today's session's sheet and skipping
+it, training annotations, an upcoming session's card and its sheet, a workout,
+the coach panel, Settings, Log, Nutrition and Analytics) to PNG files over a
+real server's data, to set beside the web app in a browser at the same size
+(391 x 868). It is skipped unless it is given a server:
 
 ```sh
 # 1. A local web server that signs every request in as its dev user (never a deployed one).

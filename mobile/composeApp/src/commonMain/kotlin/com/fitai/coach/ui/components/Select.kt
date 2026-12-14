@@ -1,5 +1,6 @@
 package com.fitai.coach.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,10 +87,16 @@ fun <T> FitaiSelect(
                 )
                 Icon(LucideIcons.ChevronDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(SELECT_ICON))
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.card) {
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                shape = Radius.Md,
+                containerColor = colors.card,
+                border = BorderStroke(1.dp, colors.border),
+            ) {
                 options.forEach { (option, words) ->
                     DropdownMenuItem(
-                        text = { Text(words, style = typography.body, color = colors.text) },
+                        text = { Text(words, style = typography.bodySm, color = colors.text) },
                         onClick = {
                             open = false
                             onChange(option)

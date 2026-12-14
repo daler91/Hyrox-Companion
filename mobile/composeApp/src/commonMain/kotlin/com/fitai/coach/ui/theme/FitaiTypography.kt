@@ -24,6 +24,9 @@ import org.jetbrains.compose.resources.FontResource
 data class FitaiTypography(
     val display: TextStyle,
     val h1: TextStyle,
+
+    /** A screen's name at the top of its page: the web's text-2xl bold h1, well under [h1]. */
+    val pageTitle: TextStyle,
     val h2: TextStyle,
     val h3: TextStyle,
     val body: TextStyle,
@@ -74,6 +77,13 @@ internal fun fitaiTypography(): FitaiTypography {
             fontSize = 40.sp,
             lineHeight = 44.sp,
             letterSpacing = (-0.02).em,
+        ),
+        pageTitle = TextStyle(
+            fontFamily = heading,
+            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
+            letterSpacing = (-0.025).em,
         ),
         h2 = TextStyle(
             fontFamily = heading,

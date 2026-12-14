@@ -3,11 +3,13 @@ package com.fitai.coach.ui.timeline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -89,7 +91,7 @@ private const val NOTE_BADGE_BORDER = 0.3f
 /** A note's badge, the days it covers, and what was written. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AnnotationSummary(annotation: TimelineAnnotation, modifier: Modifier = Modifier) {
+private fun AnnotationSummary(annotation: TimelineAnnotation, modifier: Modifier = Modifier, range: String = annotationRange(annotation)) {
     val colors = FitaiTheme.colors
     val type = FitaiTheme.typography
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
@@ -99,7 +101,7 @@ private fun AnnotationSummary(annotation: TimelineAnnotation, modifier: Modifier
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             AnnotationBadge(annotation.type)
-            Text(annotationRange(annotation), style = type.caption, color = colors.textMuted)
+            Text(range, style = type.caption, color = colors.textMuted)
         }
         annotation.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = type.bodySm, color = colors.text) }
     }
@@ -182,22 +184,28 @@ fun AnnotationSheet(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.Lg).padding(bottom = Spacing.Lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.Lg),
         ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
-                Text(
-                    "Training annotations",
-                    style = type.h3,
-                    color = colors.text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().semantics { heading() },
-                )
-                Text(
-                    "Mark periods where injury, illness, travel, or rest affected your training " +
-                        "so charts and future reviews have the context.",
-                    style = type.bodySm,
-                    color = colors.textMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Box(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                    Text(
+                        "Training annotations",
+                        style = type.h3,
+                        color = colors.text,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().semantics { heading() },
+                    )
+                    Text(
+                        "Mark periods where injury, illness, travel, or rest affected your training " +
+                            "so charts and future reviews have the context.",
+                        style = type.bodySm,
+                        color = colors.textMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                // In the corner beside the title, as the web's dialog has it.
+                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).offset(x = Spacing.Md, y = -Spacing.Md)) {
+                    NoteIcon(LucideIcons.X, "Close")
+                }
             }
             AnnotationForm(editing, startDate, actions.onSave)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
@@ -257,14 +265,23 @@ private fun AnnotationForm(editing: TimelineAnnotation?, startDate: String, onSa
         problem?.takeIf { start.isNotBlank() && end.isNotBlank() }?.let {
             Text(it, style = FitaiTheme.typography.bodySm, color = colors.danger)
         }
-        FitaiTextField(
-            note,
-            { note = it.take(MAX_ANNOTATION_NOTE) },
-            "Note (optional)",
-            placeholder = "Calf strain during sled push",
-            supportingText = "${note.length}/$MAX_ANNOTATION_NOTE",
-            singleLine = false,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+            FitaiTextField(
+                note,
+                { note = it.take(MAX_ANNOTATION_NOTE) },
+                "Note (optional)",
+                placeholder = "Calf strain during sled push",
+                singleLine = false,
+                minLines = NOTE_LINES,
+            )
+            Text(
+                "${note.length}/$MAX_ANNOTATION_NOTE",
+                style = FitaiTheme.typography.caption,
+                color = colors.textMuted,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         FitaiButton(
             if (editingId == null) "Add annotation" else "Save changes",
             onClick = { onSave(editingId, draft) },
@@ -287,8 +304,11 @@ private fun ExistingAnnotation(annotation: TimelineAnnotation, onDelete: () -> U
         Modifier.fillMaxWidth().border(1.dp, colors.border, Radius.Sm).padding(start = Spacing.Md, top = Spacing.Xs, bottom = Spacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AnnotationSummary(annotation, Modifier.weight(1f).padding(vertical = Spacing.Sm))
+        AnnotationSummary(annotation, Modifier.weight(1f).padding(vertical = Spacing.Sm), annotationListRange(annotation))
         IconButton(onClick = { confirming = true }) { NoteIcon(LucideIcons.Trash, "Delete $label annotation") }
     }
     if (confirming) DeleteAnnotationDialog(label, onConfirm = onDelete, onDismiss = { confirming = false })
 }
+
+/** The web's three-row note box. */
+private const val NOTE_LINES = 3

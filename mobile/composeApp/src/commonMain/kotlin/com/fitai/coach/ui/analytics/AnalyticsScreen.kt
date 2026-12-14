@@ -91,7 +91,7 @@ fun AnalyticsScreen(navigation: AnalyticsNavigation) {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                     Text(
                         "Analytics",
-                        style = FitaiTheme.typography.h1,
+                        style = FitaiTheme.typography.pageTitle,
                         color = FitaiTheme.colors.text,
                         modifier = Modifier.semantics {
                             heading()

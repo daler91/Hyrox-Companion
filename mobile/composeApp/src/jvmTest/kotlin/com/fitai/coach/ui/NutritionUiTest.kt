@@ -193,7 +193,8 @@ class NutritionUiTest {
 
             // It's listed with the athlete's own foods, to edit or delete.
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("My foods & recipes"))
-            onNodeWithContentDescription("Edit Granola").performClick()
+            // Pressed by its action, not a point on screen: scrolled only just into view, the row can sit under the toast.
+            onNodeWithContentDescription("Edit Granola").performSemanticsAction(SemanticsActions.OnClick)
             awaitNode(hasText("Edit custom food"))
             onNodeWithText("Share publicly").performScrollTo().performClick()
             onNodeWithText("Save").performScrollTo().performClick()

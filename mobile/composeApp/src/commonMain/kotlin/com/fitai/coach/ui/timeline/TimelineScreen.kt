@@ -545,7 +545,7 @@ private fun Header(state: TimelineUiState, controls: ControlActions, planTools: 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xxl)) {
         Text(
             "Training",
-            style = FitaiTheme.typography.h1,
+            style = FitaiTheme.typography.pageTitle,
             color = FitaiTheme.colors.text,
             modifier = Modifier.semantics { heading() },
         )

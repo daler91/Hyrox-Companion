@@ -206,6 +206,9 @@ class TimelineExtrasTest {
             "${shortDate("2026-11-02")} → ${shortDate("2026-11-05")} · 4 days",
             annotationRange(note("x", "2026-11-02", "2026-11-05")),
         )
+        // The list of every note there is carries the years, as the web's does.
+        assertEquals("Nov 2, 2026 · 1 day", annotationListRange(note("x", "2026-11-02")))
+        assertEquals("Dec 30, 2026 – Jan 2, 2027 · 4 days", annotationListRange(note("x", "2026-12-30", "2027-01-02")))
     }
 
     @Test
