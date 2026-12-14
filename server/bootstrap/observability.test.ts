@@ -447,7 +447,21 @@ describe("configureObservability", () => {
     expect(initMock).toHaveBeenCalledWith(expect.objectContaining({
       dsn: "https://test@sentry.io/123",
       environment: "production",
-      sendDefaultPii: false,
+      // v11 replaced `sendDefaultPii` with `dataCollection`, which collects
+      // everything unless each category is switched off.
+      dataCollection: expect.objectContaining({
+        userInfo: false,
+        cookies: false,
+        httpHeaders: {
+          request: { deny: expect.arrayContaining(["authorization", "cookie", "x-csrf-token"]) },
+          response: false,
+        },
+        httpBodies: [],
+        urlQueryParams: false,
+        genAI: { inputs: false, outputs: false },
+        databaseQueryData: false,
+        stackFrameVariables: false,
+      }),
       tracesSampleRate: 0.1,
       beforeSend: scrubSentryEvent,
       // P11: transactions bypass beforeSend and need their own scrubber.
