@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import com.fitai.coach.core.auth.AuthState
 import com.fitai.coach.ui.timeline.mafCeilingExplanation
@@ -116,9 +117,11 @@ class TimelineStatusUiTest {
     fun aPlanWithNothingOnTheCalendarOffersItsStartDate() {
         val api = FakeApi().apply { establishedAccount() }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
-            awaitNode(hasText("Ready to start training"))
-            // Pressed by its action, not a point on screen: from Sunday evening to Tuesday the weekly review
-            // prompt sits above this card and pushes the button below the fold of the test's window.
+            // From Sunday evening to Tuesday the weekly review prompt sits above "This Week" and pushes this
+            // card below the fold of the test's window: scroll to it, as a person would, and press its button
+            // by its action, not a point on screen.
+            awaitNode(hasScrollAction())
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Ready to start training"))
             onNode(hasText("Set start date") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
             awaitNode(hasText("Schedule your training plan"))
         }

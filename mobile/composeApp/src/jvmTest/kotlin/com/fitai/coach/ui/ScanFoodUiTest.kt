@@ -37,7 +37,7 @@ class ScanFoodUiTest {
             )
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log food"))

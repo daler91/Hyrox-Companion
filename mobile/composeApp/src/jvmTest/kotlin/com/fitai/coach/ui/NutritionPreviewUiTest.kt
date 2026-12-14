@@ -41,7 +41,7 @@ class NutritionPreviewUiTest {
             on("GET", "/api/v1/nutrition/foods/f2", """{"food":$BANANA,"micros":{"potassium":358,"vitaminC":8.7}},"servings":[]}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasContentDescription("Add Banana"))
             onNodeWithContentDescription("Add Banana").performClick()
@@ -72,7 +72,7 @@ class NutritionPreviewUiTest {
             on("GET", "/api/v1/nutrition/foods/recent", "[]")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Log your first meal"))
             awaitNode(hasText("Set your targets"))

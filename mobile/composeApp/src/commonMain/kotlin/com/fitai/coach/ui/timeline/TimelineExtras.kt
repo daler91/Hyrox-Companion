@@ -22,8 +22,9 @@ import com.fitai.coach.core.units.storedWeightToDisplay
 import com.fitai.coach.ui.components.BadgeTone
 import com.fitai.coach.ui.format.formatMinutes
 import com.fitai.coach.ui.format.formatNumber
-import com.fitai.coach.ui.format.longDate
+import com.fitai.coach.ui.format.mediumDate
 import com.fitai.coach.ui.format.shortDate
+import com.fitai.coach.ui.format.shortWeekday
 import com.fitai.coach.ui.workout.ExerciseGroup
 import com.fitai.coach.ui.workout.SummaryStat
 import com.fitai.coach.ui.workout.exerciseGroups
@@ -67,7 +68,7 @@ fun weekSummary(
         streak = (summary?.currentStreak ?: 0).toInt(),
         phase = plan?.let { planPhase(it, today) },
         raceValue = raceCountdown(raceDate, today),
-        raceDetail = raceDate?.let(::longDate) ?: plan?.name,
+        raceDetail = raceDate?.let { "${shortWeekday(it)}, ${mediumDate(it)}" } ?: plan?.name,
         radar = summary?.let { stationRadar(it.stationCoverage, it.coverageLookbackDays.toInt()) },
     )
 }
@@ -192,7 +193,7 @@ fun annotationLabel(type: TimelineAnnotation.Type): String = when (type) {
 fun annotationTone(type: TimelineAnnotation.Type): BadgeTone = when (type) {
     TimelineAnnotation.Type.Injury -> BadgeTone.Danger
     TimelineAnnotation.Type.Illness -> BadgeTone.Warning
-    TimelineAnnotation.Type.Travel -> BadgeTone.Accent
+    TimelineAnnotation.Type.Travel -> BadgeTone.Info
     TimelineAnnotation.Type.Rest -> BadgeTone.Success
     TimelineAnnotation.Type.Unknown -> BadgeTone.Neutral
 }
@@ -203,6 +204,14 @@ fun annotationRange(annotation: TimelineAnnotation): String {
     val span = if (days == 1) "1 day" else "$days days"
     val start = shortDate(annotation.startDate)
     return if (annotation.startDate == annotation.endDate) "$start · $span" else "$start → ${shortDate(annotation.endDate)} · $span"
+}
+
+/** "Nov 9, 2026 – Nov 12, 2026 · 4 days": the same span with its years, for the list of every note there is (formatDateRange). */
+fun annotationListRange(annotation: TimelineAnnotation): String {
+    val days = (dayDiff(annotation.startDate, annotation.endDate) ?: 0) + 1
+    val span = if (days == 1) "1 day" else "$days days"
+    val start = mediumDate(annotation.startDate)
+    return if (annotation.startDate == annotation.endDate) "$start · $span" else "$start – ${mediumDate(annotation.endDate)} · $span"
 }
 
 /**

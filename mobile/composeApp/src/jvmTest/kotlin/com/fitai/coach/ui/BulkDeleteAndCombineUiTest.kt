@@ -44,7 +44,7 @@ class BulkDeleteAndCombineUiTest {
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Morning run"))
-            onNode(hasText("Select") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            planTool("Bulk delete")
             awaitNode(hasText("0 selected"))
             onNodeWithText("3 visible workouts can be removed").assertExists()
 

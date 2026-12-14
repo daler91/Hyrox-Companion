@@ -119,11 +119,11 @@ fun surfaceFor(entry: TimelineEntry, today: String): EntrySurface = when {
     else -> EntrySurface.None
 }
 
-/** Whether the card offers the one-tap "done" circle: a plan day still to do, today, tomorrow or before. */
+/** Whether the card offers the one-tap "done" circle: a planned plan day, today, tomorrow or before (canCompletePlannedEntry). */
 fun canQuickComplete(entry: TimelineEntry, tomorrow: String): Boolean = entry.planDayId != null &&
     entry.workoutLogId == null &&
     entry.date <= tomorrow &&
-    (entry.status == TimelineEntry.Status.Planned || entry.status == TimelineEntry.Status.Missed)
+    entry.status == TimelineEntry.Status.Planned
 
 /** Whether to offer fitting a missed session back in. */
 fun offersRecovery(entry: TimelineEntry): Boolean = entry.status == TimelineEntry.Status.Missed &&

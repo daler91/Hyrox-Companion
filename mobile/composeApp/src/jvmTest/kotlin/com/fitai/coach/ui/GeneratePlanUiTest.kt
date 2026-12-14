@@ -37,7 +37,7 @@ class GeneratePlanUiTest {
             on("GET", "/api/v1/plans/p2/generation-status", """{"planId":"p2","generationStatus":"ready"}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
-            click("New AI plan")
+            planTool("AI plan")
             awaitNode(hasText("You're already on a plan"))
             awaitNode(hasText("• No box jumps"))
             assertTrue(onAllNodes(hasText("• Old ankle sprain"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
@@ -68,7 +68,7 @@ class GeneratePlanUiTest {
             )
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
-            click("New AI plan")
+            planTool("AI plan")
             awaitNode(hasText("AI plans are written by the AI Coach. Turn it on to generate one."))
             click("Enable AI Coach")
             waitUntil(timeoutMillis = 10_000) { api.sent("PATCH", "/api/v1/preferences").isNotEmpty() }

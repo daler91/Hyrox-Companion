@@ -4,7 +4,7 @@ name: sign-out
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "training"
+    visible: "Training"
     timeout: 30000
 - tapOn: "Settings"
 - scrollUntilVisible:

@@ -9,6 +9,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.lifecycle.ViewModelStore
@@ -261,6 +263,10 @@ fun appTest(
     }
 }
 
+/** A screen's title: its heading, not the bottom bar's tab of the same name, which is there before the screen is. */
+@OptIn(ExperimentalTestApi::class)
+fun screenTitle(title: String): SemanticsMatcher = hasText(title) and isHeading()
+
 /**
  * Opens Settings from the bottom bar, then one of its pages by its tab's name
  * ("Training", "Recycle bin"). Settings opens on Account, so a test of any
@@ -274,6 +280,32 @@ fun ComposeUiTest.openSettingsTab(tab: String) {
     val cell = hasText(tab) and hasAnyAncestor(hasContentDescription(SETTINGS_TABS))
     awaitNode(cell)
     onNode(cell and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+}
+
+/** Opens the timeline's "Plan tools" menu and picks [item] ("AI plan", "Bulk delete", or one of the selected plan's tools). */
+@OptIn(ExperimentalTestApi::class)
+fun ComposeUiTest.planTool(item: String) {
+    val menu = hasContentDescription("Plan tools") and hasClickAction()
+    waitUntil(timeoutMillis = AWAIT_NODE_MS) { onAllNodes(menu).fetchSemanticsNodes().isNotEmpty() }
+    onNode(menu).performSemanticsAction(SemanticsActions.OnClick)
+    val row = hasText(item) and hasClickAction()
+    waitUntil(timeoutMillis = AWAIT_NODE_MS) { onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+    onNode(row).performSemanticsAction(SemanticsActions.OnClick)
+}
+
+/**
+ * Picks [choice] in the select spoken as [label] ("Select training plan",
+ * "Filter workouts by status"). An option is the one node with those words
+ * that can be selected, so a card's badge with the same words isn't it.
+ */
+@OptIn(ExperimentalTestApi::class)
+fun ComposeUiTest.choose(label: String, choice: String) {
+    val field = hasContentDescription(label, substring = true) and hasClickAction()
+    waitUntil(timeoutMillis = AWAIT_NODE_MS) { onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
+    onNode(field).performSemanticsAction(SemanticsActions.OnClick)
+    val option = hasText(choice) and isSelectable()
+    waitUntil(timeoutMillis = AWAIT_NODE_MS) { onAllNodes(option).fetchSemanticsNodes().isNotEmpty() }
+    onNode(option).performSemanticsAction(SemanticsActions.OnClick)
 }
 
 /**

@@ -38,6 +38,7 @@ import com.fitai.coach.ui.theme.Spacing
  * label alone wouldn't say which one it is (a row of ingredients' grams).
  * With [showLabel] off the label is only spoken: a chat composer, where the
  * [placeholder] already says what to type and a label above would crowd it.
+ * [minLines] opens a field for longer writing to that many rows.
  */
 @Composable
 fun FitaiTextField(
@@ -56,6 +57,7 @@ fun FitaiTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     description: String = label,
     showLabel: Boolean = true,
+    minLines: Int = 1,
 ) {
     val colors = FitaiTheme.colors
     val typography = FitaiTheme.typography
@@ -90,6 +92,7 @@ fun FitaiTextField(
             enabled = enabled,
             readOnly = readOnly,
             singleLine = singleLine,
+            minLines = minLines,
             textStyle = typography.body.copy(color = if (enabled && !readOnly) colors.text else colors.textMuted),
             cursorBrush = SolidColor(colors.ring),
             keyboardOptions = keyboardOptions,
@@ -101,7 +104,8 @@ fun FitaiTextField(
                     modifier = Modifier
                         .border(borderWidth, borderColor, Radius.Md)
                         .padding(horizontal = Spacing.Md, vertical = Spacing.Sm),
-                    contentAlignment = Alignment.CenterStart,
+                    // A box opened to several rows is written in from its top, as a textarea is.
+                    contentAlignment = if (minLines > 1) Alignment.TopStart else Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(placeholder, style = typography.body, color = colors.textMuted)

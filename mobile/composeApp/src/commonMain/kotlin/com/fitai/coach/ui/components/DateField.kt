@@ -38,7 +38,8 @@ import com.fitai.coach.ui.theme.Spacing
 /**
  * A labelled date (YYYY-MM-DD) chosen from a calendar, styled as a text
  * field. [value] is "" for no date; [minDate] closes the days before it and
- * [maxDate] the days after.
+ * [maxDate] the days after. [display] writes the chosen date in the field:
+ * in full unless the field shares its row and needs something shorter.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +53,7 @@ fun FitaiDateField(
     maxDate: String? = null,
     error: String? = null,
     supportingText: String? = null,
+    display: (String) -> String = ::longDate,
 ) {
     val colors = FitaiTheme.colors
     val typography = FitaiTheme.typography
@@ -69,7 +71,7 @@ fun FitaiDateField(
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
-                if (value.isEmpty()) placeholder else longDate(value),
+                if (value.isEmpty()) placeholder else display(value),
                 style = typography.body,
                 color = if (value.isEmpty()) colors.textMuted else colors.text,
             )

@@ -7,7 +7,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -33,7 +32,7 @@ class PlanToolsUiTest {
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             openPlan()
 
-            tool("Rename plan")
+            planTool("Rename plan")
             val name = hasSetTextAction() and hasContentDescription("Plan name")
             awaitNode(name)
             onNode(name).performTextReplacement("Spring block")
@@ -51,7 +50,7 @@ class PlanToolsUiTest {
             assertEquals("""{"goal":"Sub-90 Hyrox in May"}""", api.sent("PATCH", "/api/v1/plans/p1/goal").single().body)
 
             // Reschedule offers the next Monday-style start for a plan that has none.
-            tool("Reschedule")
+            planTool("Reschedule")
             click("Schedule plan")
             waitUntil(timeoutMillis = 10_000) { api.sent("POST", "/api/v1/plans/p1/schedule").isNotEmpty() }
             assertEquals(
@@ -59,7 +58,7 @@ class PlanToolsUiTest {
                 api.sent("POST", "/api/v1/plans/p1/schedule").single().body,
             )
 
-            tool("Archive plan")
+            planTool("Archive plan")
             awaitNode(hasText("Archive this plan?"))
             click("Archive")
             waitUntil(timeoutMillis = 10_000) { api.sent("PATCH", "/api/v1/plans/p1/retirement").isNotEmpty() }
@@ -76,7 +75,7 @@ class PlanToolsUiTest {
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             openPlan()
-            tool("Delete plan")
+            planTool("Delete plan")
             awaitNode(hasText("Delete training plan?"))
             click("Delete")
 
@@ -91,19 +90,11 @@ class PlanToolsUiTest {
 
 private const val PLAN = """{"id":"p1","userId":"u1","name":"Spring block","totalWeeks":8,"generationStatus":"ready"}"""
 
+/** Picks the plan in the timeline's plan select: its goal line and its tools come with it. */
 @OptIn(ExperimentalTestApi::class)
 private fun ComposeUiTest.openPlan() {
-    awaitNode(hasText("Hyrox block (8 wk)"))
-    click("Hyrox block (8 wk)")
-    awaitNode(hasContentDescription("Plan tools"))
-}
-
-/** Opens the plan tools and picks [label]. */
-@OptIn(ExperimentalTestApi::class)
-private fun ComposeUiTest.tool(label: String) {
-    onNodeWithContentDescription("Plan tools").performSemanticsAction(SemanticsActions.OnClick)
-    awaitNode(hasText(label))
-    click(label)
+    choose("Select training plan", "Hyrox block (8 weeks)")
+    awaitNode(hasText("No plan goal set"))
 }
 
 @OptIn(ExperimentalTestApi::class)

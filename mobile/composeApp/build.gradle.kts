@@ -96,6 +96,11 @@ tasks.withType<Test>().configureEach {
     // Robolectric's Android runtime and native graphics outgrow the default
     // 512 MB heap; at that size the screenshot tests spend minutes in GC.
     maxHeapSize = "2g"
+    // The layout gallery (LayoutGalleryTest) draws some thirty screens, which
+    // takes longer than the minute kotlinx-coroutines-test gives a test body.
+    if (providers.environmentVariable("FITAI_GALLERY_UPSTREAM").isPresent) {
+        systemProperty("kotlinx.coroutines.test.default_timeout", "10m")
+    }
 }
 
 compose.resources {

@@ -41,7 +41,7 @@ class TargetsUiTest {
             on("POST", "/api/v1/nutrition/targets", "{}", status = 201)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onNodeWithText("Set targets").performClick()
@@ -83,7 +83,7 @@ class TargetsUiTest {
             on("DELETE", "/api/v1/nutrition/meal-targets/dinner", """{"success":true}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
 

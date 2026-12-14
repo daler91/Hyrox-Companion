@@ -6,20 +6,20 @@ tags:
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "training"
+    visible: "Training"
     timeout: 30000
 - tapOn: "Log Workout"
 - assertVisible: "Continue to exercises"
 - tapOn: "Nutrition"
-- assertVisible: "nutrition"
+- assertVisible: "Nutrition"
 # Settings before Analytics: its own "Training" tab would answer the tap that leaves for the Training screen.
 - tapOn: "Settings"
-- assertVisible: "settings"
+- assertVisible: "Settings"
 - tapOn: "Analytics"
-- assertVisible: "analytics"
+- assertVisible: "Analytics"
 - tapOn: "Training"
-- assertVisible: "training"
+- assertVisible: "Training"
 - tapOn: "open AI Coach"
 - waitForAnimationToEnd
 - back
-- assertVisible: "training"
+- assertVisible: "Training"

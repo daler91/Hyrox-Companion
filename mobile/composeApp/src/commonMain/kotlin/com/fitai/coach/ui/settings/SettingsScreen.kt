@@ -116,8 +116,8 @@ fun SettingsScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                 Text(
-                    "settings",
-                    style = FitaiTheme.typography.h1,
+                    "Settings",
+                    style = FitaiTheme.typography.h2,
                     color = FitaiTheme.colors.text,
                     modifier = Modifier.semantics {
                         heading()

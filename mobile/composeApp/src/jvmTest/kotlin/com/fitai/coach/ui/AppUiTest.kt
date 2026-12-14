@@ -45,7 +45,7 @@ class AppUiTest {
 
             onNodeWithContentDescription("code").performTextInput("123456")
             onNodeWithText("sign in").performClick()
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
         }
     }
 
@@ -146,10 +146,9 @@ class AppUiTest {
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             // The filter narrows to skipped sessions, and says when none match.
-            awaitNode(hasText("Completed"))
-            onNodeWithText("Completed").performClick()
+            choose("Filter workouts by status", "Completed")
             awaitNode(hasText("No completed workouts."))
-            onNodeWithText("Skipped").performClick()
+            choose("Filter workouts by status", "Skipped")
 
             openCard("Long run")
             onNodeWithText("Delete from plan").performClick()
@@ -286,10 +285,10 @@ class AppUiTest {
     fun aLinkFromANotificationOpensItsScreen() {
         val api = FakeApi().apply { establishedAccount() }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
 
             app.get<DeepLinks>().open(DeepLink.Nutrition())
-            awaitNode(hasText("nutrition"))
+            awaitNode(screenTitle("Nutrition"))
         }
     }
 
@@ -351,7 +350,7 @@ class AppUiTest {
             on("POST", "/api/v1/weekly-review/intent", """{"weekStart":"2026-11-02","intent":"Three runs"}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Review("2026-11-05"))
 
             awaitNode(hasText("Nov 2–8, 2026"))
@@ -390,9 +389,9 @@ class AppUiTest {
             )
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Analytics)
-            awaitNode(hasText("analytics"))
+            awaitNode(screenTitle("Analytics"))
 
             onNodeWithText("Race predictor").performClick()
             awaitNode(hasText("1:23:45"))
@@ -424,9 +423,9 @@ class AppUiTest {
             on("GET", "/api/v1/training-overview", overview)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Analytics)
-            awaitNode(hasText("analytics"))
+            awaitNode(screenTitle("Analytics"))
 
             onNodeWithText("Breakdown").performClick()
             awaitNode(hasText("Functional 75% · 3 sessions"))
@@ -474,7 +473,7 @@ class AppUiTest {
             )
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Analytics)
             awaitNode(hasText("AI Chart Analysis"))
             onNodeWithText("Generate analysis").performClick()
@@ -525,9 +524,9 @@ class AppUiTest {
             on("GET", "/api/v1/nutrition/block", block)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(hasText("training"))
+            awaitNode(screenTitle("Training"))
             app.get<DeepLinks>().open(DeepLink.Analytics)
-            awaitNode(hasText("analytics"))
+            awaitNode(screenTitle("Analytics"))
             // The MAF trend tab shows for a MAF athlete only.
             openAnalyticsTab("MAF trend")
             awaitNode(hasText("2 MAF tests"))

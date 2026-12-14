@@ -89,6 +89,8 @@ class TimelineRowsTest {
         assertFalse(canQuickComplete(entry("a", "2026-11-10"), tomorrow))
         assertFalse(canQuickComplete(entry("a", today, TimelineEntry.Status.Completed, workoutLogId = "w"), tomorrow))
         assertFalse(canQuickComplete(entry("a", today, planDayId = null), tomorrow))
+        // A missed session is asked what to do with it instead, as on the web.
+        assertFalse(canQuickComplete(entry("a", "2026-11-07", TimelineEntry.Status.Missed), tomorrow))
     }
 
     @Test
