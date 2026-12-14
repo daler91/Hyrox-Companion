@@ -102,7 +102,10 @@ describe("client Sentry init", () => {
     const event = await captureThroughRealPipeline(new Error('400: {"bodyWeightKg":"81.4"}'));
 
     expect(event.exception?.values?.[0]?.value).toBe("400: [redacted]");
-    expect(event.request?.url).toMatch(/\/nutrition\?\[redacted\]$/);
+    // Newer v11 releases apply `dataCollection.urlQueryParams: false` to the page
+    // URL themselves, so the query is gone before beforeSend sees it; older ones
+    // left it for stripUrlQuery to redact. Either way none of it may leave.
+    expect(event.request?.url).toMatch(/\/nutrition(\?\[redacted\])?$/);
     const fetchCrumb = event.breadcrumbs?.find((crumb) => crumb.category === "fetch");
     expect(fetchCrumb?.data).toEqual({ url: "/api/v1/foods?[redacted]" });
   });
