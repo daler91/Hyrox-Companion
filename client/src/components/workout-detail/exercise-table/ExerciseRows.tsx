@@ -359,15 +359,22 @@ const GroupRow = memo(function GroupRow({
             className="inline-block size-2 shrink-0 rounded-full"
             style={{ backgroundColor: color }}
           />
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate font-medium",
-              lowConfidence && "text-muted-foreground",
-            )}
-            title={label}
-          >
-            {label}
-          </span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 cursor-default truncate font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:rounded-sm",
+                    lowConfidence && "text-muted-foreground",
+                  )}
+                  tabIndex={0}
+                >
+                  {label}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{label}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           {lowConfidence && (
             <span
               className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"

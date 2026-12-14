@@ -65,7 +65,7 @@ jobs:
           version: 9.12.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
@@ -187,7 +187,7 @@ jobs:
           echo "id=${{ github.run_id }}-${{ github.run_attempt }}-ubuntu-${VERSION%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Cypress run
-        uses: cypress-io/github-action@0ed14f5d30c4ad6e5e8ffb6f57dbb69150137a3f # v7.4.10
+        uses: cypress-io/github-action@0e7f4b3b230a150d0d6fc4ab044a593e2c497601 # v7.4.11
         with:
           record: ${{ needs.plan.outputs.record == 'true' }}
           parallel: ${{ needs.plan.outputs.record == 'true' }}
