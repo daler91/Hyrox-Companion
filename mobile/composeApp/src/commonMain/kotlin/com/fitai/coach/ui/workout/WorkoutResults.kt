@@ -82,7 +82,7 @@ interface ResultsActions {
 }
 
 /** What the card shows besides the exercises themselves. */
-class ResultsState(
+data class ResultsState(
     val groups: List<ExerciseGroup>,
     val histories: Map<String, ExerciseHistory>,
     /** "from Strava", "from coach text"; null when there's nothing to say. */

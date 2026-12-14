@@ -22,6 +22,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val LOG_RECOVERY = "Log recovery meal"
+
 /** Fuelling around sessions, end to end: a logged workout's windows, a planned session's targets, and each day's chip. */
 @OptIn(ExperimentalTestApi::class)
 class SessionFuellingUiTest {
@@ -54,10 +56,10 @@ class SessionFuellingUiTest {
             // Closed, the row says what recovery is still owed; it opens to both windows.
             onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Fuelling"))
             awaitNode(hasText("25g protein to go"))
-            assertTrue(onAllNodesWithText("Log recovery meal").fetchSemanticsNodes().isEmpty())
+            assertTrue(onAllNodesWithText(LOG_RECOVERY).fetchSemanticsNodes().isEmpty())
             onNode(hasText("Fuelling") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-            awaitNode(hasText("Log recovery meal"))
-            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log recovery meal"))
+            awaitNode(hasText(LOG_RECOVERY))
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(LOG_RECOVERY))
 
             // Breakfast before the session met its carbs; nothing yet after it.
             onNodeWithText("Pre-session fuelling · 1 item").assertExists()
@@ -70,7 +72,7 @@ class SessionFuellingUiTest {
             awaitNode(hasText("No bodyweight set", substring = true))
 
             // Recovery is still owed: the button opens the day's food search, logging to post-workout.
-            onNodeWithText("Log recovery meal").performSemanticsAction(SemanticsActions.OnClick)
+            onNodeWithText(LOG_RECOVERY).performSemanticsAction(SemanticsActions.OnClick)
             awaitNode(hasSetTextAction() and hasContentDescription("Search foods"))
             assertTrue(api.sent("GET", "/api/v1/nutrition/summary").any { "date=$today" in it.query })
             onNode(hasSetTextAction() and hasContentDescription("Search foods")).performTextInput("oats")

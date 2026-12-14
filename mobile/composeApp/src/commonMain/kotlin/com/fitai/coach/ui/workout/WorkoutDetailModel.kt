@@ -73,7 +73,7 @@ private fun progressionSet(set: HistorySet) =
     ProgressionSet(reps = set.reps, weight = set.weight, plannedReps = set.plannedReps, plannedWeight = set.plannedWeight)
 
 /** The values of one set that a row's summary reads, whether it is this workout's or last time's. */
-private class SetValues(
+private data class SetValues(
     val reps: Int?,
     val weight: Double?,
     val weightUnit: String?,

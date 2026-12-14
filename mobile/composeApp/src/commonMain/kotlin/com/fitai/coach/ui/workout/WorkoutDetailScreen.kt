@@ -353,7 +353,7 @@ private sealed interface Confirm {
 }
 
 /** The units the athlete reads distances and weights in. */
-private class DisplayUnits(val distance: String?, val weight: String?)
+private data class DisplayUnits(val distance: String?, val weight: String?)
 
 /** What the workout's own controls do; its results and session details carry theirs. */
 private interface WorkoutActions {
