@@ -79,7 +79,7 @@ export const ICONS: Readonly<Record<string, string>> = {
   Zap: "zap",
   User: "user",
   Bell: "bell",
-  Link2: "link-2",
+  Link2: "link-horizontal",
   Database: "database",
   BookOpen: "book-open",
   PieChart: "chart-pie",
