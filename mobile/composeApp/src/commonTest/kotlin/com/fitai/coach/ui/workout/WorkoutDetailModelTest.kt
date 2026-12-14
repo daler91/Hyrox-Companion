@@ -3,8 +3,6 @@ package com.fitai.coach.ui.workout
 import com.fitai.coach.core.api.ApiJson
 import com.fitai.coach.core.api.generated.ExerciseSetRow
 import com.fitai.coach.core.api.generated.GetExercisesByExerciseNameHistoryResponseItem
-import com.fitai.coach.core.api.generated.SessionGradeIntent
-import com.fitai.coach.core.api.generated.SessionGradeVerdict
 import com.fitai.coach.core.api.generated.SessionMafCompliance
 import com.fitai.coach.core.api.generated.TimelineEntry
 import com.fitai.coach.core.api.generated.WorkoutLogDetail
@@ -86,7 +84,9 @@ class WorkoutDetailModelTest {
         val summary =
             exerciseHistory(history, currentWorkoutId = "w3", category = "strength", exerciseName = "back_squat", defaultWeightUnit = "lbs")
 
-        assertEquals("Nov 2: 3 × 10 reps · 20 kg", summary.lastTime)
+        // Last time's sets come back in the order they were done, whatever order the history arrived in.
+        assertEquals(listOf(1, 2, 3), summary.lastSets.map { it.setNumber })
+        assertEquals("3 × 10 reps · 20 kg", lastTimeLine("back_squat", summary.lastSets))
         assertEquals(NextTarget(setCount = 3, reps = 10, weight = 21.25, step = NextTargetStep.Weight(1.25)), summary.next)
         assertEquals("kg", summary.weightUnit)
     }
@@ -110,65 +110,82 @@ class WorkoutDetailModelTest {
     @Test
     fun aFirstTimeOrNonStrengthExerciseHasNoTarget() {
         val first = exerciseHistory(emptyList(), "w1", "strength", "back_squat", "kg")
-        assertNull(first.lastTime)
+        assertTrue(first.lastSets.isEmpty())
         assertNull(first.next)
         assertEquals("kg", first.weightUnit)
 
         val running = exerciseHistory(listOf(historySet("w1", "2026-11-02", 1, 10, 20.0)), "w2", "running", "easy_run", "kg")
-        assertEquals("Nov 2: 10 reps · 20 kg", running.lastTime)
+        assertEquals(1, running.lastSets.size)
         assertNull(running.next)
     }
 
     @Test
-    fun unevenSetsAreListedInTurn() {
-        assertEquals(
-            "Nov 2: 10 reps · 60 kg / 8 reps · 60 kg",
-            lastTimeSummary(listOf(historySet("w", "2026-11-02", 1, 10, 60.0), historySet("w", "2026-11-02", 2, 8, 60.0))),
-        )
-    }
-
-    @Test
     fun theNextTargetSaysWhatMoved() {
-        assertEquals("3 × 11 reps · 60 kg (+1 rep)", nextTargetLabel(NextTarget(3, 11, 60.0, NextTargetStep.Reps), "kg"))
-        assertEquals("5 × 5 reps · 102.5 kg (+2.5 kg)", nextTargetLabel(NextTarget(5, 5, 102.5, NextTargetStep.Weight(2.5)), "kg"))
-        assertEquals(
-            "3 × 5 reps · 135 lbs (repeat: missed last time)",
-            nextTargetLabel(NextTarget(3, 5, 135.0, NextTargetStep.Repeat), "lbs"),
-        )
-        assertEquals("3 × 5 reps · 90 kg (deload −10 kg)", nextTargetLabel(NextTarget(3, 5, 90.0, NextTargetStep.Deload(10.0)), "kg"))
+        fun said(target: NextTarget, unit: String) = "${nextTargetLine(target, unit)} (${nextTargetReason(target, unit)})"
+        assertEquals("3 × 11 reps · 60 kg (+1 rep)", said(NextTarget(3, 11, 60.0, NextTargetStep.Reps), "kg"))
+        assertEquals("5 × 5 reps · 102.5 kg (+2.5 kg)", said(NextTarget(5, 5, 102.5, NextTargetStep.Weight(2.5)), "kg"))
+        // Pounds are "lb" in the results, as on the web's review sheet.
+        assertEquals("3 × 5 reps · 135 lb (repeat: missed last time)", said(NextTarget(3, 5, 135.0, NextTargetStep.Repeat), "lbs"))
+        assertEquals("+5 lb", nextTargetReason(NextTarget(3, 5, 140.0, NextTargetStep.Weight(5.0)), "lbs"))
+        assertEquals("3 × 5 reps · 90 kg (deload −10 kg)", said(NextTarget(3, 5, 90.0, NextTargetStep.Deload(10.0)), "kg"))
     }
 
     @Test
-    fun gradeLabelsAndTonesFollowTheWeb() {
-        assertEquals("Stayed easy", gradeLabel(SessionGradeIntent.Easy, SessionGradeVerdict.OnTarget))
-        assertEquals("Held threshold", gradeLabel(SessionGradeIntent.Threshold, SessionGradeVerdict.OnTarget))
-        assertEquals("Can't tell", gradeLabel(SessionGradeIntent.Easy, SessionGradeVerdict.Inconclusive))
-        assertEquals("Not graded", gradeLabel(SessionGradeIntent.Easy, SessionGradeVerdict.Unknown))
-        assertEquals(BadgeTone.Success, gradeTone(SessionGradeVerdict.OnTarget))
-        assertEquals(BadgeTone.Warning, gradeTone(SessionGradeVerdict.CreptUp))
-        assertEquals(BadgeTone.Danger, gradeTone(SessionGradeVerdict.TooHard))
-        assertEquals(BadgeTone.Neutral, gradeTone(SessionGradeVerdict.Ungradeable))
+    fun anExerciseRowSaysItsSetsLastTimeAndTheNextTargetAsTheWebsDoes() {
+        // A row counts its sets even when there is one, and gives the one figure the exercise is counted in.
+        val last = listOf(historySet("w", "2026-11-02", 1, 10, 60.0), historySet("w", "2026-11-02", 2, 10, 60.0))
+        assertEquals("2 × 10 reps · 60 kg", lastTimeLine("back_squat", last))
+        assertEquals("1 × 10 reps · 60 kg", lastTimeLine("back_squat", last.take(1)))
+        // Sets that disagree say so, as the web's summary does, in place of listing each.
+        assertEquals("2 × varies · 60 kg", lastTimeLine("back_squat", listOf(last[0], historySet("w", "2026-11-02", 2, 8, 60.0))))
+        assertEquals("2 × 10 reps · load varies", lastTimeLine("back_squat", listOf(last[0], historySet("w", "2026-11-02", 2, 10, 65.0))))
+
+        val squat = set("a", "back_squat", 1).copy(reps = 5, weight = 100.0, weightUnit = "kg")
+        assertEquals("3 × 5 reps · 100 kg", groupSummary(ExerciseGroup("back_squat", null, listOf(squat, squat, squat))))
+        // A row or a run is counted in distance, and its time is left to the open row.
+        val row = set("r", "rowing", 1).copy(distance = 500.0, time = 1.9)
+        assertEquals("1 × 500 m", groupSummary(ExerciseGroup("rowing", null, listOf(row))))
+        // A custom exercise goes by what its first set has.
+        val carry = set("c", "custom", 1, "Sandbag carry").copy(time = 2.0)
+        assertEquals("1 × 2 min", groupSummary(ExerciseGroup("custom", "Sandbag carry", listOf(carry))))
+
+        // The target and what moved are apart: the reason is the badge beside the line.
+        val heavier = NextTarget(5, 5, 102.5, NextTargetStep.Weight(2.5))
+        assertEquals("5 × 5 reps · 102.5 kg", nextTargetLine(heavier, "kg"))
+        assertEquals("+2.5 kg", nextTargetReason(heavier, "kg"))
+        assertFalse(nextTargetEases(heavier))
+        assertTrue(nextTargetEases(NextTarget(3, 5, 90.0, NextTargetStep.Deload(10.0))))
+        assertTrue(nextTargetEases(NextTarget(3, 5, 135.0, NextTargetStep.Repeat)))
     }
 
     @Test
-    fun timeOfDayIsAClockTime() {
-        assertEquals("07:30", formatTimeOfDay(450))
-        assertEquals("19:05", formatTimeOfDay(1145))
-        assertEquals(450, parseTimeOfDay("7:30"))
-        assertEquals(1145, parseTimeOfDay(" 19:05 "))
-        assertNull(parseTimeOfDay("24:00"))
-        assertNull(parseTimeOfDay("7:60"))
-        assertNull(parseTimeOfDay("half seven"))
+    fun aSetsTableHasAColumnForEachValueTheExerciseLogs() {
+        val squats = ExerciseGroup("back_squat", null, listOf(set("a", "back_squat", 1).copy(reps = 5, weight = 100.0, weightUnit = "lbs")))
+        assertEquals(listOf(SetColumn.Reps, SetColumn.Weight), setColumns(squats))
+        assertEquals("Weight (lb)", SetColumn.Weight.heading(squats))
+        assertEquals("5", SetColumn.Reps.value(squats.sets.single()))
+        assertEquals("100", SetColumn.Weight.value(squats.sets.single()))
+        assertNull(SetColumn.Time.value(squats.sets.single()))
+
+        // A value the exercise doesn't usually log still gets its column when a set has one.
+        val timed = squats.copy(sets = listOf(squats.sets.single().copy(time = 1.5)))
+        assertEquals(listOf(SetColumn.Reps, SetColumn.Weight, SetColumn.Time), setColumns(timed))
+        // An exercise the catalogue doesn't know shows every column.
+        assertEquals(SetColumn.entries, setColumns(ExerciseGroup("custom_thing", "Sandbag carry", listOf(set("b", "custom_thing", 1)))))
     }
 
     @Test
-    fun theDetailsNeedATitleAndReadableNumbers() {
-        val edit = DetailsEdit(title = "Legs", duration = "45", timeOfDay = "07:30", rpe = 7, notes = "", countsAsTraining = true)
-        assertTrue(edit.isValid())
-        assertTrue(edit.copy(duration = "", timeOfDay = "").isValid())
-        assertFalse(edit.copy(title = " ").isValid())
-        assertFalse(edit.copy(duration = "45.5").isValid())
-        assertFalse(edit.copy(timeOfDay = "25:00").isValid())
+    fun theResultsSayWhereTheyCameFromAndTheRecordingWhoseItIs() {
+        val run = recorded("").copy(mainWorkout = "5 km easy", exerciseSets = listOf(set("s1", "easy_run", 1)))
+        assertEquals("from Strava", resultsSource(run))
+        assertEquals("from coach text", resultsSource(run.copy(source = "manual")))
+        assertEquals("from Garmin", resultsSource(run.copy(source = "garmin")))
+        // Nothing to say with no rows, or with no written session for them to have come from.
+        assertNull(resultsSource(run.copy(exerciseSets = emptyList())))
+        assertNull(resultsSource(run.copy(mainWorkout = "")))
+
+        assertEquals("Strava", recordingSource(run))
+        assertEquals("Garmin", recordingSource(run.copy(source = "garmin")))
     }
 
     @Test
@@ -230,6 +247,9 @@ class WorkoutDetailModelTest {
             summaryStats(run, "km"),
         )
         assertEquals(SummaryStat("Distance", "2.4", "mi"), summaryStats(run, "miles")[1])
+        // The review sheet leaves the effort to its picker under the results.
+        val withoutEffort = summaryStats(run, "km", includeRpe = false).map { it.label }
+        assertEquals(listOf("Duration", "Distance", "Avg HR", "Max HR", "Calories"), withoutEffort)
         // A workout with nothing measured has no card at all.
         assertEquals(emptyList(), summaryStats(recorded(""","duration":0,"calories":0"""), "km"))
     }

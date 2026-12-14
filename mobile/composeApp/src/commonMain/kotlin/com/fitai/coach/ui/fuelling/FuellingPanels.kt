@@ -6,10 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,8 +39,8 @@ import com.fitai.coach.core.api.generated.GetNutritionSessionFuellingByWorkoutId
 import com.fitai.coach.core.api.generated.NutritionMacroTotals
 import com.fitai.coach.ui.components.ButtonSize
 import com.fitai.coach.ui.components.ButtonVariant
+import com.fitai.coach.ui.components.CollapsibleDetailRow
 import com.fitai.coach.ui.components.FitaiButton
-import com.fitai.coach.ui.components.FitaiCard
 import com.fitai.coach.ui.format.formatNumber
 import com.fitai.coach.ui.icons.generated.LucideIcons
 import com.fitai.coach.ui.theme.FitaiTheme
@@ -49,47 +49,53 @@ import com.fitai.coach.ui.theme.Spacing
 
 /**
  * What was eaten either side of a logged workout against what the session
- * called for (FuellingAroundSessionPanel.tsx): the pre-session (carb-forward)
- * and post-session (recovery) windows, how far each is from its target, and,
- * while recovery fuel is still owed, the way to log it.
+ * called for (FuellingAroundSessionPanel.tsx, as a row of the session
+ * details): closed, it says what recovery is still owed; open, it shows the
+ * pre-session (carb-forward) and post-session (recovery) windows, how far each
+ * is from its target and, while recovery fuel is owed, the way to log it.
  */
 @Composable
-fun FuellingAroundSessionPanel(fuelling: GetNutritionSessionFuellingByWorkoutIdResponse?, onLogRecovery: () -> Unit) {
+fun FuellingAroundSessionRow(fuelling: GetNutritionSessionFuellingByWorkoutIdResponse?, onLogRecovery: () -> Unit) {
+    CollapsibleDetailRow(
+        title = "Fuelling",
+        icon = LucideIcons.UtensilsCrossed,
+        summary = fuelling?.let { sessionFuellingSummary(it.gap.postCarbG, it.gap.postProteinG) },
+    ) { FuellingAroundSession(fuelling, onLogRecovery) }
+}
+
+/** Both windows against their targets, the way to log recovery while it is owed, and what the targets rest on. */
+@Composable
+private fun ColumnScope.FuellingAroundSession(fuelling: GetNutritionSessionFuellingByWorkoutIdResponse?, onLogRecovery: () -> Unit) {
     val colors = FitaiTheme.colors
     val type = FitaiTheme.typography
-    FitaiCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Md)) {
-            FuellingTitle("Fuelling around this session")
-            if (fuelling == null) {
-                Text("Loading…", style = type.bodySm, color = colors.textMuted)
-                return@Column
-            }
-            val target = fuelling.target
-            val gap = fuelling.gap
-            FuellingGroup("Pre-session fuelling", fuelling.pre.size, fuelling.preTotals, emphasizeProtein = false) {
-                PreCarbTargetLine(target.preCarbG, remaining = gap.preCarbG, showRemaining = true)
-            }
-            FuellingGroup("Post-session recovery", fuelling.post.size, fuelling.postTotals, emphasizeProtein = true) {
-                PostTargetLine(target.postCarbG, target.postProteinG, carbRemaining = gap.postCarbG, proteinRemaining = gap.postProteinG)
-            }
-            if (gap.postCarbG > 0 || gap.postProteinG > 0) {
-                FitaiButton(
-                    "Log recovery meal",
-                    onClick = onLogRecovery,
-                    variant = ButtonVariant.Secondary,
-                    size = ButtonSize.Sm,
-                    leadingIcon = LucideIcons.UtensilsCrossed,
-                )
-            }
-            FuellingGuidanceNote(target.explanation)
-            if (!fuelling.usedStartTime) {
-                Text(
-                    "Based on your pre/post-workout meal tags. Connect Strava or Garmin for exact session timing.",
-                    style = type.bodySm,
-                    color = colors.textMuted,
-                )
-            }
-        }
+    if (fuelling == null) {
+        Text("Loading…", style = type.bodySm, color = colors.textMuted)
+        return
+    }
+    val target = fuelling.target
+    val gap = fuelling.gap
+    FuellingGroup("Pre-session fuelling", fuelling.pre.size, fuelling.preTotals, emphasizeProtein = false) {
+        PreCarbTargetLine(target.preCarbG, remaining = gap.preCarbG, showRemaining = true)
+    }
+    FuellingGroup("Post-session recovery", fuelling.post.size, fuelling.postTotals, emphasizeProtein = true) {
+        PostTargetLine(target.postCarbG, target.postProteinG, carbRemaining = gap.postCarbG, proteinRemaining = gap.postProteinG)
+    }
+    if (gap.postCarbG > 0 || gap.postProteinG > 0) {
+        FitaiButton(
+            "Log recovery meal",
+            onClick = onLogRecovery,
+            variant = ButtonVariant.Secondary,
+            size = ButtonSize.Sm,
+            leadingIcon = LucideIcons.UtensilsCrossed,
+        )
+    }
+    FuellingGuidanceNote(target.explanation)
+    if (!fuelling.usedStartTime) {
+        Text(
+            "Based on your pre/post-workout meal tags. Connect Strava or Garmin for exact session timing.",
+            style = type.caption,
+            color = colors.textMuted,
+        )
     }
 }
 
@@ -118,13 +124,12 @@ private fun FuellingGroup(
             1 -> " · 1 item"
             else -> " · $count items"
         }
-        Text("$title$items", style = type.label, color = colors.textMuted)
-        if (count >
-            0
-        ) {
+        // The web's text-xs font-medium: a quiet line, not a small-capitals label.
+        Text("$title$items", style = type.caption.copy(fontWeight = FontWeight.Medium), color = colors.textMuted)
+        if (count > 0) {
             MacroChips(title, totals, emphasizeProtein)
         } else {
-            Text("Nothing logged", style = type.bodySm, color = colors.textMuted)
+            Text("Nothing logged", style = type.caption, color = colors.textMuted)
         }
         targetLine()
     }

@@ -108,8 +108,11 @@ class AppUiTest {
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Leg day"))
             openCard("Leg day")
-            awaitNode(hasText("Delete workout"))
-            onNodeWithText("Delete workout").performClick()
+            // Delete sits in the bar pinned under the workout, and asks first.
+            awaitNode(hasContentDescription("Delete workout"))
+            onNodeWithContentDescription("Delete workout").performClick()
+            awaitNode(hasText("Delete workout?"))
+            onNodeWithText("This removes the workout and all of its data from your timeline.").assertExists()
             onNodeWithText("Delete").performClick()
 
             // Back on the timeline, with the chance to take it back.

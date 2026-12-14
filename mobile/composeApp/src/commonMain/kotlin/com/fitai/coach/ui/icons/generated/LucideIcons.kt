@@ -407,6 +407,15 @@ object LucideIcons {
         )
     }
 
+    val History: ImageVector by lazy {
+        lucide(
+            "History",
+            "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
+            "M3 3v5h5",
+            "M12 7v5l4 2",
+        )
+    }
+
     val Image: ImageVector by lazy {
         lucide(
             "Image",
@@ -443,10 +452,39 @@ object LucideIcons {
         )
     }
 
+    val ListChecks: ImageVector by lazy {
+        lucide(
+            "ListChecks",
+            "M13 5h8",
+            "M13 12h8",
+            "M13 19h8",
+            "m3 17 2 2 4-4",
+            "m3 7 2 2 4-4",
+        )
+    }
+
+    val Merge: ImageVector by lazy {
+        lucide(
+            "Merge",
+            "m8 6 4-4 4 4",
+            "M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22",
+            "m20 22-5-5",
+        )
+    }
+
     val MessageSquare: ImageVector by lazy {
         lucide(
             "MessageSquare",
             "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
+        )
+    }
+
+    val MessageSquarePlus: ImageVector by lazy {
+        lucide(
+            "MessageSquarePlus",
+            "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
+            "M12 8v6",
+            "M9 11h6",
         )
     }
 
@@ -470,6 +508,15 @@ object LucideIcons {
         lucide(
             "Moon",
             "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
+        )
+    }
+
+    val MoreVertical: ImageVector by lazy {
+        lucide(
+            "MoreVertical",
+            "M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12Z",
+            "M11 5A1 1 0 1 0 13 5A1 1 0 1 0 11 5Z",
+            "M11 19A1 1 0 1 0 13 19A1 1 0 1 0 11 19Z",
         )
     }
 
@@ -534,6 +581,16 @@ object LucideIcons {
             "M21 3v5h-5",
             "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
             "M8 16H3v5",
+        )
+    }
+
+    val Repeat: ImageVector by lazy {
+        lucide(
+            "Repeat",
+            "m17 2 4 4-4 4",
+            "M3 11v-1a4 4 0 0 1 4-4h14",
+            "m7 22-4-4 4-4",
+            "M21 13v1a4 4 0 0 1-4 4H3",
         )
     }
 

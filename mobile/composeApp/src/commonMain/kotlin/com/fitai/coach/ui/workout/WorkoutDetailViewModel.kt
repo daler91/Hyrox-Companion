@@ -77,30 +77,6 @@ data class WorkoutDetailState(
 data class SetEdit(val reps: String, val weight: String, val distance: String, val time: String, val notes: String = "")
 
 /**
- * The workout's own fields, as the details editor holds them. Blank clears
- * the duration, time of day ("07:30") and notes.
- */
-data class DetailsEdit(
-    val title: String,
-    val duration: String,
-    val timeOfDay: String,
-    val rpe: Int?,
-    val notes: String,
-    val countsAsTraining: Boolean,
-) {
-    companion object {
-        fun of(workout: WorkoutLogDetail): DetailsEdit = DetailsEdit(
-            title = workout.focus,
-            duration = workout.duration?.toString().orEmpty(),
-            timeOfDay = workout.timeOfDayMin?.let(::formatTimeOfDay).orEmpty(),
-            rpe = workout.rpe,
-            notes = workout.notes.orEmpty(),
-            countsAsTraining = workout.countsAsTraining,
-        )
-    }
-}
-
-/**
  * A logged workout, its sets and how it went, as the web's ReviewSurface: edit
  * its details and sets, add exercises, see last time and the next target, and
  * delete it (undoable from the recycle bin).
@@ -240,9 +216,36 @@ class WorkoutDetailViewModel(private val session: UserSession, private val worko
         launchSafely("Couldn't save that set") { sendSet(setId, patch) }
     }
 
-    /** Saves the RPE the heart rate suggests, when the athlete takes it. */
-    fun saveRpe(rpe: Int) {
-        launchSafely("Couldn't save that RPE") { session.workouts.updateWorkout(workoutId, UpdateWorkoutRequest(rpe = Patch.of(rpe))) }
+    /** Saves the effort picked on the grid (the heart rate's suggestion is only one of the ten), or clears it. */
+    fun saveRpe(rpe: Int?) = saveField("Couldn't save that RPE", UpdateWorkoutRequest(rpe = rpe?.let { Patch.of(it) } ?: Patch.clear()))
+
+    /** Renames the workout; a blank or unchanged title saves nothing. */
+    fun rename(title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty() || trimmed == state.value.workout?.focus) return
+        saveField("Couldn't rename this workout", UpdateWorkoutRequest(focus = trimmed))
+    }
+
+    /** Saves the athlete's notes on the session; blank clears them, and unchanged text saves nothing. */
+    fun saveNotes(notes: String) {
+        val trimmed = notes.trim()
+        if (trimmed == state.value.workout?.notes.orEmpty().trim()) return
+        saveField("Couldn't save those notes", UpdateWorkoutRequest(notes = if (trimmed.isEmpty()) Patch.clear() else Patch.of(trimmed)))
+    }
+
+    /** Saves when in the day the session was (minutes past midnight), which times its recovery meal; null clears it. */
+    fun saveTimeOfDay(minutes: Int?) =
+        saveField("Couldn't save that time", UpdateWorkoutRequest(timeOfDayMin = minutes?.let { Patch.of(it) } ?: Patch.clear()))
+
+    /** Saves how long the session took, in minutes; null clears it. */
+    fun saveDuration(minutes: Int?) =
+        saveField("Couldn't save that duration", UpdateWorkoutRequest(duration = minutes?.let { Patch.of(it) } ?: Patch.clear()))
+
+    /** Whether the session counts as training (off for walks and easy days; calories and load still count). */
+    fun setCountsAsTraining(counts: Boolean) = saveField("Couldn't save that change", UpdateWorkoutRequest(countsAsTraining = counts))
+
+    private fun saveField(failure: String, patch: UpdateWorkoutRequest) {
+        launchSafely(failure) { session.workouts.updateWorkout(workoutId, patch) }
     }
 
     /** Swaps an exercise for another (Change exercise); its sets keep their values. */
@@ -263,20 +266,6 @@ class WorkoutDetailViewModel(private val session: UserSession, private val worko
         useLastPatches(sets, history.lastSets).forEach { (setId, patch) ->
             launchSafely("Couldn't fill in last time") { sendSet(setId, patch) }
         }
-    }
-
-    /** Saves the title, duration, RPE, notes and whether it counts as training. */
-    fun saveDetails(edit: DetailsEdit) {
-        val workout = state.value.workout ?: return
-        val patch = UpdateWorkoutRequest(
-            focus = edit.title.trim().takeIf { it.isNotEmpty() && it != workout.focus },
-            duration = edit.duration.toIntPatch(),
-            timeOfDayMin = parseTimeOfDay(edit.timeOfDay)?.let { Patch.of(it) } ?: Patch.clear(),
-            rpe = edit.rpe?.let { Patch.of(it) } ?: Patch.clear(),
-            notes = edit.notes.trim().let { if (it.isEmpty()) Patch.clear() else Patch.of(it) },
-            countsAsTraining = edit.countsAsTraining.takeIf { it != workout.countsAsTraining },
-        )
-        launchSafely("Couldn't save those changes") { session.workouts.updateWorkout(workoutId, patch) }
     }
 
     /** Deletes the workout; [onDeleted] gets the recycle-bin item that undoes it. */
@@ -518,8 +507,3 @@ fun SetEdit.isValid(): Boolean = listOf(reps, weight, distance, time).all {
     it.isBlank() ||
         it.trim().toDoubleOrNull()?.let { v -> v >= 0 } == true
 }
-
-/** Whether the details can be saved: a title, a whole number of minutes and a clock time, if any. */
-fun DetailsEdit.isValid(): Boolean = title.isNotBlank() &&
-    (duration.isBlank() || duration.trim().toIntOrNull()?.let { it >= 0 } == true) &&
-    (timeOfDay.isBlank() || parseTimeOfDay(timeOfDay) != null)

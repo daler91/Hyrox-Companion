@@ -102,6 +102,12 @@ export const ICONS: Readonly<Record<string, string>> = {
   Heart: "heart",
   Stethoscope: "stethoscope",
   Plane: "plane",
+  ListChecks: "list-checks",
+  Merge: "merge",
+  History: "rotate-ccw-clock",
+  MessageSquarePlus: "message-square-plus",
+  MoreVertical: "ellipsis-vertical",
+  Repeat: "repeat",
 };
 
 /**

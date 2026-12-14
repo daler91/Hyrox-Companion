@@ -115,8 +115,9 @@ class LayoutGalleryTest {
 
             tap(hasText(RUN_NOTES, substring = true))
             ui.awaitNode(hasText("Ask coach"))
-            shot("workout-detail")
-            tap(hasContentDescription("back"))
+            pages("workout-detail", count = 4)
+            backFromWorkout()
+            strengthWorkout()
 
             tap(hasContentDescription("open AI Coach"))
             ui.awaitNode(hasContentDescription("close coach panel"))
@@ -172,6 +173,38 @@ class LayoutGalleryTest {
             ui.awaitNode(hasText("Skip this workout?"))
             shot("skip")
             tap(hasText("Cancel") and hasClickAction())
+        }
+
+        /** A logged strength session with its exercises, from further back than the timeline first shows. */
+        private fun strengthWorkout() = runCatching {
+            val older = hasText("more past", substring = true) and hasClickAction()
+            scrollTo(older)
+            tap(older)
+            val session = hasText(STRENGTH_SESSION) and hasClickAction()
+            scrollTo(session)
+            tap(session)
+            ui.awaitNode(hasText("Ask coach"))
+            pages("strength", count = 5)
+            // One exercise open: its sets as a table, the fills beside last time and the next target.
+            runCatching { ui.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(0) }
+            val closedRow = hasContentDescription("Expand ", substring = true)
+            scrollTo(closedRow)
+            tap(closedRow)
+            pages("strength-open", count = 2)
+            // The session-details rows that open, opened.
+            for (row in listOf("Fuelling", "Training plan")) {
+                val header = hasText(row) and hasClickAction()
+                scrollTo(header)
+                runCatching { tap(header) }
+            }
+            shot("strength-rows")
+            backFromWorkout()
+        }
+
+        /** The back arrow is at the top of the workout's page, which has scrolled away by its last picture. */
+        private fun backFromWorkout() {
+            runCatching { ui.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(0) }
+            tap(hasContentDescription("back"))
         }
 
         /** "Training annotations": the form, then the notes there are. */
@@ -246,5 +279,6 @@ class LayoutGalleryTest {
         const val MISSED_PROMPT = "Fit it back in, or let it go?"
         const val RUN_NOTES = "Morning Run"
         const val PLANNED_SESSION = "Threshold Run"
+        const val STRENGTH_SESSION = "Strength + Stations"
     }
 }
