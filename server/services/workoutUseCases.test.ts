@@ -141,6 +141,38 @@ describe("createWorkout writes the text the athlete left out", () => {
   });
 });
 
+// ⚡ Bolt: the date check, the summary text and the PR units each read the
+// athlete's row; one save now runs that query once, not three times.
+describe("createWorkout reads the athlete's row once per save", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(storage.users.getUser).mockResolvedValue({ id: USER_ID, weightUnit: "lbs", distanceUnit: "miles", userTimezone: null } as never);
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([]);
+    vi.mocked(createWorkoutAndScheduleCoaching).mockResolvedValue({ id: "w1", exerciseSets: [{ id: "s1" }] } as never);
+  });
+
+  it("for a rows-only save that is dated, summarised and checked for records", async () => {
+    await createWorkout({ userId: USER_ID, payload: { date: "2026-10-01", focus: "Strength", exercises: PARSED } });
+
+    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledOnce();
+    expect(createWorkoutAndScheduleCoaching).toHaveBeenCalledWith(expect.objectContaining({ mainWorkout: "Back Squat: 5 reps, 100lbs" }), PARSED, USER_ID, undefined);
+    expect(storage.users.getUser).toHaveBeenCalledOnce();
+  });
+
+  it("for a text save that goes through the legacy parse", async () => {
+    env.AI_FEATURES_ENABLED = "true";
+    vi.mocked(storage.users.getUser).mockResolvedValue({ id: USER_ID, aiCoachEnabled: true, userTimezone: null } as never);
+    vi.mocked(storage.plans.ownsPlanDay).mockResolvedValue(false);
+    vi.mocked(checkAiBudget).mockResolvedValue({ allowed: true, warning: false, currentCostCents: 0, limitCents: 200 });
+    vi.mocked(parseExercisesFromText).mockResolvedValue(PARSED as never);
+
+    await createWorkout({ userId: USER_ID, payload: TEXT_ONLY });
+
+    expect(parseExercisesFromText).toHaveBeenCalledOnce();
+    expect(storage.users.getUser).toHaveBeenCalledOnce();
+  });
+});
+
 // D10 (CODEBASE_ANALYSIS_2026-10-03): the analytics routes cache an athlete's
 // logs and sets for minutes; each write must drop them before it answers.
 describe("workout use cases drop the athlete's cached analytics", () => {
