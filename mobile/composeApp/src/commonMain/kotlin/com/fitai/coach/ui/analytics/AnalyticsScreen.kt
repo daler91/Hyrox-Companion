@@ -45,17 +45,17 @@ import com.fitai.coach.ui.theme.Spacing
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalyticsScreen(navigation: AnalyticsNavigation) {
-    val onLogWorkout = navigation.logWorkout
     val session = LocalUserSession.current
     val prefs by session.preferences.preferences.collectAsStateWithLifecycle(null)
     val user by session.account.user.collectAsStateWithLifecycle(null)
+    val timeZone = prefs?.userTimezone
     val vm = viewModel(key = "analytics-${session.userId}") {
-        AnalyticsViewModel(session.analytics, todayIn(prefs?.userTimezone), session.account::exportData)
+        AnalyticsViewModel(session.analytics, todayIn(timeZone), session.account::exportData)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val exporting by vm.exporting.collectAsStateWithLifecycle()
     val units = Units(weight = prefs?.weightUnit ?: "kg", distance = prefs?.distanceUnit)
-    val today = todayIn(prefs?.userTimezone)
+    val today = todayIn(timeZone)
     val analysisVm = viewModel(key = "overview-analysis-${session.userId}") {
         OverviewAnalysisViewModel(session.analytics, session.account.user, session.annotations, state.range)
     }
@@ -66,7 +66,7 @@ fun AnalyticsScreen(navigation: AnalyticsNavigation) {
         onGenerate = analysisVm::generate,
         today = today,
         rangeStart = state.range.bounds(today)?.first,
-        timeZone = prefs?.userTimezone,
+        timeZone = timeZone,
         openSettings = navigation.openSettings,
     )
     val sharer = rememberFileSharer()
@@ -103,20 +103,31 @@ fun AnalyticsScreen(navigation: AnalyticsNavigation) {
                         )
                     }
                     state.loading -> item { LoadingState() }
-                    else -> when (state.tab) {
-                        AnalyticsTab.Overview -> state.overview?.let { overview(it, units, charts, onLogWorkout) }
-                        AnalyticsTab.Breakdown -> state.overview?.let { breakdown(it, onLogWorkout) }
-                        AnalyticsTab.Progress -> progress(state, vm, units, today, onLogWorkout)
-                        AnalyticsTab.Sessions -> item { SessionGradesPanel(navigation.openWorkout) }
-                        AnalyticsTab.Insights -> item { CoachInsightsPanel(prefs?.userTimezone, navigation.openSettings) }
-                        AnalyticsTab.Predictor -> item { RacePredictorPanel(prefs?.userTimezone, navigation.openSettings) }
-                        AnalyticsTab.Maf -> item { MafTrendPanel(prefs?.userTimezone, units.distance) }
-                        AnalyticsTab.Fuelling -> state.block?.let { fuelling(it) }
-                    }
+                    else -> page(state, vm, units, charts, navigation)
                 }
             }
         }
         FitaiToastHost(toasts, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** The page the athlete picked, once its range has loaded; the last four load themselves. */
+private fun LazyListScope.page(
+    state: AnalyticsUiState,
+    vm: AnalyticsViewModel,
+    units: Units,
+    charts: OverviewContext,
+    navigation: AnalyticsNavigation,
+) {
+    when (state.tab) {
+        AnalyticsTab.Overview -> state.overview?.let { overview(it, units, charts, navigation.logWorkout) }
+        AnalyticsTab.Breakdown -> state.overview?.let { breakdown(it, navigation.logWorkout) }
+        AnalyticsTab.Progress -> progress(state, vm, units, charts.today, navigation.logWorkout)
+        AnalyticsTab.Sessions -> item { SessionGradesPanel(navigation.openWorkout) }
+        AnalyticsTab.Insights -> item { CoachInsightsPanel(charts.timeZone, navigation.openSettings) }
+        AnalyticsTab.Predictor -> item { RacePredictorPanel(charts.timeZone, navigation.openSettings) }
+        AnalyticsTab.Maf -> item { MafTrendPanel(charts.timeZone, units.distance) }
+        AnalyticsTab.Fuelling -> state.block?.let { fuelling(it) }
     }
 }
 

@@ -39,7 +39,7 @@ import com.fitai.coach.ui.theme.Spacing
 private typealias ExerciseDay = GetExerciseAnalyticsResponseValueItem
 
 /** One thing an exercise's sessions are charted by, with the hue the web gives its bars. */
-private class Measure(val title: String, val color: Color, val value: (ExerciseDay) -> Double)
+private data class Measure(val title: String, val color: Color, val value: (ExerciseDay) -> Double)
 
 /** The web's orange for a volume chart (COLOR_PRIMARY in chartConstants.ts), which is not the brand's primary. */
 private val VolumeOrange = Color(0xFFEA580C)
@@ -142,7 +142,7 @@ private fun ProgressionSummary(days: List<ExerciseDay>, units: Units) {
     }
 }
 
-private class SummaryTile(val label: String, val value: String, val trend: Trend? = null, val perSession: String? = null)
+private data class SummaryTile(val label: String, val value: String, val trend: Trend? = null, val perSession: String? = null)
 
 @Composable
 private fun Tile(tile: SummaryTile, modifier: Modifier) {

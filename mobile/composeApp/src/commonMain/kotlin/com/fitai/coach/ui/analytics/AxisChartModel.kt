@@ -40,6 +40,24 @@ fun axisTicks(max: Double, wholeNumbers: Boolean = false): List<Double> {
     return (0..AXIS_STEPS).map { round(it * tidy * ROUNDING) / ROUNDING }
 }
 
+/** One bar at a place, or one segment of its stack: whose it is, the values it spans, and whether it is the one on top. */
+internal data class BarSpan(val series: Int, val from: Double, val to: Double, val topmost: Boolean)
+
+/**
+ * The bars standing at one place, from each series' value there: side by
+ * side from zero, or when [stacked] each on the one before it. A value that
+ * is missing or not above zero draws nothing, and leaves no gap in a stack.
+ */
+internal fun barSpans(values: List<Double?>, stacked: Boolean): List<BarSpan> {
+    val drawn = values.mapIndexedNotNull { series, value -> value?.takeIf { it > 0 }?.let { series to it } }
+    var base = 0.0
+    return drawn.mapIndexed { i, (series, value) ->
+        val from = if (stacked) base else 0.0
+        base += value
+        BarSpan(series, from, from + value, topmost = !stacked || i == drawn.lastIndex)
+    }
+}
+
 /** A curve's control points may not swing further than this past its chord, or it overshoots (Fritsch–Carlson). */
 private const val TANGENT_LIMIT = 3.0
 

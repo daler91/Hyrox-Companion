@@ -55,12 +55,13 @@ fun SessionGradesPanel(openWorkout: (String) -> Unit) {
     val vm = viewModel(key = "session-grades-${session.userId}") { SessionGradesViewModel(session.analytics, session.timeline.plans) }
     val state by vm.state.collectAsStateWithLifecycle()
     val grades = state.grades
+    val plan = grades?.plan
     val colors = FitaiTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xl)) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Md)) {
-            val plan = grades?.plan?.name?.let { " $it, by plan week and training block." }.orEmpty()
+            val scope = plan?.name?.let { " $it, by plan week and training block." }.orEmpty()
             Text(
-                "Did each easy run stay easy, and each threshold run stay at threshold?$plan",
+                "Did each easy run stay easy, and each threshold run stay at threshold?$scope",
                 style = FitaiTheme.typography.bodySm,
                 color = colors.textMuted,
             )
@@ -77,11 +78,11 @@ fun SessionGradesPanel(openWorkout: (String) -> Unit) {
         when {
             state.loading -> LoadingState(Modifier.fillMaxWidth().padding(vertical = Spacing.Xl))
             state.failed || grades == null -> ErrorState("Couldn't load session grades", onRetry = vm::retry)
-            grades.plan == null -> BoxedNote(
+            plan == null -> BoxedNote(
                 "Start a training plan and each easy and threshold run will be graded against what it was for.",
             )
             grades.sessions.isEmpty() -> BoxedNote(
-                "No graded runs in ${grades.plan?.name} yet. Easy, recovery, long and threshold runs are graded once they're logged — " +
+                "No graded runs in ${plan.name} yet. Easy, recovery, long and threshold runs are graded once they're logged — " +
                     "connect Strava for heart-rate and pace detail.",
             )
             else -> Grades(grades, openWorkout)
@@ -147,7 +148,7 @@ private fun RowScope.StatTile(icon: ImageVector, value: String, label: String, d
 }
 
 /** The four ways a graded run went, in the web's chart colours (GRADE_SERIES); each is named in the legend too. */
-private class GradeSeries(val label: String, val color: Color, val count: (GradeStack) -> Long)
+private data class GradeSeries(val label: String, val color: Color, val count: (GradeStack) -> Long)
 
 @Suppress("MagicNumber") // The web's palette for the chart.
 private val GRADE_SERIES = listOf(

@@ -69,7 +69,7 @@ internal fun AnalyticsTitle(weeklyGoal: Int?) {
 }
 
 /** Exporting the athlete's training data: whether one is under way, and starting one in a format. */
-internal class ExportAction(val exporting: Boolean, val export: (ExportFormat) -> Unit)
+internal data class ExportAction(val exporting: Boolean, val export: (ExportFormat) -> Unit)
 
 /**
  * What the page offers beside its title, as the web lays them out at phone

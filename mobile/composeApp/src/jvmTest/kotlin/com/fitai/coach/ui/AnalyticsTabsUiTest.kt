@@ -14,20 +14,31 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import com.fitai.coach.core.auth.AuthState
+import com.fitai.coach.core.data.ExportFormat
 import com.fitai.coach.ui.analytics.ALL_RECORDS
 import com.fitai.coach.ui.analytics.ANALYTICS_TABS
+import com.fitai.coach.ui.analytics.AnalyticsViewModel
 import com.fitai.coach.ui.analytics.PROGRESS_VIEWS
 import com.fitai.coach.ui.analytics.RANGE_LABEL
 import com.fitai.coach.ui.analytics.RECENT_RECORDS
 import com.fitai.coach.ui.links.DeepLink
 import com.fitai.coach.ui.links.DeepLinks
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val OVERVIEW = "/api/v1/training-overview"
+private const val EXPORT = "/api/v1/export"
+private const val CSV = "date,title\n2026-12-01,Easy Run"
+private const val WAIT_MS = 10_000L
 private const val SQUAT = "Back Squat"
 
 private fun counts(ungradeable: Int, planned: Int) =
@@ -106,7 +117,7 @@ class AnalyticsTabsUiTest {
             choose(RANGE_LABEL, "Last 30 days")
             awaitNode(hasContentDescription("$RANGE_LABEL, Last 30 days"))
             val from = today.minusDays(29)
-            waitUntil(timeoutMillis = 10_000) { api.sent("GET", OVERVIEW).any { "from=$from" in it.query && "to=$today" in it.query } }
+            waitUntil(timeoutMillis = WAIT_MS) { api.sent("GET", OVERVIEW).any { "from=$from" in it.query && "to=$today" in it.query } }
         }
     }
 
@@ -126,7 +137,7 @@ class AnalyticsTabsUiTest {
 
             // One category at a time.
             choose("Personal record category", "Running")
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(SQUAT).fetchSemanticsNodes().isEmpty() }
+            waitUntil(timeoutMillis = WAIT_MS) { onAllNodesWithText(SQUAT).fetchSemanticsNodes().isEmpty() }
             onAllNodesWithText("Easy Run").onFirst().assertExists()
 
             // The other view: nothing drawn until an exercise is chosen.
@@ -180,6 +191,36 @@ class AnalyticsTabsUiTest {
             page.performScrollToNode(hasText("Not graded"))
             onNodeWithText("Easy run").assertExists()
             assertTrue(api.sent("GET", "/api/v1/session-grades").isNotEmpty())
+        }
+    }
+
+    /** Nothing takes a file on the desktop, so the export is asked for as its menu asks. */
+    @Test
+    fun anExportIsHandedOverAndAFailedOneSaysSo() {
+        val api = api().apply { on("GET", EXPORT, CSV) }
+        appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
+            awaitNode(screenTitle("Training"))
+            val session = checkNotNull(app.sessions.session.value)
+            val vm = AnalyticsViewModel(session.analytics, FakeApi.today, session.account::exportData)
+            val shared = CopyOnWriteArrayList<List<String>>()
+            val told = CopyOnWriteArrayList<String>()
+            val listening = CoroutineScope(Dispatchers.Default)
+            listening.launch { vm.messages.collect { told += it } }
+
+            val take: (String, String, String) -> Unit = { name, type, content -> shared += listOf(name, type, content) }
+            vm.export(ExportFormat.Csv, take)
+            waitUntil(timeoutMillis = WAIT_MS) { shared.isNotEmpty() && !vm.exporting.value }
+            assertEquals(listOf("fitai-training-data.csv", "text/csv", CSV), shared.single())
+            assertTrue("format=csv" in api.sent("GET", EXPORT).single().query)
+
+            // The server refusing one is said in passing, nothing is handed over, and the next can start.
+            api.on("GET", EXPORT, """{"error":"Server error"}""", status = 500)
+            vm.export(ExportFormat.Json, take)
+            waitUntil(timeoutMillis = WAIT_MS) { told.isNotEmpty() && !vm.exporting.value }
+            assertEquals(listOf(AnalyticsViewModel.EXPORT_FAILED), told.toList())
+            assertEquals(1, shared.size)
+            assertTrue(api.sent("GET", EXPORT).any { "format=json" in it.query })
+            listening.cancel()
         }
     }
 }

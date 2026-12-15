@@ -180,48 +180,38 @@ private fun DrawScope.drawBars(frame: Frame, series: List<AxisSeries>, max: Doub
     if (series.isEmpty()) return
     val columns = if (stacked) 1 else series.size
     val width = (frame.slot * BAR_SHARE / columns).coerceAtMost(MAX_BAR.toPx())
-    // A sliver of a bar keeps a shoulder no wider than itself.
-    val radius = CornerRadius(BAR_RADIUS.toPx().coerceAtMost(width / 2))
-    val places = series.maxOf { it.values.size }
-    for (place in 0 until places) {
-        var base = 0.0
-        series.forEachIndexed { column, line ->
-            val value = line.values.getOrNull(place)?.takeIf { it > 0 } ?: return@forEachIndexed
-            val x = frame.centre(place) - width * columns / 2 + if (stacked) 0f else column * width
-            val top = frame.y(base + value, max)
-            // A sliver of the card between the segments of a stack, as the web strokes them apart.
-            val bottom = frame.y(base, max) - if (stacked && base > 0) SEGMENT_GAP.toPx() else 0f
-            // Only the bar on top of its stack has rounded shoulders.
-            val topmost = !stacked || series.drop(column + 1).none { (it.values.getOrNull(place) ?: 0.0) > 0 }
-            val corner = if (topmost) radius else CornerRadius.Zero
-            val bar = RoundRect(Rect(x, top, x + width, bottom), topLeft = corner, topRight = corner)
-            drawPath(Path().apply { addRoundRect(bar) }, line.color.copy(alpha = BAR_ALPHA))
-            if (stacked) base += value
+    for (place in 0 until series.maxOf { it.values.size }) {
+        val left = frame.centre(place) - width * columns / 2
+        barSpans(series.map { it.values.getOrNull(place) }, stacked).forEach { bar ->
+            val x = left + if (stacked) 0f else bar.series * width
+            drawBar(Rect(x, frame.y(bar.to, max), x + width, frame.y(bar.from, max)), bar, series[bar.series].color)
         }
     }
+}
+
+/** One bar filling its [box], less a sliver at the foot of a segment that stands on another. */
+private fun DrawScope.drawBar(box: Rect, bar: BarSpan, color: Color) {
+    // Only the bar on top of its stack has rounded shoulders, and a sliver of a bar keeps them no wider than itself.
+    val corner = if (bar.topmost) CornerRadius(BAR_RADIUS.toPx().coerceAtMost(box.width / 2)) else CornerRadius.Zero
+    // A sliver of the card between the segments of a stack, as the web strokes them apart.
+    val bottom = box.bottom - if (bar.from > 0) SEGMENT_GAP.toPx() else 0f
+    val shape = RoundRect(Rect(box.left, box.top, box.right, bottom), topLeft = corner, topRight = corner)
+    drawPath(Path().apply { addRoundRect(shape) }, color.copy(alpha = BAR_ALPHA))
 }
 
 private fun DrawScope.drawSeriesLine(frame: Frame, line: AxisSeries, max: Double) {
     val points = line.values.mapIndexedNotNull { place, value -> value?.let { Offset(frame.centre(place), frame.y(it, max)) } }
     if (points.size > 1) {
-        val path = if (line.smooth) {
-            curveThrough(points)
-        } else {
-            Path().apply {
-                points.forEachIndexed { i, p ->
-                    if (i ==
-                        0
-                    ) {
-                        moveTo(p.x, p.y)
-                    } else {
-                        lineTo(p.x, p.y)
-                    }
-                }
-            }
-        }
+        val path = if (line.smooth) curveThrough(points) else straightThrough(points)
         drawPath(path, line.color, style = Stroke(width = LINE_WIDTH.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
     if (line.dots) points.forEach { drawCircle(line.color, DOT_RADIUS.toPx(), it) }
+}
+
+/** A straight line from each of [points] to the next. */
+private fun straightThrough(points: List<Offset>): Path = Path().apply {
+    moveTo(points.first().x, points.first().y)
+    points.drop(1).forEach { lineTo(it.x, it.y) }
 }
 
 /** A curve through [points] that never overshoots them: a cubic between each pair, leaving and arriving on its [monotoneSlopes]. */

@@ -20,6 +20,30 @@ class AxisChartModelTest {
     }
 
     @Test
+    fun barsStandSideBySideFromZeroEachWithItsOwnRoundedTop() {
+        assertEquals(
+            listOf(BarSpan(series = 0, from = 0.0, to = 3.0, topmost = true), BarSpan(series = 2, from = 0.0, to = 5.0, topmost = true)),
+            // The middle series logged nothing here, and a zero is no bar either.
+            barSpans(listOf(3.0, null, 5.0, 0.0), stacked = false),
+        )
+    }
+
+    @Test
+    fun aStackBuildsOnWhatIsDrawnAndOnlyItsLastSegmentIsOnTop() {
+        assertEquals(
+            listOf(
+                BarSpan(series = 0, from = 0.0, to = 2.0, topmost = false),
+                BarSpan(series = 2, from = 2.0, to = 3.0, topmost = false),
+                BarSpan(series = 3, from = 3.0, to = 7.0, topmost = true),
+            ),
+            // The empty series between two segments leaves no gap, and the trailing zero doesn't take the top.
+            barSpans(listOf(2.0, null, 1.0, 4.0, 0.0), stacked = true),
+        )
+        assertEquals(listOf(BarSpan(series = 1, from = 0.0, to = 6.0, topmost = true)), barSpans(listOf(null, 6.0), stacked = true))
+        assertEquals(emptyList(), barSpans(listOf(null, 0.0), stacked = true))
+    }
+
+    @Test
     fun aCountsAxisStaysOnWholeNumbers() {
         // One graded run in a week: the axis still runs 0 to 4, not 0 to 1 in quarters.
         assertEquals(listOf(0.0, 1.0, 2.0, 3.0, 4.0), axisTicks(1.0, wholeNumbers = true))
