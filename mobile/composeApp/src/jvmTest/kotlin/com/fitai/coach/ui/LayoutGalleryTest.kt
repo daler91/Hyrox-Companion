@@ -139,6 +139,30 @@ class LayoutGalleryTest {
             tap(hasContentDescription("Analytics"))
             ui.awaitNode(screenTitle("Analytics"))
             pages("analytics", count = 3)
+            analyticsPages()
+        }
+
+        /** Each Analytics page after the first, from its cell in the grid at the top; then an exercise's progression. */
+        private fun analyticsPages() {
+            for ((page, count) in ANALYTICS_PAGES) {
+                runCatching {
+                    ui.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(0)
+                    tap(hasText(page) and hasClickAction())
+                    pages("analytics-${page.lowercase().replace(Regex("[^a-z]+"), "-")}", count)
+                }
+            }
+            runCatching {
+                ui.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(0)
+                tap(hasText("PRs & Trends") and hasClickAction())
+                tap(hasText("Progression") and hasClickAction())
+                val exercise = hasContentDescription("Exercise to view progression", substring = true) and hasClickAction()
+                scrollTo(exercise)
+                shot("analytics-progression-empty")
+                tap(exercise)
+                tap(hasText(STRENGTH_EXERCISE) and hasClickAction())
+                ui.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(1)
+                pages("analytics-progression", count = 4)
+            }
         }
 
         /** The controls and "This Week" above the first day, then the plan tools behind "more". */
@@ -261,6 +285,20 @@ class LayoutGalleryTest {
     }
 
     private companion object {
+        /** The Analytics pages after Overview, and how many screens of each to draw. */
+        val ANALYTICS_PAGES = listOf(
+            "Breakdown" to 11,
+            "PRs & Trends" to 3,
+            "Session Quality" to 3,
+            "Coach Insights" to 2,
+            "Race Predictor" to 3,
+            "MAF Trend" to 3,
+            "Fuelling" to 2,
+        )
+
+        /** An exercise the seeded strength sessions log, for its progression charts. */
+        const val STRENGTH_EXERCISE = "Back Squat"
+
         const val WIDTH_DP = 391
         const val HEIGHT_DP = 868
         const val SCALE = 2

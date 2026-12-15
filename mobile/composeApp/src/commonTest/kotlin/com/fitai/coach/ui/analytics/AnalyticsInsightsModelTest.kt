@@ -76,8 +76,9 @@ class AnalyticsInsightsModelTest {
     @Test
     fun thePercentileNamesTheCohortAndItsSize() {
         val cohort = RacePrediction.Percentile(62.0, "women 30-34", 12045, RacePrediction.Percentile.Basis.AgeGroup)
-        assertEquals("Faster than 62% of women 30-34 · 12,045 athletes", percentileLine(prediction(percentile = cohort)))
-        assertNull(percentileLine(prediction()))
+        // "Faster than 62% of women 30-34 · 12,045 athletes", in parts so the figure can be picked out of the sentence.
+        assertEquals(Triple("Faster than ", "62%", " of women 30-34 · 12,045 athletes"), percentileParts(prediction(percentile = cohort)))
+        assertNull(percentileParts(prediction()))
     }
 
     @Test
@@ -88,7 +89,8 @@ class AnalyticsInsightsModelTest {
 
     @Test
     fun readinessReadsAsAWordAndASignedForm() {
-        assertEquals("Race-ready" to BadgeTone.Accent, readinessBadge(RacePrediction.RaceReadiness.Status.Neutral))
+        // Sky blue, as the web paints "Race-ready": neither a warning nor the brand's accent.
+        assertEquals("Race-ready" to BadgeTone.Info, readinessBadge(RacePrediction.RaceReadiness.Status.Neutral))
         assertEquals("Very fatigued" to BadgeTone.Danger, readinessBadge(RacePrediction.RaceReadiness.Status.VeryFatigued))
         assertEquals("+12", formatTsb(12.0))
         assertEquals("-8", formatTsb(-8.0))

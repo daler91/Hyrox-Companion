@@ -62,9 +62,12 @@ fun predictionSubtitle(prediction: RacePrediction): String {
         .joinToString(" · ")
 }
 
-/** "Faster than 62% of men 30-34 · 1,204 athletes"; null with no cohort to compare against. */
-fun percentileLine(prediction: RacePrediction): String? = prediction.percentile?.let {
-    "Faster than ${formatPercent(it.fasterThanPct)}% of ${it.cohortLabel} · ${groupThousands(it.cohortSize)} athletes"
+/**
+ * "Faster than 62% of men 30-34 · 1,204 athletes" in three parts, so the
+ * figure in the middle can be picked out; null with no cohort to compare against.
+ */
+fun percentileParts(prediction: RacePrediction): Triple<String, String, String>? = prediction.percentile?.let {
+    Triple("Faster than ", "${formatPercent(it.fasterThanPct)}%", " of ${it.cohortLabel} · ${groupThousands(it.cohortSize)} athletes")
 }
 
 private fun formatPercent(value: Double): String = if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
@@ -96,7 +99,7 @@ fun aiNotice(reason: RacePrediction.AiUnavailableReason?): String = when (reason
 fun readinessBadge(status: RacePrediction.RaceReadiness.Status): Pair<String, BadgeTone> = when (status) {
     RacePrediction.RaceReadiness.Status.Peaked -> "Peaked" to BadgeTone.Success
     RacePrediction.RaceReadiness.Status.Fresh -> "Fresh" to BadgeTone.Success
-    RacePrediction.RaceReadiness.Status.Neutral -> "Race-ready" to BadgeTone.Accent
+    RacePrediction.RaceReadiness.Status.Neutral -> "Race-ready" to BadgeTone.Info
     RacePrediction.RaceReadiness.Status.Fatigued -> "Fatigued" to BadgeTone.Warning
     RacePrediction.RaceReadiness.Status.VeryFatigued -> "Very fatigued" to BadgeTone.Danger
     RacePrediction.RaceReadiness.Status.InsufficientData, RacePrediction.RaceReadiness.Status.Unknown ->

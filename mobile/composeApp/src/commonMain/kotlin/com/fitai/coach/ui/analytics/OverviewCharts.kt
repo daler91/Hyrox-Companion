@@ -60,41 +60,56 @@ private const val HALF_TURN = 180f
 private const val FORM_TITLE = "Form (TSB)"
 private const val STRAIN_TITLE = "Strain (Foster)"
 private const val MONOTONY_TITLE = "Monotony"
+private val HEADER_ICON = 20.dp
 
-/** The AI header above the charts (OverviewAnalysisHeader): generate, when, and why not. */
+/** The AI header above the charts (OverviewAnalysisHeader): what it offers, the button at the far edge, when it last ran and why not. */
 @Composable
 fun OverviewAnalysisHeader(state: OverviewAnalysisState, onGenerate: () -> Unit, timeZone: String?, openSettings: () -> Unit) {
     val colors = FitaiTheme.colors
-    FitaiCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Md)) {
-            PanelTitle("AI Chart Analysis", LucideIcons.Sparkles)
-            Text(
-                if (state.hasAnalysis) {
-                    "A plain-language read of your numbers shows under each chart below."
-                } else {
-                    "Get a plain-language read of what each chart below is telling you."
-                },
-                style = FitaiTheme.typography.bodySm,
-                color = colors.textMuted,
-            )
-            FitaiButton(
-                when {
-                    state.generating -> "Analyzing…"
-                    state.hasAnalysis -> "Regenerate"
-                    else -> "Generate analysis"
-                },
-                onClick = onGenerate,
-                variant = if (state.hasAnalysis) ButtonVariant.Secondary else ButtonVariant.Primary,
-                size = ButtonSize.Sm,
-                enabled = !state.generating && !state.aiCoachOff,
-            )
-            LastUpdated(state.analysis?.generatedAt, state.analysis?.stale, timeZone)
+    val type = FitaiTheme.typography
+    FitaiCard(Modifier.fillMaxWidth(), contentPadding = Spacing.Lg) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Sm)) {
+                Icon(LucideIcons.Sparkles, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(HEADER_ICON))
+                Column {
+                    ChartTitle("AI Chart Analysis")
+                    Text(
+                        if (state.hasAnalysis) {
+                            "A plain-language read of your numbers shows under each chart below."
+                        } else {
+                            "Get a plain-language read of what each chart below is telling you."
+                        },
+                        style = type.caption,
+                        color = colors.textMuted,
+                    )
+                }
+            }
+            Column(
+                Modifier.align(Alignment.End),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(Spacing.Xs),
+            ) {
+                val (label, icon) = when {
+                    state.generating -> "Analyzing…" to null
+                    state.hasAnalysis -> "Regenerate" to LucideIcons.RefreshCw
+                    else -> "Generate analysis" to LucideIcons.Sparkles
+                }
+                FitaiButton(
+                    label,
+                    onClick = onGenerate,
+                    variant = if (state.hasAnalysis) ButtonVariant.Secondary else ButtonVariant.Primary,
+                    enabled = !state.aiCoachOff,
+                    loading = state.generating,
+                    leadingIcon = icon,
+                )
+                LastUpdated(state.analysis?.generatedAt, state.analysis?.stale, timeZone)
+            }
             if (state.aiCoachOff) {
                 Notice("The AI Coach is turned off. Enable it in Settings to get a plain-language read of your charts.") {
                     FitaiButton("Enable AI Coach", onClick = openSettings, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
                 }
             }
-            state.error?.let { Text(it, style = FitaiTheme.typography.body, color = colors.danger) }
+            state.error?.let { ErrorBox(it, small = true) }
         }
     }
 }
@@ -130,10 +145,15 @@ fun ChartExplanation(explanation: String?) {
     }
 }
 
-/** A chart card's heading. */
+/** A chart card's heading: the web's `text-sm font-semibold`. */
 @Composable
 internal fun ChartTitle(text: String) {
-    Text(text, style = FitaiTheme.typography.h3, color = FitaiTheme.colors.text, modifier = Modifier.semantics { heading() })
+    Text(
+        text,
+        style = FitaiTheme.typography.bodySm.copy(fontWeight = FontWeight.SemiBold),
+        color = FitaiTheme.colors.text,
+        modifier = Modifier.semantics { heading() },
+    )
 }
 
 /** A smaller heading for one chart among several in a card. */

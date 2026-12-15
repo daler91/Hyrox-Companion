@@ -35,10 +35,18 @@ data class TabItem<T>(val value: T, val label: String, val icon: ImageVector)
  * A screen's pages as a two-column grid (the web's TabsList at phone width).
  * More names than fit one row would otherwise scroll sideways, and a row that
  * scrolls hides most of them. [description] is what a screen reader calls the
- * grid, and what tells its cells from the bottom bar's.
+ * grid, and what tells its cells from the bottom bar's. With [spanLast], an
+ * odd tab out takes the whole of its row, as Analytics' does on the web.
  */
 @Composable
-fun <T> FitaiTabGrid(tabs: List<TabItem<T>>, selected: T, onSelect: (T) -> Unit, description: String, modifier: Modifier = Modifier) {
+fun <T> FitaiTabGrid(
+    tabs: List<TabItem<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    description: String,
+    modifier: Modifier = Modifier,
+    spanLast: Boolean = false,
+) {
     Column(
         modifier
             .fillMaxWidth()
@@ -51,10 +59,29 @@ fun <T> FitaiTabGrid(tabs: List<TabItem<T>>, selected: T, onSelect: (T) -> Unit,
         tabs.chunked(TAB_COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
                 row.forEach { tab -> TabCell(tab, tab.value == selected, Modifier.weight(1f)) { onSelect(tab.value) } }
-                // An odd tab out keeps its half of the row.
-                repeat(TAB_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                // An odd tab out keeps its half of the row, unless it is to span it.
+                if (!spanLast) repeat(TAB_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/**
+ * A few views of one page as a row of tabs only as wide as their names (the
+ * web's TabsList without a grid): the switch inside a page, where
+ * [FitaiTabGrid] is the page's own.
+ */
+@Composable
+fun <T> FitaiTabRow(tabs: List<TabItem<T>>, selected: T, onSelect: (T) -> Unit, description: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(FitaiTheme.colors.muted, Radius.Lg)
+            .padding(Spacing.Xs)
+            .selectableGroup()
+            .semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Xs),
+    ) {
+        tabs.forEach { tab -> TabCell(tab, tab.value == selected, Modifier) { onSelect(tab.value) } }
     }
 }
 

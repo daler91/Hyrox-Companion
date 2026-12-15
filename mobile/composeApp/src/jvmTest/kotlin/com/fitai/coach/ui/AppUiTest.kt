@@ -250,11 +250,10 @@ class AppUiTest {
             for (page in listOf(
                 "Overview",
                 "Breakdown",
-                "Records",
-                "Progression",
-                "Session quality",
-                "Coach insights",
-                "Race predictor",
+                "PRs & Trends",
+                "Session Quality",
+                "Coach Insights",
+                "Race Predictor",
                 "Fuelling",
             )) {
                 awaitNode(hasText(page) and hasAnyAncestor(hasContentDescription(ANALYTICS_TABS)))
@@ -396,12 +395,12 @@ class AppUiTest {
             app.get<DeepLinks>().open(DeepLink.Analytics)
             awaitNode(screenTitle("Analytics"))
 
-            onNodeWithText("Race predictor").performClick()
+            openAnalyticsTab("Race Predictor")
             awaitNode(hasText("1:23:45"))
             onNodeWithText("Open · Men · 30-34 · 6/8 stations logged").assertExists()
             assertTrue(api.sent("GET", "/api/v1/race-prediction").isNotEmpty())
 
-            onNodeWithText("Coach insights").performClick()
+            openAnalyticsTab("Coach Insights")
             awaitNode(hasText("Generate insights"))
             onNodeWithText("Generate insights").performClick()
             awaitNode(hasText("on track for sub-90", substring = true))
@@ -430,13 +429,16 @@ class AppUiTest {
             app.get<DeepLinks>().open(DeepLink.Analytics)
             awaitNode(screenTitle("Analytics"))
 
-            onNodeWithText("Breakdown").performClick()
-            awaitNode(hasText("Functional 75% · 3 sessions"))
-            // The page's list; the tab row and range chips scroll sideways too.
+            openAnalyticsTab("Breakdown")
+            // The ring's legend names each slice with its share; its sessions are read out with it.
+            awaitNode(hasContentDescription("Functional 75%, 3 sessions"))
             val page = onAllNodes(hasScrollAction()).onFirst()
             page.performScrollToNode(hasContentDescription("Front muscle heat map", substring = true))
             onNodeWithContentDescription("Front muscle heat map: Quads peak set volume, Core light set volume").assertExists()
-            page.performScrollToNode(hasText("Next focus: Add Hinge; it has no logged sessions in this range."))
+            // Each muscle and each pattern is a tile that reads out whole.
+            page.performScrollToNode(hasContentDescription("Quads: Peak set volume, 8 sets - 2 sessions, 2d ago"))
+            page.performScrollToNode(hasText("Next focus: Add Hinge; it has no logged sessions in this range.", substring = true))
+            page.performScrollToNode(hasContentDescription("Hinge: 0 sessions - 0 sets, Never trained"))
         }
     }
 
@@ -483,7 +485,6 @@ class AppUiTest {
             awaitNode(hasText("Regenerate"))
             assertEquals(1, api.sent("POST", "/api/v1/overview-analysis").size)
 
-            // The page's list; the tab row and range chips scroll sideways too.
             val page = onAllNodes(hasScrollAction()).onFirst()
             page.performScrollToNode(hasText("UTSS 80 - ACWR 1.12"))
             onNodeWithText("Sweet spot").assertExists()
@@ -531,7 +532,7 @@ class AppUiTest {
             app.get<DeepLinks>().open(DeepLink.Analytics)
             awaitNode(screenTitle("Analytics"))
             // The MAF trend tab shows for a MAF athlete only.
-            openAnalyticsTab("MAF trend")
+            openAnalyticsTab("MAF Trend")
             awaitNode(hasText("2 MAF tests"))
             onNodeWithText("Latest: 92% · Compliant").assertExists()
             onNodeWithText("Last updated Nov 8, 2026.").assertExists()

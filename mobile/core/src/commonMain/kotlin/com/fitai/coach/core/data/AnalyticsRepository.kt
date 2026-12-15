@@ -28,12 +28,12 @@ import kotlinx.serialization.json.JsonPrimitive
 /** The analytics date ranges (Analytics.tsx): the last N days, or everything. */
 // The day counts are the ranges themselves.
 @Suppress("MagicNumber")
-public enum class AnalyticsRange(public val days: Int?, public val label: String) {
-    Month(30, "30d"),
-    Quarter(90, "90d"),
-    HalfYear(180, "6m"),
-    Year(365, "1y"),
-    All(null, "All"),
+public enum class AnalyticsRange(public val days: Int?) {
+    Month(30),
+    Quarter(90),
+    HalfYear(180),
+    Year(365),
+    All(null),
     ;
 
     /** `from` and `to` for [today] (both inclusive); null for everything. */

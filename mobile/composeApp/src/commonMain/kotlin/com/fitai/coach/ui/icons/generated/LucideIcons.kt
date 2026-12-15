@@ -268,6 +268,23 @@ object LucideIcons {
         )
     }
 
+    val CircleHelp: ImageVector by lazy {
+        lucide(
+            "CircleHelp",
+            "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z",
+            "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",
+            "M12 17h.01",
+        )
+    }
+
+    val CircleMinus: ImageVector by lazy {
+        lucide(
+            "CircleMinus",
+            "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z",
+            "M8 12h8",
+        )
+    }
+
     val ClipboardList: ImageVector by lazy {
         lucide(
             "ClipboardList",
@@ -324,6 +341,15 @@ object LucideIcons {
         )
     }
 
+    val Download: ImageVector by lazy {
+        lucide(
+            "Download",
+            "M12 15V3",
+            "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+            "m7 10 5 5 5-5",
+        )
+    }
+
     val Dumbbell: ImageVector by lazy {
         lucide(
             "Dumbbell",
@@ -350,6 +376,28 @@ object LucideIcons {
             "M14.086 18.412A2 2 0 0112.67 19H5v-7.672a2 2 0 01.586-1.414L11.75 3.75a6 6 0 118.49 8.49z",
             "M16 8 2 22",
             "M17.488 15H9",
+        )
+    }
+
+    val FileJson: ImageVector by lazy {
+        lucide(
+            "FileJson",
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+            "M14 2v5a1 1 0 0 0 1 1h5",
+            "M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1",
+            "M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1",
+        )
+    }
+
+    val FileSpreadsheet: ImageVector by lazy {
+        lucide(
+            "FileSpreadsheet",
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+            "M14 2v5a1 1 0 0 0 1 1h5",
+            "M8 13h2",
+            "M14 13h2",
+            "M8 17h2",
+            "M14 17h2",
         )
     }
 
@@ -440,6 +488,14 @@ object LucideIcons {
             "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5",
             "M9 18h6",
             "M10 22h4",
+        )
+    }
+
+    val LineChart: ImageVector by lazy {
+        lucide(
+            "LineChart",
+            "M3 3v16a2 2 0 0 0 2 2h16",
+            "m19 9-5 5-4-4-3 3",
         )
     }
 
@@ -607,6 +663,17 @@ object LucideIcons {
             "RotateCw",
             "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8",
             "M21 3v5h-5",
+        )
+    }
+
+    val Ruler: ImageVector by lazy {
+        lucide(
+            "Ruler",
+            "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z",
+            "m14.5 12.5 2-2",
+            "m11.5 9.5 2-2",
+            "m8.5 6.5 2-2",
+            "m17.5 15.5 2-2",
         )
     }
 
@@ -799,6 +866,14 @@ object LucideIcons {
         )
     }
 
+    val TrendingDown: ImageVector by lazy {
+        lucide(
+            "TrendingDown",
+            "M16 17h6v-6",
+            "m22 17-8.5-8.5-5 5L2 7",
+        )
+    }
+
     val TrendingUp: ImageVector by lazy {
         lucide(
             "TrendingUp",
@@ -843,6 +918,14 @@ object LucideIcons {
             "M15 15 3.3 3.3a4.2 4.2 0 0 0 0 6l7.3 7.3c.7.7 2 .7 2.8 0L15 15Zm0 0 7 7",
             "m2.1 21.8 6.4-6.3",
             "m19 5-7 7",
+        )
+    }
+
+    val Weight: ImageVector by lazy {
+        lucide(
+            "Weight",
+            "M9 5A3 3 0 1 0 15 5A3 3 0 1 0 9 5Z",
+            "M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z",
         )
     }
 

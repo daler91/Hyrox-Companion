@@ -108,6 +108,15 @@ export const ICONS: Readonly<Record<string, string>> = {
   MessageSquarePlus: "message-square-plus",
   MoreVertical: "ellipsis-vertical",
   Repeat: "repeat",
+  Download: "download",
+  FileSpreadsheet: "file-spreadsheet",
+  FileJson: "file-braces",
+  Weight: "weight",
+  Ruler: "ruler",
+  TrendingDown: "trending-down",
+  LineChart: "chart-line",
+  CircleHelp: "circle-question-mark",
+  CircleMinus: "circle-minus",
 };
 
 /**

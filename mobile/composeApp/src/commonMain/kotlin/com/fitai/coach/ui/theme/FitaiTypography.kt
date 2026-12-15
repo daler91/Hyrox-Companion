@@ -28,7 +28,13 @@ data class FitaiTypography(
     /** A screen's name at the top of its page: the web's text-2xl bold h1, well under [h1]. */
     val pageTitle: TextStyle,
     val h2: TextStyle,
+
+    /** The title of a page's main card: the web's CardTitle (text-2xl, semibold), as large as [pageTitle] and lighter. */
+    val sectionTitle: TextStyle,
     val h3: TextStyle,
+
+    /** The title of a card among several: the web's text-base semibold, in the body face. */
+    val cardTitle: TextStyle,
     val body: TextStyle,
     val bodySm: TextStyle,
     /** The web's text-xs: chips, a card's secondary lines, a tile's unit. Nothing an athlete must read is set smaller. */
@@ -92,6 +98,13 @@ internal fun fitaiTypography(): FitaiTypography {
             lineHeight = 32.sp,
             letterSpacing = (-0.015).em,
         ),
+        sectionTitle = TextStyle(
+            fontFamily = heading,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 24.sp,
+            lineHeight = 28.sp,
+            letterSpacing = (-0.025).em,
+        ),
         h3 = TextStyle(
             fontFamily = heading,
             fontWeight = FontWeight.SemiBold,
@@ -99,6 +112,7 @@ internal fun fitaiTypography(): FitaiTypography {
             lineHeight = 28.sp,
             letterSpacing = (-0.01).em,
         ),
+        cardTitle = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
         body = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
         bodySm = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
         caption = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),

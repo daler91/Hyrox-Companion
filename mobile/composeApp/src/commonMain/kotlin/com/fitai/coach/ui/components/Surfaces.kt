@@ -82,6 +82,9 @@ enum class BadgeTone { Neutral, Accent, Success, Warning, Danger, Info, Secondar
 /** How strongly a badge's colour tints its fill (the web's `/10`). */
 const val BADGE_TINT = 0.1f
 
+/** How strongly a tinted badge's colour draws its ring (the web's `/40`). */
+const val BADGE_OUTLINE = 0.4f
+
 /** A badge's fill and the text on it, as the web's Badge is coloured by use. */
 fun badgeColors(tone: BadgeTone, colors: FitaiColors): ChipColors {
     fun tinted(color: Color) = ChipColors(color.copy(alpha = BADGE_TINT), color)
@@ -110,7 +113,8 @@ private val BadgeVerticalPadding = 3.dp
  * 6 dp corners, one line, with an optional [icon] ahead of the words. A long
  * one (a plan's name) is cut short with an ellipsis rather than wrapped.
  * [contentColor] overrides the tone's text colour, for an outline badge in
- * muted or accent text.
+ * muted or accent text. [outlined] rings a tinted badge in its own colour, as
+ * the web draws a verdict or a classification.
  */
 @Composable
 fun FitaiBadge(
@@ -119,15 +123,22 @@ fun FitaiBadge(
     tone: BadgeTone = BadgeTone.Neutral,
     icon: ImageVector? = null,
     contentColor: Color = Color.Unspecified,
+    outlined: Boolean = false,
 ) {
     val colors = FitaiTheme.colors
     val badge = badgeColors(tone, colors)
+    val plain = outlined && tone == BadgeTone.Neutral
+    val border = when {
+        tone == BadgeTone.Outline || plain -> colors.border
+        outlined -> badge.content.copy(alpha = BADGE_OUTLINE)
+        else -> null
+    }
     Surface(
         modifier = modifier,
         shape = BadgeShape,
-        color = badge.container,
+        color = if (plain) Color.Transparent else badge.container,
         contentColor = contentColor.takeOrElse { badge.content },
-        border = if (tone == BadgeTone.Outline) BorderStroke(1.dp, colors.border) else null,
+        border = border?.let { BorderStroke(1.dp, it) },
     ) {
         Row(
             Modifier.padding(horizontal = BadgePadding, vertical = BadgeVerticalPadding),
