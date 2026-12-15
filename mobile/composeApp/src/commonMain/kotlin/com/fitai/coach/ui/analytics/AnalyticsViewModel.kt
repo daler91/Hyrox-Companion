@@ -8,28 +8,36 @@ import com.fitai.coach.core.api.generated.PersonalRecord
 import com.fitai.coach.core.api.generated.TrainingOverview
 import com.fitai.coach.core.data.AnalyticsRange
 import com.fitai.coach.core.data.AnalyticsRepository
+import com.fitai.coach.core.data.ExportFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** The tabs, in the web's order; those that don't use the date range are each their own window. */
+/** The tabs, in the web's order and under its names; those that don't use the date range are each their own window. */
 enum class AnalyticsTab(val label: String, val usesRange: Boolean = true) {
     Overview("Overview"),
     Breakdown("Breakdown"),
-    Records("Records"),
-    Progression("Progression"),
-    Sessions("Session quality", usesRange = false),
-    Insights("Coach insights", usesRange = false),
-    Predictor("Race predictor", usesRange = false),
-    Maf("MAF trend", usesRange = false),
+
+    /** Personal records and exercise progression, behind an inner switch ([ProgressView]). */
+    Progress("PRs & Trends"),
+    Sessions("Session Quality", usesRange = false),
+    Insights("Coach Insights", usesRange = false),
+    Predictor("Race Predictor", usesRange = false),
+    Maf("MAF Trend", usesRange = false),
     Fuelling("Fuelling"),
 }
+
+/** The two views of "PRs & Trends" (ProgressTab.tsx), records first. */
+enum class ProgressView(val label: String) { Records("Records"), Progression("Progression") }
 
 /** The tabs this athlete sees: the MAF trend only for MAF-style training (Analytics.tsx). */
 fun analyticsTabs(trainingStyleId: String?): List<AnalyticsTab> =
@@ -42,7 +50,8 @@ data class AnalyticsUiState(
     val records: Map<String, PersonalRecord>? = null,
     val exercises: Map<String, List<GetExerciseAnalyticsResponseValueItem>>? = null,
     val block: GetNutritionBlockResponse? = null,
-    val category: String = "All",
+    val progressView: ProgressView = ProgressView.Records,
+    val category: String = RECORD_CATEGORIES.first(),
     val exercise: String? = null,
     val loading: Boolean = true,
     val failed: Boolean = false,
@@ -51,9 +60,22 @@ data class AnalyticsUiState(
 /** Analytics (/analytics): the range-driven tabs; the others load their own panels. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("TooGenericExceptionCaught")
-class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val today: String) : ViewModel() {
+class AnalyticsViewModel(
+    private val analytics: AnalyticsRepository,
+    private val today: String,
+    /** The athlete's training data in a format, as the server exports it. */
+    private val exportData: suspend (ExportFormat) -> String,
+) : ViewModel() {
     private val selection = MutableStateFlow(Selection())
     private val status = MutableStateFlow(Status())
+    private val exportingNow = MutableStateFlow(false)
+    private val toasts = Channel<String>(Channel.BUFFERED)
+
+    /** An export is being fetched. */
+    val exporting: StateFlow<Boolean> = exportingNow
+
+    /** What to tell the athlete in passing: an export that didn't arrive. */
+    val messages: Flow<String> = toasts.receiveAsFlow()
 
     val state: StateFlow<AnalyticsUiState> = combine(
         selection,
@@ -69,8 +91,7 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
     ) { s, data, st ->
         val hasData = when (s.tab) {
             AnalyticsTab.Overview, AnalyticsTab.Breakdown -> data.overview != null
-            AnalyticsTab.Records -> data.records != null
-            AnalyticsTab.Progression -> data.records != null && data.exercises != null
+            AnalyticsTab.Progress -> data.records != null && data.exercises != null
             AnalyticsTab.Fuelling -> data.block != null
             // These panels load themselves.
             AnalyticsTab.Sessions, AnalyticsTab.Insights, AnalyticsTab.Predictor, AnalyticsTab.Maf -> true
@@ -82,6 +103,7 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
             records = data.records,
             exercises = data.exercises,
             block = data.block,
+            progressView = s.progressView,
             category = s.category,
             exercise = s.exercise,
             loading = !hasData && st.loading,
@@ -101,8 +123,7 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
             val ok = try {
                 when (current.tab) {
                     AnalyticsTab.Overview, AnalyticsTab.Breakdown -> analytics.refreshOverview(current.range, today)
-                    AnalyticsTab.Records -> analytics.refreshRecords(current.range, today)
-                    AnalyticsTab.Progression -> {
+                    AnalyticsTab.Progress -> {
                         analytics.refreshRecords(current.range, today)
                         analytics.refreshExercises(current.range, today)
                     }
@@ -119,6 +140,23 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
         }
     }
 
+    /** Fetches the athlete's training data and hands it to [share] (Analytics.tsx handleExport); one at a time. */
+    fun export(format: ExportFormat, share: (fileName: String, mimeType: String, content: String) -> Unit) {
+        if (exportingNow.value) return
+        exportingNow.value = true
+        viewModelScope.launch {
+            try {
+                share(format.fileName, format.mimeType, exportData(format))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toasts.send(EXPORT_FAILED)
+            } finally {
+                exportingNow.value = false
+            }
+        }
+    }
+
     fun selectTab(tab: AnalyticsTab) {
         selection.value = selection.value.copy(tab = tab)
         refresh()
@@ -127,6 +165,10 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
     fun selectRange(range: AnalyticsRange) {
         selection.value = selection.value.copy(range = range)
         refresh()
+    }
+
+    fun selectProgressView(view: ProgressView) {
+        selection.value = selection.value.copy(progressView = view)
     }
 
     fun selectCategory(category: String) {
@@ -140,7 +182,8 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
     private data class Selection(
         val tab: AnalyticsTab = AnalyticsTab.Overview,
         val range: AnalyticsRange = AnalyticsRange.Quarter,
-        val category: String = "All",
+        val progressView: ProgressView = ProgressView.Records,
+        val category: String = RECORD_CATEGORIES.first(),
         val exercise: String? = null,
     )
 
@@ -153,7 +196,10 @@ class AnalyticsViewModel(private val analytics: AnalyticsRepository, private val
         val block: GetNutritionBlockResponse?,
     )
 
-    private companion object {
-        const val STOP_TIMEOUT_MS = 5_000L
+    companion object {
+        private const val STOP_TIMEOUT_MS = 5_000L
+
+        /** The web's toast, title and line as one sentence. */
+        const val EXPORT_FAILED = "Export failed. Could not download your training data. Please try again."
     }
 }

@@ -44,7 +44,8 @@ import com.fitai.coach.ui.theme.Spacing
  * The [label] sits above the field, as a text field's does; with [showLabel]
  * off it is only spoken (the timeline's plan and status pickers, where the
  * choice itself says what the field is). [fill] off makes the field only as
- * wide as its choice, for a picker that shares a row.
+ * wide as its choice, for a picker that shares a row. While nothing is chosen
+ * (no option is the [value]) the field shows its [placeholder], muted.
  */
 @Composable
 fun <T> FitaiSelect(
@@ -56,11 +57,13 @@ fun <T> FitaiSelect(
     showLabel: Boolean = true,
     leadingIcon: ImageVector? = null,
     fill: Boolean = true,
+    placeholder: String = "",
 ) {
     val colors = FitaiTheme.colors
     val typography = FitaiTheme.typography
     var open by remember { mutableStateOf(false) }
-    val current = options.firstOrNull { it.first == value }?.second.orEmpty()
+    val chosen = options.firstOrNull { it.first == value }?.second
+    val current = chosen ?: placeholder
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
         if (showLabel) Text(label, style = typography.bodySm.copy(fontWeight = typography.button.fontWeight), color = colors.text)
         Box {
@@ -80,7 +83,7 @@ fun <T> FitaiSelect(
                 Text(
                     current,
                     style = typography.bodySm,
-                    color = colors.text,
+                    color = if (chosen == null) colors.textMuted else colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (fill) Modifier.weight(1f) else Modifier,

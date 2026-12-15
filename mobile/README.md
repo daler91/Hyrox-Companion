@@ -47,7 +47,8 @@ The app's screens follow the web app's layout at phone width.
 tools, a missed session's recovery sheet, today's session's sheet and skipping
 it, training annotations, an upcoming session's card and its sheet, a recorded
 workout and a strength workout page by page, the coach panel, Settings, Log,
-Nutrition and Analytics) to PNG files over a
+Nutrition, and every Analytics page with an exercise's progression) to PNG
+files over a
 real server's data, to set beside the web app in a browser at the same size
 (391 x 868). It is skipped unless it is given a server:
 
@@ -56,7 +57,7 @@ real server's data, to set beside the web app in a browser at the same size
 pnpm run build
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres NODE_ENV=test PORT=5000 \
   ENCRYPTION_KEY=01234567890123456789012345678901 ALLOW_DEV_AUTH_BYPASS=true node dist/index.js &
-# 2. A plan, a missed session, a coached session for tomorrow, two recordings, a coach conversation, four weeks of workouts and a day of food.
+# 2. A plan, a missed session, a coached session for tomorrow, two recordings, a coach conversation, four weeks of workouts (the runs tagged as MAF tests) and a day of food.
 script/mobile-gallery/seed.sh
 # 3. The app's screens, into composeApp/build/gallery. --rerun: Gradle can't see the server's data change.
 cd mobile && FITAI_GALLERY_UPSTREAM=http://localhost:5000 ./gradlew :composeApp:jvmTest --rerun --tests '*LayoutGalleryTest*'

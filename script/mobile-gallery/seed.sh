@@ -4,7 +4,8 @@
 # with the web app"): a plan in its fifth week, yesterday's session missed, two
 # Strava recordings that could be it, tomorrow's session annotated by the
 # coach, a short coach conversation, four weeks of logged sessions for
-# Analytics, and most of a day's food for Nutrition.
+# Analytics (each run tagged as a MAF test, for its trend), and most of a
+# day's food for Nutrition.
 #
 #   script/mobile-gallery/seed.sh [server URL] [database URL]
 #
@@ -36,6 +37,8 @@ TOMORROW=$(date -u -d "tomorrow" +%F)
 PLAN_START=$(date -u -d "$TODAY -$(($(date -u +%u) - 1)) days -28 days" +%F)
 
 psql -q -v ON_ERROR_STOP=1 "$DB" >/dev/null <<SQL
+DELETE FROM maf_workout_analysis WHERE user_id = '$USER_ID';
+DELETE FROM maf_test_results WHERE user_id = '$USER_ID';
 DELETE FROM exercise_sets
  WHERE workout_log_id IN (SELECT id FROM workout_logs WHERE user_id = '$USER_ID')
     OR plan_day_id IN (SELECT d.id FROM plan_days d JOIN training_plans p ON p.id = d.plan_id WHERE p.user_id = '$USER_ID');
@@ -110,7 +113,8 @@ SQL
 
 # Four weeks of logged sessions, each a little heavier or faster than the last:
 # Analytics has a trend to draw and records to list. Weights are the athlete's
-# pounds, as the composer would send them.
+# pounds, as the composer would send them. Each run is tagged as a MAF test,
+# its heart rate coming down to the ceiling over the weeks.
 for WEEK in 4 3 2 1; do
   STRENGTH_DAY=$(date -u -d "$TODAY -$((WEEK * 7 + 1)) days" +%F)
   RUN_DAY=$(date -u -d "$TODAY -$((WEEK * 7 - 2)) days" +%F)
@@ -120,8 +124,10 @@ for WEEK in 4 3 2 1; do
     {\"exerciseName\":\"back_squat\",\"category\":\"strength\",\"sets\":[{\"reps\":5,\"weight\":$SQUAT},{\"reps\":5,\"weight\":$SQUAT},{\"reps\":5,\"weight\":$SQUAT}]},
     {\"exerciseName\":\"wall_balls\",\"category\":\"functional\",\"sets\":[{\"reps\":25,\"weight\":14},{\"reps\":25,\"weight\":14}]},
     {\"exerciseName\":\"rowing\",\"category\":\"conditioning\",\"sets\":[{\"distance\":500,\"time\":$(python3 -c "print(round($ROW_SECONDS / 60, 2))")}]}]}" >/dev/null
-  call POST /api/v1/workouts "{\"date\":\"$RUN_DAY\",\"focus\":\"Easy Run\",\"duration\":$((40 - WEEK)),\"rpe\":4,\"distanceMeters\":$((6600 - WEEK * 150)),\"avgHeartrate\":$((140 + WEEK)),\"exercises\":[
-    {\"exerciseName\":\"easy_run\",\"category\":\"running\",\"sets\":[{\"distance\":$((6600 - WEEK * 150)),\"time\":$((40 - WEEK))}]}]}" >/dev/null
+  RUN=$(call POST /api/v1/workouts "{\"date\":\"$RUN_DAY\",\"focus\":\"Easy Run\",\"duration\":$((40 - WEEK)),\"rpe\":4,\"distanceMeters\":$((6600 - WEEK * 150)),\"avgHeartrate\":$((140 + WEEK)),\"exercises\":[
+    {\"exerciseName\":\"easy_run\",\"category\":\"running\",\"sets\":[{\"distance\":$((6600 - WEEK * 150)),\"time\":$((40 - WEEK))}]}]}" |
+    python3 -c "import json,sys;print(json.load(sys.stdin)['id'])")
+  call POST "/api/v1/workouts/$RUN/maf-test" "{\"metrics\":{\"avgHeartRate\":$((142 + WEEK * 4)),\"maxHeartRate\":$((150 + WEEK * 4)),\"durationSeconds\":$(((40 - WEEK) * 60)),\"distanceMeters\":$((6600 - WEEK * 150))}}" >/dev/null
 done
 
 # Targets and most of a day's food, so Nutrition shows rings part-filled and meals with rows in them.
@@ -154,4 +160,4 @@ log "$RICE" 250 lunch 12
 log "$YOGURT" 200 snack 15
 
 echo "Seeded $USER_ID on $SERVER: plan $PLAN from $PLAN_START, yesterday ($YESTERDAY) missed with two recordings,"
-echo "eight logged sessions over four weeks, and today's breakfast, lunch and snack."
+echo "eight logged sessions over four weeks (the runs tagged as MAF tests), and today's breakfast, lunch and snack."

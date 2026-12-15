@@ -8,6 +8,7 @@ import com.fitai.coach.ui.format.exerciseLabel
 import com.fitai.coach.ui.format.formatNumber
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** How a stat moved against the previous period (DeltaIndicator.tsx). */
 sealed interface Delta {
@@ -50,20 +51,25 @@ fun trend(values: List<Double>): Trend {
     }
 }
 
+/** A total spread over its sessions, to the nearest whole (avgReps and avgVolume in ExerciseProgressionCharts.tsx). */
+fun perSession(total: Double, sessions: Int): Long = if (sessions > 0) (total / sessions).roundToLong() else 0
+
 /** One bar of a chart: its date (YYYY-MM-DD) and value. */
 data class Bar(val date: String, val value: Double)
 
 /** A personal record with the name to show, for listing. */
 data class RecordRow(val key: String, val label: String, val record: PersonalRecord)
 
-/** The record categories the filter offers (PersonalRecordsTab.tsx). */
-val RECORD_CATEGORIES = listOf("All", "Functional", "Running", "Strength", "Conditioning")
+/** Every category, as the records filter names it. */
+const val ALL_CATEGORIES = "All Categories"
 
-/** Records by name, filtered to [category] ("All" keeps everything). */
-fun recordRows(records: Map<String, PersonalRecord>, category: String = "All"): List<RecordRow> = records
-    .filter { (_, record) -> category == "All" || record.category.equals(category, ignoreCase = true) }
+/** The record categories the filter offers (PersonalRecordsTab.tsx). */
+val RECORD_CATEGORIES = listOf(ALL_CATEGORIES, "Functional", "Running", "Strength", "Conditioning")
+
+/** Records in the order the server lists them, as the web shows them, filtered to [category] ([ALL_CATEGORIES] keeps everything). */
+fun recordRows(records: Map<String, PersonalRecord>, category: String = ALL_CATEGORIES): List<RecordRow> = records
+    .filter { (_, record) -> category == ALL_CATEGORIES || record.category.equals(category, ignoreCase = true) }
     .map { (key, record) -> RecordRow(key, exerciseLabel(key, record.customLabel), record) }
-    .sortedBy { it.label.lowercase() }
 
 private const val RECENT_DAYS = 30
 

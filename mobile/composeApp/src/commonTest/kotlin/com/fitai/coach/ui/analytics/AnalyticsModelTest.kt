@@ -38,7 +38,7 @@ class AnalyticsModelTest {
     }
 
     @Test
-    fun recordsFilterSortAndFindRecentOnes() {
+    fun recordsKeepTheServersOrderFilterAndFindRecentOnes() {
         val old = PersonalRecordValue(value = 100.0, date = "2026-08-01", workoutLogId = "w1")
         val fresh = PersonalRecordValue(value = 120.0, date = "2026-11-01", workoutLogId = "w2")
         val records = mapOf(
@@ -46,10 +46,37 @@ class AnalyticsModelTest {
             "back_squat" to PersonalRecord(category = "strength", maxWeight = fresh),
         )
 
+        // In the order the server lists them, as the web shows them: not by name.
         val all = recordRows(records)
-        assertEquals(listOf("back_squat", "wall_balls"), all.map { it.key })
+        assertEquals(listOf("wall_balls", "back_squat"), all.map { it.key })
+        assertEquals(all, recordRows(records, ALL_CATEGORIES))
         assertEquals(listOf("back_squat"), recordRows(records, "Strength").map { it.key })
         assertEquals(listOf("back_squat"), recentRecords(all, "2026-11-08").map { it.key })
+    }
+
+    @Test
+    fun theHeaderNamesTheRangeAndTheGoalAsTheWebDoes() {
+        assertEquals(
+            listOf("Last 30 days", "Last 90 days", "Last 6 months", "Last year", "All time"),
+            AnalyticsRange.entries.map { it.title },
+        )
+        assertEquals("Weekly goal: 5 workouts", weeklyGoalLabel(5))
+        assertEquals("Weekly goal: 1 workout", weeklyGoalLabel(1))
+        // Records and progression are one tab; the MAF trend joins for a MAF athlete, after the predictor.
+        assertEquals(
+            listOf("Overview", "Breakdown", "PRs & Trends", "Session Quality", "Coach Insights", "Race Predictor", "Fuelling"),
+            analyticsTabs(null).map { it.label },
+        )
+        assertEquals("MAF Trend", analyticsTabs(MAF_TRAINING_STYLE)[6].label)
+    }
+
+    @Test
+    fun anExercisesTotalsAreSpreadOverItsSessions() {
+        assertEquals(15, perSession(60.0, 4))
+        assertEquals(3000, perSession(12_000.0, 4))
+        // To the nearest whole, a half rounding up as the web's Math.round does.
+        assertEquals(3, perSession(5.0, 2))
+        assertEquals(0, perSession(10.0, 0))
     }
 
     @Test
