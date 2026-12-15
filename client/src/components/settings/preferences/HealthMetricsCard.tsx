@@ -15,11 +15,12 @@ interface MetricRowProps {
 }
 
 function MetricRow({ id, label, description, unit, value, min, max, testId, onChange }: Readonly<MetricRowProps>) {
+  const descId = `${id}-desc`;
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="space-y-1">
         <Label htmlFor={id}>{label}</Label>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <p id={descId} className="text-sm text-muted-foreground">{description}</p>
       </div>
       <div className="flex items-center gap-2">
         <Input
@@ -33,6 +34,7 @@ function MetricRow({ id, label, description, unit, value, min, max, testId, onCh
           className="w-24"
           data-testid={testId}
           aria-label={`${label} in ${unit}`}
+          aria-describedby={descId}
         />
         <span className="text-sm text-muted-foreground w-10">{unit}</span>
       </div>

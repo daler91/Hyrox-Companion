@@ -141,7 +141,7 @@ export function BodyCompositionCard({
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1">
             <Label htmlFor="body-weight">Bodyweight</Label>
-            <p className="text-sm text-muted-foreground">Your current weight in {unit}.</p>
+            <p id="body-weight-desc" className="text-sm text-muted-foreground">Your current weight in {unit}.</p>
           </div>
           <div className="flex items-center gap-2">
             <Input
@@ -154,6 +154,7 @@ export function BodyCompositionCard({
               className="w-24"
               data-testid="input-bodyweight"
               aria-label={`Bodyweight in ${unit}`}
+              aria-describedby="body-weight-desc"
             />
             <span className="text-sm text-muted-foreground w-8">{unit}</span>
           </div>
@@ -165,7 +166,7 @@ export function BodyCompositionCard({
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-1">
               <Label htmlFor="body-height">Height</Label>
-              <p className="text-sm text-muted-foreground">Your height in centimetres.</p>
+              <p id="body-height-desc" className="text-sm text-muted-foreground">Your height in centimetres.</p>
             </div>
             <div className="flex items-center gap-2">
               <Input
@@ -178,6 +179,7 @@ export function BodyCompositionCard({
                 className="w-24"
                 data-testid="input-height-cm"
                 aria-label="Height in centimetres"
+                aria-describedby="body-height-desc"
               />
               <span className="text-sm text-muted-foreground w-8">cm</span>
             </div>
@@ -208,7 +210,7 @@ export function BodyCompositionCard({
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-1">
               <Label htmlFor="body-rate">Weekly rate</Label>
-              <p className="text-sm text-muted-foreground">
+              <p id="body-rate-desc" className="text-sm text-muted-foreground">
                 Target weight change per week ({rateUnit}).
               </p>
             </div>
@@ -224,6 +226,7 @@ export function BodyCompositionCard({
                 className="w-24"
                 data-testid="input-weight-rate"
                 aria-label={`Weekly weight-change rate in ${rateUnit}`}
+                aria-describedby="body-rate-desc"
               />
               <span className="text-sm text-muted-foreground w-14">{rateUnit}</span>
             </div>
@@ -275,7 +278,7 @@ function HeightFtIn({
     <div className="flex items-center justify-between gap-4">
       <div className="space-y-1">
         <Label htmlFor="body-height-ft">Height</Label>
-        <p className="text-sm text-muted-foreground">Your height in feet and inches.</p>
+        <p id="body-height-ft-desc" className="text-sm text-muted-foreground">Your height in feet and inches.</p>
       </div>
       <div className="flex items-center gap-2">
         <Input
@@ -291,6 +294,7 @@ function HeightFtIn({
           className="w-16"
           data-testid="input-height-ft"
           aria-label="Height feet"
+          aria-describedby="body-height-ft-desc"
         />
         <span className="text-sm text-muted-foreground">ft</span>
         <Input
@@ -307,6 +311,7 @@ function HeightFtIn({
           className="w-16"
           data-testid="input-height-in"
           aria-label="Height inches"
+          aria-describedby="body-height-ft-desc"
         />
         <span className="text-sm text-muted-foreground">in</span>
       </div>
