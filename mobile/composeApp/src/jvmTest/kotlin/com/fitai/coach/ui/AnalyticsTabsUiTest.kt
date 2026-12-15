@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.viewModelScope
 import com.fitai.coach.core.auth.AuthState
 import com.fitai.coach.core.data.ExportFormat
 import com.fitai.coach.ui.analytics.ALL_RECORDS
@@ -26,19 +27,33 @@ import com.fitai.coach.ui.links.DeepLinks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val OVERVIEW = "/api/v1/training-overview"
 private const val EXPORT = "/api/v1/export"
 private const val CSV = "date,title\n2026-12-01,Easy Run"
 private const val WAIT_MS = 10_000L
+
+/** How long the server sits on an export the athlete walks away from. */
+private const val SLOW_MS = 5_000L
+
+/** Long enough for a message that was sent to arrive. */
+private const val QUIET_MS = 500L
+
+/** The export asked for and abandoned: the third one the test makes. */
+private const val ABANDONED = 3
 private const val SQUAT = "Back Squat"
 
 private fun counts(ungradeable: Int, planned: Int) =
@@ -196,7 +211,7 @@ class AnalyticsTabsUiTest {
 
     /** Nothing takes a file on the desktop, so the export is asked for as its menu asks. */
     @Test
-    fun anExportIsHandedOverAndAFailedOneSaysSo() {
+    fun anExportIsHandedOverAFailedOneSaysSoAndAnAbandonedOneSaysNothing() {
         val api = api().apply { on("GET", EXPORT, CSV) }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
             awaitNode(screenTitle("Training"))
@@ -204,8 +219,7 @@ class AnalyticsTabsUiTest {
             val vm = AnalyticsViewModel(session.analytics, FakeApi.today, session.account::exportData)
             val shared = CopyOnWriteArrayList<List<String>>()
             val told = CopyOnWriteArrayList<String>()
-            val listening = CoroutineScope(Dispatchers.Default)
-            listening.launch { vm.messages.collect { told += it } }
+            val listening = CoroutineScope(Dispatchers.Default).launch { vm.messages.collect { told += it } }
 
             val take: (String, String, String) -> Unit = { name, type, content -> shared += listOf(name, type, content) }
             vm.export(ExportFormat.Csv, take)
@@ -220,7 +234,16 @@ class AnalyticsTabsUiTest {
             assertEquals(listOf(AnalyticsViewModel.EXPORT_FAILED), told.toList())
             assertEquals(1, shared.size)
             assertTrue(api.sent("GET", EXPORT).any { "format=json" in it.query })
-            listening.cancel()
+
+            // Leaving the page while one is on its way is not a failure: the export ends and nothing is said.
+            listening.cancelAndJoin()
+            api.slow("GET", EXPORT, SLOW_MS)
+            vm.export(ExportFormat.Csv, take)
+            waitUntil(timeoutMillis = WAIT_MS) { api.sent("GET", EXPORT).size == ABANDONED }
+            vm.viewModelScope.cancel()
+            waitUntil(timeoutMillis = WAIT_MS) { !vm.exporting.value }
+            assertNull(withContext(Dispatchers.Default) { withTimeoutOrNull(QUIET_MS) { vm.messages.first() } })
+            assertEquals(1, shared.size)
         }
     }
 }

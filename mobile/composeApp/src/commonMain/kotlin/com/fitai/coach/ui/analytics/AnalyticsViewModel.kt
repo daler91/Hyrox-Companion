@@ -12,6 +12,7 @@ import com.fitai.coach.core.data.ExportFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -147,9 +148,9 @@ class AnalyticsViewModel(
         viewModelScope.launch {
             try {
                 share(format.fileName, format.mimeType, exportData(format))
-            } catch (e: CancellationException) {
-                throw e
             } catch (_: Exception) {
+                // Leaving the page mid-export is not a failed export: that one goes on up, unsaid.
+                ensureActive()
                 toasts.send(EXPORT_FAILED)
             } finally {
                 exportingNow.value = false
