@@ -57,6 +57,7 @@ export function useAnnotationForm(initialDate?: string, editing: TimelineAnnotat
     note,
     setNote,
     editingId,
+    load,
     stopEditing: () => {
       load(null);
     },
