@@ -43,7 +43,7 @@ export function MyFoodsSection({
       {recipes.length > 0 && (
         <div className="space-y-1">
           <p className="px-1 text-xs text-muted-foreground">Recipes</p>
-          <ul className="divide-y rounded-md border">
+          <ul role="list" className="divide-y rounded-md border">
             {recipes.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="min-w-0 truncate text-sm">{r.name}</span>
@@ -96,7 +96,7 @@ export function MyFoodsSection({
       {customFoods.length > 0 && (
         <div className="space-y-1">
           <p className="px-1 text-xs text-muted-foreground">Custom foods</p>
-          <ul className="divide-y rounded-md border">
+          <ul role="list" className="divide-y rounded-md border">
             {customFoods.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="min-w-0 truncate text-sm">{f.name}</span>

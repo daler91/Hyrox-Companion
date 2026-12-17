@@ -180,7 +180,7 @@ export function MealSection({
       </header>
 
       {entries.length > 0 ? (
-        <ul className="mt-1 divide-y rounded-md border">
+        <ul role="list" className="mt-1 divide-y rounded-md border">
           {entries.map((e) => (
             <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
