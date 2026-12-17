@@ -16,7 +16,7 @@ vi.mock("../../storage", async () =>
   (await import("./testUtils")).mockStorageModule({
     timeline: ["getTimeline", "getTimelinePage"],
     users: ["getUser"],
-    analytics: ["getWorkoutLogsByDateRange"],
+    analytics: ["getRunPaceSamples"],
   }),
 );
 
@@ -118,7 +118,7 @@ describe("GET /api/v1/timeline", () => {
       };
       vi.mocked(storage.timeline.getTimelinePage).mockResolvedValue({ entries: [planned, ...mockEntries], nextCursor: null } as never);
       vi.mocked(storage.users.getUser).mockResolvedValue({ distanceUnit: "km" } as never);
-      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getRunPaceSamples).mockResolvedValue([]);
 
       const res = await request(app).get("/api/v1/timeline");
 

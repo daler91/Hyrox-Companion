@@ -4,10 +4,10 @@ import { storage } from "../../storage";
 import { getRunPaceRatio } from "./runPace";
 
 vi.mock("../../storage", () => ({
-  storage: { analytics: { getWorkoutLogsByDateRange: vi.fn() } },
+  storage: { analytics: { getRunPaceSamples: vi.fn() } },
 }));
 
-const logsMock = vi.mocked(storage.analytics.getWorkoutLogsByDateRange);
+const logsMock = vi.mocked(storage.analytics.getRunPaceSamples);
 
 // Minimal run-shaped log; avgSpeed 3 m/s ≈ 5:33/km, a typical recreational pace.
 function run(overrides: Record<string, unknown> = {}) {
