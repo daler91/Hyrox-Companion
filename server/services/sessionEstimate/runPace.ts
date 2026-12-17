@@ -13,9 +13,9 @@ import {
   MAX_RUN_PACE_RATIO_EVIDENCED,
   MIN_RUN_PACE_RATIO,
 } from "@shared/plannedSessionEstimate";
-import type { WorkoutLog } from "@shared/schema";
 
 import { storage } from "../../storage";
+import type { RunPaceSample } from "../../storage/analytics";
 
 const LOOKBACK_DAYS = 70; // ~10 weeks of recent running to anchor the athlete's pace
 const MIN_SAMPLES = 3; // need a few runs before trusting a personalized ratio
@@ -35,7 +35,7 @@ const MIN_RUN_SPEED_MS = 1.1;
 const MAX_RUN_SPEED_MS = 6.5;
 
 /** Seconds per meter for a run log, from avgSpeed when present, else distance/duration. */
-function logSecPerMeter(log: WorkoutLog): number | null {
+function logSecPerMeter(log: RunPaceSample): number | null {
   const distanceMeters = log.distanceMeters ?? 0;
   let speed: number | null = null;
   if (log.avgSpeed && log.avgSpeed > 0) {
@@ -52,9 +52,11 @@ export async function getRunPaceRatio(userId: string): Promise<number> {
     .toISOString()
     .slice(0, 10);
 
-  let logs: WorkoutLog[];
+  let logs: RunPaceSample[];
   try {
-    logs = await storage.analytics.getWorkoutLogsByDateRange(userId, from);
+    // Slim, run-only rows (see AnalyticsStorage.getRunPaceSamples); the focus
+    // test below stays as the definition of "a run".
+    logs = await storage.analytics.getRunPaceSamples(userId, from);
   } catch {
     return 1; // pace history is a nicety — a failed read must not break the estimate
   }
