@@ -159,7 +159,7 @@ export function RecycleBinCard() {
     );
   } else {
     body = (
-      <ul className="divide-y rounded-md border" data-testid="recycle-bin-list">
+      <ul role="list" className="divide-y rounded-md border" data-testid="recycle-bin-list">
         {items.map((item) => (
           <RecycleBinRow
             key={item.id}

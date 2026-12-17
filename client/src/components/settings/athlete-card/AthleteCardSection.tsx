@@ -18,7 +18,7 @@ function AthleteCardFactsList({ card, today }: { readonly card: AthleteCardFacts
   return (
     <>
       {card.active.length > 0 ? (
-        <ul className="space-y-2" aria-label="Facts your coach reads">
+        <ul role="list" className="space-y-2" aria-label="Facts your coach reads">
           {card.active.map((fact) => (
             <AthleteFactRow key={fact.id} fact={fact} due={isAthleteFactDue(fact.reviewOn, today)} />
           ))}

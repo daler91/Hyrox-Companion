@@ -42,7 +42,7 @@ export function RetiredFactList({ facts, atCap }: RetiredFactListProps) {
         <p className="text-xs text-muted-foreground">
           Your coach no longer reads these. Restore one if it applies again.
         </p>
-        <ul className="divide-y">
+        <ul role="list" className="divide-y">
           {facts.map((fact) => (
             <RetiredFactRow
               key={fact.id}

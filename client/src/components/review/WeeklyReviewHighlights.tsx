@@ -72,7 +72,7 @@ export function WeeklyReviewHighlights({ review }: { readonly review: WeeklyRevi
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-2">
+            <ul role="list" className="space-y-2">
               {personalRecords.map((record) => (
                 <li
                   key={`${record.exerciseName}-${record.metric}`}

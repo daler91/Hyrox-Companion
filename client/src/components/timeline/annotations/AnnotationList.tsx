@@ -55,7 +55,7 @@ export function AnnotationList({
   }
   return (
     <TooltipProvider>
-      <ul className="space-y-2" data-testid="annotations-list">
+      <ul role="list" className="space-y-2" data-testid="annotations-list">
         {annotations.map((annotation) => {
           const annotationType = annotation.type as TimelineAnnotationType;
           return (
