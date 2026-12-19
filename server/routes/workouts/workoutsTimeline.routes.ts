@@ -29,13 +29,33 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * withSessionDerivedFields).
  */
 /** What every page of entries gets before it is sent. */
-async function enrich(userId: string, entries: TimelineEntry[]): Promise<TimelineEntry[]> {
+async function enrich(
+  userId: string,
+  entries: TimelineEntry[],
+  athleteRead: ReturnType<typeof storage.users.getUser>,
+): Promise<TimelineEntry[]> {
   // ⚡ Bolt: one user-row read shared by both enrichers. Before, the estimate
   // step ran its own getUser, so any page with an upcoming planned day (most
   // first pages) ran the same `SELECT * FROM users WHERE id = $1` twice.
-  const athleteRead = storage.users.getUser(userId);
   const [estimated, athlete] = await Promise.all([withSessionEstimates(userId, entries, athleteRead), athleteRead]);
   return withSessionDerivedFields(withCoachNotes(estimated), athlete);
+}
+
+/**
+ * ⚡ Bolt: start the athlete's `users` read alongside the timeline load
+ * instead of after it. The row depends only on `userId`, and `enrich` always
+ * needs it, so it used to add one sequential round trip after the three waves
+ * of timeline queries. Now it overlaps them, which takes that round trip off
+ * the critical path of every page without an upcoming plan day ("load older"
+ * pages and athletes with no plan), where nothing else ran beside it. The
+ * no-op catch only keeps a rejected read from going unhandled if the timeline
+ * load throws first; `enrich` still awaits the original promise, so a failed
+ * read fails the request exactly as before.
+ */
+function startAthleteRead(userId: string): ReturnType<typeof storage.users.getUser> {
+  const read = Promise.resolve(storage.users.getUser(userId));
+  read.catch(() => undefined);
+  return read;
 }
 
 export function registerWorkoutTimelineRoutes(router: Router): void {
@@ -47,7 +67,9 @@ export function registerWorkoutTimelineRoutes(router: Router): void {
     const limit = Math.min(pagination.limit, DEFAULT_TIMELINE_LIMIT);
 
     if (pagination.offset !== undefined) {
-      res.json(await enrich(userId, await storage.timeline.getTimeline(userId, planId, limit, pagination.offset)));
+      const athleteRead = startAthleteRead(userId);
+      const entries = await storage.timeline.getTimeline(userId, planId, limit, pagination.offset);
+      res.json(await enrich(userId, entries, athleteRead));
       return;
     }
     if (before !== undefined && !ISO_DATE.test(before)) {
@@ -55,8 +77,9 @@ export function registerWorkoutTimelineRoutes(router: Router): void {
       return;
     }
 
+    const athleteRead = startAthleteRead(userId);
     const page = await storage.timeline.getTimelinePage(userId, { planId, limit, before });
     if (page.nextCursor) res.setHeader("X-Next-Cursor", page.nextCursor);
-    res.json(await enrich(userId, page.entries));
+    res.json(await enrich(userId, page.entries, athleteRead));
   }));
 }

@@ -130,6 +130,49 @@ describe("GET /api/v1/timeline", () => {
     });
   });
 
+  describe("user-row read", () => {
+    it("starts the athlete read before the timeline load finishes, not after it", async () => {
+      let finishLoad: (value: unknown) => void = () => undefined;
+      vi.mocked(storage.timeline.getTimelinePage).mockReturnValueOnce(new Promise((resolve) => { finishLoad = resolve; }) as never);
+      vi.mocked(storage.users.getUser).mockResolvedValue({ distanceUnit: "km" } as never);
+
+      const pending = request(app).get("/api/v1/timeline?before=2026-01-15").then((res) => res);
+      await vi.waitFor(() => expect(storage.timeline.getTimelinePage).toHaveBeenCalled());
+      // The read overlaps the timeline queries instead of queueing behind them.
+      expect(storage.users.getUser).toHaveBeenCalledTimes(1);
+
+      finishLoad({ entries: mockEntries, nextCursor: null });
+      const res = await pending;
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(sent(mockEntries));
+      expect(storage.users.getUser).toHaveBeenCalledTimes(1);
+    });
+
+    it("still fails the request when the athlete read fails", async () => {
+      vi.mocked(storage.timeline.getTimelinePage).mockResolvedValue({ entries: mockEntries, nextCursor: null } as never);
+      vi.mocked(storage.users.getUser).mockRejectedValueOnce(new Error("users read failed"));
+
+      const res = await request(app).get("/api/v1/timeline");
+
+      expect(res.status).toBe(500);
+    });
+
+    it("does not leave the athlete read unhandled when the timeline load fails first", async () => {
+      vi.mocked(storage.timeline.getTimelinePage).mockRejectedValue(new Error("Database connection failed"));
+      vi.mocked(storage.users.getUser).mockRejectedValueOnce(new Error("users read failed"));
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      try {
+        const res = await request(app).get("/api/v1/timeline");
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(res.status).toBe(500);
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off("unhandledRejection", unhandled);
+      }
+    });
+  });
+
   describe("coach notes", () => {
     it("splits each entry's notes into the athlete's text and the coach's cues", async () => {
       const logged = { id: "log-w1", date: "2026-11-10", type: "logged", status: "completed", notes: "Felt strong\n[AI Coach] Pacing: ease off" };
