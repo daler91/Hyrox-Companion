@@ -1,7 +1,7 @@
 import type { TimelineAnnotation, TimelineAnnotationType } from "@shared/schema";
 import { differenceInDays, format, parseISO } from "date-fns";
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { TYPE_COLORS, TYPE_LABELS } from "@/components/timeline/annotation-style";
 import { AnnotationTypeIcon } from "@/components/timeline/AnnotationTypeIcon";
@@ -39,6 +39,13 @@ export function AnnotationList({
   const pendingAnnotation = pendingDeleteId
     ? annotations?.find((a) => a.id === pendingDeleteId)
     : null;
+  const wasDeletingRef = useRef(false);
+  useEffect(() => {
+    if (wasDeletingRef.current && !isDeleting) {
+      setPendingDeleteId(null);
+    }
+    wasDeletingRef.current = isDeleting;
+  }, [isDeleting]);
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-6" data-testid="annotations-loading">
@@ -118,7 +125,6 @@ export function AnnotationList({
         onConfirm={() => {
           if (!pendingDeleteId) return;
           onDelete(pendingDeleteId);
-          setPendingDeleteId(null);
         }}
         confirmTestId="confirm-delete-annotation"
       />
