@@ -10,6 +10,13 @@ export const TYPE_LABELS: Record<TimelineAnnotationType, string> = {
   rest: "Rest block",
 };
 
+const LABELS_BY_TYPE: ReadonlyMap<string, string> = new Map(Object.entries(TYPE_LABELS));
+
+/** A type's label, looked up through a Map rather than by indexing TYPE_LABELS with a runtime key. */
+export function annotationTypeLabel(type: TimelineAnnotationType): string {
+  return LABELS_BY_TYPE.get(type) ?? type;
+}
+
 // Tailwind ramps mirror the ReferenceArea bands used on the Analytics
 // training-overview chart so the two surfaces read as the same dataset.
 export const TYPE_COLORS: Record<TimelineAnnotationType, string> = {

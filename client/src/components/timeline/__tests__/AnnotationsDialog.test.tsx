@@ -86,6 +86,33 @@ describe("AnnotationsDialog", () => {
     expect(item).toHaveTextContent("Calf strain during sled push");
   });
 
+  it("loads an annotation into the form from its Edit button in the list", async () => {
+    const annotations: TimelineAnnotation[] = [
+      {
+        id: "a1",
+        userId: "user-1",
+        startDate: "2026-03-01",
+        endDate: "2026-03-07",
+        type: "illness",
+        note: "Flu",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ];
+    mockApi.list.mockResolvedValue(annotations);
+    renderDialog();
+    await screen.findByTestId("annotation-item-a1");
+    expect(screen.getByRole("button", { name: "Add annotation" })).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Edit Illness annotation" }));
+
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(screen.getByTestId("input-annotation-start")).toHaveValue("2026-03-01");
+    expect(screen.getByTestId("input-annotation-end")).toHaveValue("2026-03-07");
+    expect(screen.getByTestId("input-annotation-note")).toHaveValue("Flu");
+    expect(screen.getByTestId("select-annotation-type")).toHaveTextContent(/illness/i);
+  });
+
   it("calls create() when the user submits the form", async () => {
     mockApi.list.mockResolvedValue([]);
     mockApi.create.mockResolvedValue({
