@@ -197,28 +197,32 @@ if (!isDev) {
   app.use(cspNonceMiddleware);
 }
 
-app.use(
-  helmet({
-    // CSP directives live in one place (server/middleware/csp.ts) and are
-    // emitted by helmet itself — a single source of truth, with no separate
-    // override middleware and no disabled CSP. useDefaults:false so the emitted
-    // policy is exactly buildCspDirectives.
-    contentSecurityPolicy: {
-      useDefaults: false,
-      directives: buildCspDirectives({ isDev }),
-    },
-    crossOriginEmbedderPolicy: false,
-    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
-    // 🛡️ Sentinel: Explicit HSTS with preload (CODEBASE_REVIEW_2026-04-12.md
-    // #19). Helmet's default is 180 days without preload; we want the full
-    // one-year preload-list policy.
-    strictTransportSecurity: {
-      maxAge: 31536000,
-      includeSubDomains: true,
-      preload: true,
-    },
-  }),
-);
+const helmetHeaders = helmet({
+  // CSP directives live in one place (server/middleware/csp.ts) and are
+  // emitted by helmet itself — a single source of truth, with no separate
+  // override middleware and no disabled CSP. useDefaults:false so the emitted
+  // policy is exactly buildCspDirectives.
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: buildCspDirectives({ isDev }),
+  },
+  crossOriginEmbedderPolicy: false,
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+  // 🛡️ Sentinel: Explicit HSTS with preload (CODEBASE_REVIEW_2026-04-12.md
+  // #19). Helmet's default is 180 days without preload; we want the full
+  // one-year preload-list policy.
+  strictTransportSecurity: {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true,
+  },
+});
+// helmet 9 returns an unnamed function. Named here so the step still reads as
+// helmet in Express's stack, where server/__tests__/middlewareOrder.test.ts
+// finds it.
+app.use(function helmetMiddleware(req, res, next) {
+  helmetHeaders(req, res, next);
+});
 
 app.use(permissionsPolicy);
 

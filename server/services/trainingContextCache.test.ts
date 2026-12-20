@@ -89,6 +89,21 @@ describe("getCachedTrainingContext", () => {
     expect(build).toHaveBeenCalledTimes(2);
   });
 
+  it("keys on a user read the caller already has in flight instead of reading again", async () => {
+    vi.mocked(storage.users).getUser.mockClear();
+    vi.mocked(storage.users).getUser.mockResolvedValue({ userTimezone: "America/New_York" } as never);
+    vi.setSystemTime(new Date("2026-10-02T03:58:00Z")); // 23:58 in New York
+    const build = vi.fn(() => Promise.resolve(CONTEXT));
+    const athlete = Promise.resolve({ userTimezone: "America/New_York" });
+
+    await getCachedTrainingContext("user-1", build, athlete);
+    vi.setSystemTime(new Date("2026-10-02T04:01:00Z")); // the athlete's midnight still rolls the key
+    await getCachedTrainingContext("user-1", build, athlete);
+
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(0);
+    expect(build).toHaveBeenCalledTimes(2);
+  });
+
   it("doesn't keep a failed build", async () => {
     const build = vi.fn().mockRejectedValueOnce(new Error("db down")).mockResolvedValue(CONTEXT);
 
