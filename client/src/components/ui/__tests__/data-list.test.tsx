@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DataList } from "../data-list";
 
 describe("DataList", () => {
-  it("states the list role on a <ul>, which Safari needs once the markers are gone", () => {
+  it("states the list role on a ul element, which Safari needs once the markers are gone", () => {
     render(
       <DataList aria-label="Facts your coach reads" className="space-y-2" data-testid="facts">
         <li>Left knee is sore</li>
