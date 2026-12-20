@@ -235,4 +235,44 @@ describe("AnnotationsDialog", () => {
       expect(mockApi.delete).toHaveBeenCalledWith("a1");
     });
   });
+
+  // The confirm button is a Radix AlertDialogAction, which closes its dialog
+  // on click. Unless that is held back, the dialog is gone before the delete
+  // starts and its spinner is never seen.
+  it("keeps the delete confirmation open and busy until the delete settles", async () => {
+    const annotations: TimelineAnnotation[] = [
+      {
+        id: "a1",
+        userId: "user-1",
+        startDate: "2026-03-01",
+        endDate: "2026-03-07",
+        type: "injury",
+        note: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ];
+    mockApi.list.mockResolvedValue(annotations);
+    const pendingDelete = Promise.withResolvers<{ success: boolean }>();
+    mockApi.delete.mockReturnValue(pendingDelete.promise);
+
+    renderDialog();
+    await screen.findByTestId("annotation-item-a1");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("button-delete-annotation-a1"));
+    await user.click(screen.getByTestId("confirm-delete-annotation"));
+
+    await waitFor(() => {
+      expect(mockApi.delete).toHaveBeenCalledWith("a1");
+    });
+    expect(screen.getByRole("alertdialog")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("confirm-delete-annotation")).toBeDisabled();
+
+    pendingDelete.resolve({ success: true });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+  });
 });

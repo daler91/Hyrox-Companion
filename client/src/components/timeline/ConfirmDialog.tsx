@@ -24,6 +24,13 @@ interface ConfirmDialogProps {
   readonly cancelTestId?: string;
   readonly confirmTestId?: string;
   /**
+   * Leave the dialog open when Confirm is pressed. The confirm button is a
+   * Radix `AlertDialogAction`, which closes its dialog on click, so without
+   * this the dialog is gone before `isPending` can show its spinner. The
+   * caller then closes it through `open` once the action settles.
+   */
+  readonly keepOpenOnConfirm?: boolean;
+  /**
    * Extra content between the description and the buttons. Rendered as a
    * sibling of `AlertDialogDescription` rather than inside it, because that
    * component is a `<p>` and interactive controls cannot legally nest there.
@@ -43,6 +50,7 @@ export function ConfirmDialog({
   isDestructive,
   cancelTestId,
   confirmTestId,
+  keepOpenOnConfirm,
   children,
 }: Readonly<ConfirmDialogProps>) {
   return (
@@ -56,7 +64,11 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel data-testid={cancelTestId}>{cancelText}</AlertDialogCancel>
           <AlertDialogAction
-            onClick={onConfirm}
+            onClick={(event) => {
+              // Radix skips its own close when the click's default is prevented.
+              if (keepOpenOnConfirm) event.preventDefault();
+              onConfirm();
+            }}
             className={
               isDestructive
                 ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"

@@ -122,6 +122,7 @@ export function AnnotationList({
         confirmText="Delete"
         isDestructive
         isPending={isDeleting}
+        keepOpenOnConfirm
         onConfirm={() => {
           if (!pendingDeleteId) return;
           onDelete(pendingDeleteId);
