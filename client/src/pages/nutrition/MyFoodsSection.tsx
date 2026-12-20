@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { DataList } from "@/components/ui/data-list";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   useCustomFoods,
@@ -43,7 +44,7 @@ export function MyFoodsSection({
       {recipes.length > 0 && (
         <div className="space-y-1">
           <p className="px-1 text-xs text-muted-foreground">Recipes</p>
-          <ul className="divide-y rounded-md border">
+          <DataList className="divide-y rounded-md border">
             {recipes.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="min-w-0 truncate text-sm">{r.name}</span>
@@ -89,14 +90,14 @@ export function MyFoodsSection({
                 </div>
               </li>
             ))}
-          </ul>
+          </DataList>
         </div>
       )}
 
       {customFoods.length > 0 && (
         <div className="space-y-1">
           <p className="px-1 text-xs text-muted-foreground">Custom foods</p>
-          <ul className="divide-y rounded-md border">
+          <DataList className="divide-y rounded-md border">
             {customFoods.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="min-w-0 truncate text-sm">{f.name}</span>
@@ -141,7 +142,7 @@ export function MyFoodsSection({
                 </div>
               </li>
             ))}
-          </ul>
+          </DataList>
         </div>
       )}
       <ConfirmDialog

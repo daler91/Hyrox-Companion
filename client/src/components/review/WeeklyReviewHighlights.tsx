@@ -3,6 +3,7 @@ import { HeartPulse, Plane, Stethoscope, Trophy, Umbrella } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DataList } from "@/components/ui/data-list";
 import { useUnitPreferences } from "@/hooks/useUnitPreferences";
 import { getExerciseLabel } from "@/lib/exerciseUtils";
 import { formatPersonalRecordValue } from "@/lib/personalRecordFormat";
@@ -72,7 +73,7 @@ export function WeeklyReviewHighlights({ review }: { readonly review: WeeklyRevi
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-2">
+            <DataList className="space-y-2">
               {personalRecords.map((record) => (
                 <li
                   key={`${record.exerciseName}-${record.metric}`}
@@ -91,7 +92,7 @@ export function WeeklyReviewHighlights({ review }: { readonly review: WeeklyRevi
                   </span>
                 </li>
               ))}
-            </ul>
+            </DataList>
           </CardContent>
         </Card>
       )}

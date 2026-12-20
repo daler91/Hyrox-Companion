@@ -3,6 +3,7 @@ import { ClipboardList } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DataList } from "@/components/ui/data-list";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useAthleteFacts } from "@/hooks/useAthleteFacts";
 import { getTodayString } from "@/lib/dateUtils";
@@ -18,11 +19,11 @@ function AthleteCardFactsList({ card, today }: { readonly card: AthleteCardFacts
   return (
     <>
       {card.active.length > 0 ? (
-        <ul className="space-y-2" aria-label="Facts your coach reads">
+        <DataList className="space-y-2" aria-label="Facts your coach reads">
           {card.active.map((fact) => (
             <AthleteFactRow key={fact.id} fact={fact} due={isAthleteFactDue(fact.reviewOn, today)} />
           ))}
-        </ul>
+        </DataList>
       ) : (
         <p className="text-sm text-muted-foreground">
           Nothing yet. Add what your coach should always know, like &ldquo;No sled at my gym&rdquo;

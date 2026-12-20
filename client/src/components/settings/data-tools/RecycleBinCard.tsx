@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DataList } from "@/components/ui/data-list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -159,7 +160,7 @@ export function RecycleBinCard() {
     );
   } else {
     body = (
-      <ul className="divide-y rounded-md border" data-testid="recycle-bin-list">
+      <DataList className="divide-y rounded-md border" data-testid="recycle-bin-list">
         {items.map((item) => (
           <RecycleBinRow
             key={item.id}
@@ -171,7 +172,7 @@ export function RecycleBinCard() {
             isPurging={purge.isPending && purge.variables === item.id}
           />
         ))}
-      </ul>
+      </DataList>
     );
   }
 
