@@ -194,7 +194,9 @@ describe("getCoachWelcome", () => {
 
     const welcome = await getCoachWelcome("user-1");
 
-    expect(getCachedTrainingContext).toHaveBeenCalledWith("user-1", buildTrainingContext);
+    expect(getCachedTrainingContext).toHaveBeenCalledWith("user-1", buildTrainingContext, expect.any(Promise));
+    // The cache keys on the same read, so opening the panel queries the user row once.
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
     expect(welcome.greeting).toContain("Hi Sam! Race day is 3 days away.");
   });
 });
