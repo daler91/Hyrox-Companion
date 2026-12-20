@@ -1,3 +1,4 @@
+import type { User } from "@shared/schema";
 import type { NextFunction, Request, Response } from "express";
 
 import { TRAINING_CONTEXT_CACHE_TTL_MS } from "../constants";
@@ -59,12 +60,17 @@ function dropExpired(now: number): void {
 /**
  * The athlete's training context, from the cache while it is fresh. Concurrent
  * callers share one build; a failed build is not kept.
+ *
+ * The key needs the athlete's timezone. A caller that is already reading the
+ * user row passes its in-flight read as `athlete`, so the request runs one
+ * `users` query instead of two (the coach welcome does, on every panel open).
  */
 export async function getCachedTrainingContext(
   userId: string,
   build: (userId: string) => Promise<TrainingContext>,
+  athlete?: Promise<Pick<User, "userTimezone"> | undefined>,
 ): Promise<TrainingContext> {
-  const user = await storage.users.getUser(userId);
+  const user = await (athlete ?? storage.users.getUser(userId));
   const now = Date.now();
   const key = `${userId}|${getLocalDateStrSafe(new Date(now), user?.userTimezone)}`;
   const cached = entries.get(key);

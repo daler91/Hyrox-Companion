@@ -1,9 +1,13 @@
 import type { TimelineAnnotation, TimelineAnnotationType } from "@shared/schema";
 import { differenceInDays, format, parseISO } from "date-fns";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { TYPE_COLORS, TYPE_LABELS } from "@/components/timeline/annotation-style";
+import {
+  annotationTypeLabel,
+  TYPE_COLORS,
+  TYPE_LABELS,
+} from "@/components/timeline/annotation-style";
 import { AnnotationTypeIcon } from "@/components/timeline/AnnotationTypeIcon";
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +31,7 @@ interface AnnotationListProps {
   readonly isLoading: boolean;
   readonly isDeleting: boolean;
   readonly onDelete: (id: string) => void;
+  readonly onEdit?: (annotation: TimelineAnnotation) => void;
 }
 
 export function AnnotationList({
@@ -34,6 +39,7 @@ export function AnnotationList({
   isLoading,
   isDeleting,
   onDelete,
+  onEdit,
 }: AnnotationListProps) {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const pendingAnnotation = pendingDeleteId
@@ -78,6 +84,24 @@ export function AnnotationList({
                   <p className="mt-1 text-sm text-foreground">{annotation.note}</p>
                 ) : null}
               </div>
+              {onEdit && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        onEdit(annotation);
+                      }}
+                      data-testid={`button-edit-annotation-${annotation.id}`}
+                      aria-label={`Edit ${annotationTypeLabel(annotationType)} annotation`}
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Edit annotation</TooltipContent>
+                </Tooltip>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

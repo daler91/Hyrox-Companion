@@ -41,13 +41,17 @@ function EmptyWeek({ isCurrentWeek }: { readonly isCurrentWeek: boolean }) {
 }
 
 export default function Review() {
-  useDocumentTitle("Weekly Review");
   // Any date inside the week is a valid param; the server anchors it to the
   // Monday, so a shared link never has to be normalised first.
   const [week, setWeek] = useUrlQueryState("week", lastCompletedWeekStart());
   const weeklyReviewQuery = useWeeklyReview(week);
   const { data: review, isLoading, refetch } = weeklyReviewQuery;
   const { failed, retrying } = queryLoadState(weeklyReviewQuery);
+  useDocumentTitle(
+    review
+      ? `Weekly Review — ${formatWeekRange(review.weekStart, review.weekEnd)}`
+      : "Weekly Review",
+  );
 
   // Page from the week the SERVER resolved, not the requested string: they can
   // differ by a day when the athlete's stored timezone is not the browser's,

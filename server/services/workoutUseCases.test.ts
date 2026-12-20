@@ -139,6 +139,19 @@ describe("createWorkout writes the text the athlete left out", () => {
     await createWorkout({ userId: USER_ID, payload: { date: "2026-10-01", focus: "Run", planDayId: "d1" } });
     expect(createWorkoutAndScheduleCoaching).toHaveBeenLastCalledWith(expect.objectContaining({ mainWorkout: "" }), undefined, USER_ID, undefined);
   });
+
+  // ⚡ Bolt: the date check, the summary text and the PR check share one read
+  // of the user row; each used to issue its own getUser.
+  it("reads the athlete's row once for the date check, the summary and the PR check", async () => {
+    vi.mocked(storage.users).getUser.mockResolvedValue({ id: USER_ID, weightUnit: "kg", distanceUnit: "km" } as never);
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue([] as never);
+    vi.mocked(createWorkoutAndScheduleCoaching).mockResolvedValue({ id: "w1", date: "2026-10-01", exerciseSets: [{ id: "s1", workoutLogId: "w1", exerciseName: "back_squat", category: "strength", setNumber: 1, reps: 5, weight: 100 }] } as never);
+
+    await createWorkout({ userId: USER_ID, payload: ROWS });
+
+    expect(vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mock.calls.length).toBeGreaterThan(0);
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
+  });
 });
 
 // D10 (CODEBASE_ANALYSIS_2026-10-03): the analytics routes cache an athlete's

@@ -83,6 +83,51 @@ describe("AthleteCardSection", () => {
     await expectRequest("PATCH", "/api/v1/athlete-facts/f-due", { confirm: true });
   });
 
+  it.each([
+    {
+      click: "Yes, still true",
+      busy: "Confirming…",
+      idle: "No, retire it",
+      changes: { confirm: true },
+    },
+    {
+      click: "No, retire it",
+      busy: "Retiring…",
+      idle: "Yes, still true",
+      changes: { active: false },
+    },
+  ])(
+    "shows '$busy' on only the answer being saved, and locks both until it lands",
+    async ({ click, busy, idle, changes }) => {
+      let land: (response: Response) => void = () => undefined;
+      vi.mocked(apiRequest).mockImplementation((method: string, url: string) => {
+        if (method === "GET" && url === "/api/v1/athlete-facts") {
+          return Promise.resolve(new Response(JSON.stringify([FRESH, DUE, RETIRED])));
+        }
+        return new Promise<Response>((resolve) => {
+          land = resolve;
+        });
+      });
+      const user = userEvent.setup();
+      renderCard();
+
+      await user.click(await screen.findByRole("button", { name: click }));
+      await expectRequest("PATCH", "/api/v1/athlete-facts/f-due", changes);
+
+      const saving = await screen.findByRole("button", { name: busy });
+      expect(saving).toHaveAttribute("aria-busy", "true");
+      expect(saving).toBeDisabled();
+      const other = screen.getByRole("button", { name: idle });
+      expect(other).toHaveAttribute("aria-busy", "false");
+      expect(other).toBeDisabled();
+      expect(screen.queryByRole("button", { name: click })).not.toBeInTheDocument();
+
+      land(new Response(JSON.stringify({ ...DUE, ...changes })));
+      expect(await screen.findByRole("button", { name: click })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: busy })).not.toBeInTheDocument();
+    },
+  );
+
   it("retires a fact, and restores or deletes a retired one", async () => {
     const user = userEvent.setup();
     renderCard();
