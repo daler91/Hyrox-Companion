@@ -3,7 +3,11 @@ import { differenceInDays, format, parseISO } from "date-fns";
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { TYPE_COLORS, TYPE_LABELS } from "@/components/timeline/annotation-style";
+import {
+  annotationTypeLabel,
+  TYPE_COLORS,
+  TYPE_LABELS,
+} from "@/components/timeline/annotation-style";
 import { AnnotationTypeIcon } from "@/components/timeline/AnnotationTypeIcon";
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
@@ -86,9 +90,11 @@ export function AnnotationList({
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => onEdit(annotation)}
+                      onClick={() => {
+                        onEdit(annotation);
+                      }}
                       data-testid={`button-edit-annotation-${annotation.id}`}
-                      aria-label={`Edit ${TYPE_LABELS[annotationType]} annotation`}
+                      aria-label={`Edit ${annotationTypeLabel(annotationType)} annotation`}
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                     </Button>
