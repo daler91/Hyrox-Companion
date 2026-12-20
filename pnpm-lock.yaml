@@ -328,8 +328,8 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
       cypress:
-        specifier: 16.5.1
-        version: 16.5.1(bufferutil@4.2.0)
+        specifier: 16.6.0
+        version: 16.6.0(bufferutil@4.2.0)
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
@@ -3614,8 +3614,8 @@ packages:
   csv-parse@7.0.3:
     resolution: {integrity: sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw==}
 
-  cypress@16.5.1:
-    resolution: {integrity: sha512-zKJQmgiF8ADn6i9kzgv2RaJqUr26JIEWNk/MwcPXE9Wnv1Ekq43oTvT/FGnrcEBCgez5Y+GGDzmvdUpZWiJ2xg==}
+  cypress@16.6.0:
+    resolution: {integrity: sha512-a/abeiS3Knz+V7WJU7pXGfgBoQTOP2T2Syq0y5pFStHZ7a92ojE0xw9v1L8fXCnUuPEsv+Hb300HRDPjizDKXw==}
     engines: {node: ^22.0.0 || ^24.0.0 || >=26.0.0}
     hasBin: true
 
@@ -4206,6 +4206,10 @@ packages:
 
   form-data@4.0.6:
     resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
+    engines: {node: '>= 6'}
+
+  form-data@4.0.7:
+    resolution: {integrity: sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==}
     engines: {node: '>= 6'}
 
   formdata-polyfill@4.0.10:
@@ -5587,6 +5591,10 @@ packages:
     resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
     engines: {node: '>=0.6'}
 
+  qs@6.17.2:
+    resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
+    engines: {node: '>=0.6'}
+
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
 
@@ -6100,8 +6108,8 @@ packages:
     peerDependencies:
       express: '>=4.0.0 || >=5.0.0-beta'
 
-  systeminformation@5.33.31:
-    resolution: {integrity: sha512-TZS9xN3eil3Et4jPOk7Sn7/d1oMoH7yV2Zz6pT7qhyhfTu6CdGNOl9QY6JtXoZGxyH/M2Y7OpbnHaMSxy9v8jA==}
+  systeminformation@5.33.35:
+    resolution: {integrity: sha512-O8ZCyBTYNU0gQQjkndqKaRQJFxRhGVIeUv5eyXNpE70JrKVrg8vSGnjhVUcg3mZeyOqo7nB01B6keRL7qOWlsg==}
     engines: {node: '>=10.0.0'}
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
@@ -6622,8 +6630,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@7.5.14:
-    resolution: {integrity: sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==}
+  ws@7.5.16:
+    resolution: {integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -7575,14 +7583,14 @@ snapshots:
       combined-stream: 1.0.8
       extend: 3.0.2
       forever-agent: 0.6.1
-      form-data: 4.0.6
+      form-data: 4.0.7
       http-signature: 1.4.0
       is-typedarray: 1.0.0
       isstream: 0.1.2
       json-stringify-safe: 5.0.1
       mime-types: 2.1.35
       performance-now: 2.1.0
-      qs: 6.17.1
+      qs: 6.17.2
       safe-buffer: 5.2.1
       tough-cookie: 5.1.2
       tunnel-agent: 0.6.0
@@ -9728,7 +9736,7 @@ snapshots:
   chrome-remote-interface@0.33.3(bufferutil@4.2.0):
     dependencies:
       commander: 2.11.0
-      ws: 7.5.14(bufferutil@4.2.0)
+      ws: 7.5.16(bufferutil@4.2.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -9868,7 +9876,7 @@ snapshots:
 
   csv-parse@7.0.3: {}
 
-  cypress@16.5.1(bufferutil@4.2.0):
+  cypress@16.6.0(bufferutil@4.2.0):
     dependencies:
       '@cypress/request': 4.0.1
       '@cypress/xvfb': 1.2.4(supports-color@8.1.1)
@@ -9903,7 +9911,7 @@ snapshots:
       proxy-from-env: 1.0.0
       request-progress: 3.0.0
       supports-color: 8.1.1
-      systeminformation: 5.33.31
+      systeminformation: 5.33.35
       tmp: 0.2.7
       tree-kill: 1.2.2
       untildify: 4.0.0
@@ -10518,6 +10526,14 @@ snapshots:
   forever-agent@0.6.1: {}
 
   form-data@4.0.6:
+    dependencies:
+      asynckit: 0.4.0
+      combined-stream: 1.0.8
+      es-set-tostringtag: 2.1.0
+      hasown: 2.0.4
+      mime-types: 2.1.35
+
+  form-data@4.0.7:
     dependencies:
       asynckit: 0.4.0
       combined-stream: 1.0.8
@@ -12168,6 +12184,11 @@ snapshots:
       es-define-property: 1.0.1
       side-channel: 1.1.1
 
+  qs@6.17.2:
+    dependencies:
+      es-define-property: 1.0.1
+      side-channel: 1.1.1
+
   quick-format-unescaped@4.0.4: {}
 
   railway@3.20.3:
@@ -12839,7 +12860,7 @@ snapshots:
       express: 5.3.0
       swagger-ui-dist: 5.33.2
 
-  systeminformation@5.33.31: {}
+  systeminformation@5.33.35: {}
 
   tagged-tag@1.0.0: {}
 
@@ -13435,7 +13456,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@7.5.14(bufferutil@4.2.0):
+  ws@7.5.16(bufferutil@4.2.0):
     optionalDependencies:
       bufferutil: 4.2.0
 
