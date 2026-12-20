@@ -8,6 +8,7 @@ import { AnnotationTypeIcon } from "@/components/timeline/AnnotationTypeIcon";
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataList } from "@/components/ui/data-list";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -55,7 +56,7 @@ export function AnnotationList({
   }
   return (
     <TooltipProvider>
-      <ul role="list" className="space-y-2" data-testid="annotations-list">
+      <DataList className="space-y-2" data-testid="annotations-list">
         {annotations.map((annotation) => {
           const annotationType = annotation.type as TimelineAnnotationType;
           return (
@@ -100,7 +101,7 @@ export function AnnotationList({
             </li>
           );
         })}
-      </ul>
+      </DataList>
       <ConfirmDialog
         open={pendingDeleteId !== null}
         onOpenChange={(open) => {

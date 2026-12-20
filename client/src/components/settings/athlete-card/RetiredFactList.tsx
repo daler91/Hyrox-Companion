@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DataList } from "@/components/ui/data-list";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDeleteAthleteFact, useUpdateAthleteFact } from "@/hooks/useAthleteFacts";
 
@@ -42,7 +43,7 @@ export function RetiredFactList({ facts, atCap }: RetiredFactListProps) {
         <p className="text-xs text-muted-foreground">
           Your coach no longer reads these. Restore one if it applies again.
         </p>
-        <ul role="list" className="divide-y">
+        <DataList className="divide-y">
           {facts.map((fact) => (
             <RetiredFactRow
               key={fact.id}
@@ -57,7 +58,7 @@ export function RetiredFactList({ facts, atCap }: RetiredFactListProps) {
               }}
             />
           ))}
-        </ul>
+        </DataList>
       </CollapsibleContent>
       <ConfirmDialog
         open={pendingDelete !== null}

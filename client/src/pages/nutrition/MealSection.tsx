@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/timeline/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { DataList } from "@/components/ui/data-list";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { FavoriteStarButton } from "./FavoriteStarButton";
@@ -180,7 +181,7 @@ export function MealSection({
       </header>
 
       {entries.length > 0 ? (
-        <ul role="list" className="mt-1 divide-y rounded-md border">
+        <DataList className="mt-1 divide-y rounded-md border">
           {entries.map((e) => (
             <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
@@ -272,7 +273,7 @@ export function MealSection({
               </TooltipProvider>
             </li>
           ))}
-        </ul>
+        </DataList>
       ) : (
         <div
           className="mt-1 flex min-h-9 items-center justify-between gap-2 rounded-md border border-dashed px-3 py-1.5"
