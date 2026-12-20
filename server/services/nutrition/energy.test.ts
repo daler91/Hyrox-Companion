@@ -59,7 +59,7 @@ describe("resolveDayEnergy", () => {
     expect(await resolveDayEnergy("u1", undefined, "2026-06-11", 2000)).toBeNull();
     expect(await resolveDayEnergy("u1", makeUser({ heightCm: null }), "2026-06-11", 2000)).toBeNull();
     // No BMR profile → the workout read is skipped too.
-    expect(storage.analytics.getWorkoutLogsByDateRange).not.toHaveBeenCalled();
+    expect(vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mock.calls).toHaveLength(0);
   });
 
   it("ignores an unknown activity level rather than crashing the multiplier", async () => {
