@@ -109,6 +109,7 @@ export function AnnotationsDialog({
               isLoading={isLoading}
               isDeleting={deleteMutation.isPending}
               onDelete={(id) => deleteMutation.mutate(id)}
+              onEdit={form.load}
             />
           </div>
         </div>

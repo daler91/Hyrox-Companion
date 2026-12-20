@@ -244,6 +244,15 @@ describe("nutrition routes", () => {
       const res = await getSummary();
       // BMR 1730 × 1.2 + 600 measured = 2676 out vs 89 kcal logged.
       expect(res.body.energy).toMatchObject({ basis: "measured", outKcal: 2676, inKcal: 89 });
+      // The energy block reuses the handler's user row rather than reading it again.
+      expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
+    });
+
+    it("reads the user row once when the date comes from the user's timezone", async () => {
+      vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([row]);
+      const res = await request(app).get("/api/v1/nutrition/summary");
+      expect(res.status).toBe(200);
+      expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
     });
 
     it("returns a flat effective target (no periodisation) with per-meal targets", async () => {

@@ -190,10 +190,12 @@ export function daysUntilRace(raceDate: string | null | undefined, today: string
  * chat's cache, so opening the panel also readies it for the first message.
  */
 export async function getCoachWelcome(userId: string): Promise<CoachWelcome> {
+  // One user read shared with the cache, which needs the timezone for its key.
+  const userPromise = storage.users.getUser(userId);
   const [user, plan, context] = await Promise.all([
-    storage.users.getUser(userId),
+    userPromise,
     storage.plans.getActivePlan(userId),
-    getCachedTrainingContext(userId, buildTrainingContext),
+    getCachedTrainingContext(userId, buildTrainingContext, userPromise),
   ]);
   return buildCoachWelcome({
     firstName: user?.firstName,
