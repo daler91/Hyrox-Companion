@@ -100,7 +100,7 @@ describe("getCachedTrainingContext", () => {
     vi.setSystemTime(new Date("2026-10-02T04:01:00Z")); // the athlete's midnight still rolls the key
     await getCachedTrainingContext("user-1", build, athlete);
 
-    expect(storage.users.getUser).not.toHaveBeenCalled();
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(0);
     expect(build).toHaveBeenCalledTimes(2);
   });
 
