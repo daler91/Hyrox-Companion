@@ -9,13 +9,15 @@ vi.mock("../../db", () => ({
 }));
 
 import { AnalyticsStorage } from "../analytics";
+import { makeQueryBuilderMock } from "./queryBuilderMock";
 
 const dialect = new PgDialect();
 
-function chain(resolvedValue: unknown) {
-  const promise = Promise.resolve(resolvedValue) as Promise<unknown> & Record<string, unknown>;
-  for (const step of ["from", "where", "orderBy", "limit"]) promise[step] = vi.fn().mockReturnValue(promise);
-  return promise;
+/** A query that answers each builder step with itself and resolves to `rows`. */
+function chain(rows: unknown) {
+  const query = makeQueryBuilderMock(["from", "where", "orderBy", "limit"]);
+  query.queue(rows);
+  return query;
 }
 
 /**
@@ -48,7 +50,7 @@ describe("AnalyticsStorage.getRunPaceSamples", () => {
 
     await storage.getRunPaceSamples("user-1", "2026-10-01");
 
-    const where = (query.where as ReturnType<typeof vi.fn>).mock.calls[0][0] as SQL;
+    const where = query.where.mock.calls[0][0] as SQL;
     const { sql, params } = dialect.sqlToQuery(where);
     expect(sql).toContain('"workout_logs"."user_id" = $');
     expect(sql).toContain('"workout_logs"."date" >= $');

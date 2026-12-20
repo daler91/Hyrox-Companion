@@ -32,6 +32,34 @@ export interface PlannedSessionForDate {
 /** One run log, reduced to what the run-pace personalisation reads. */
 export type RunPaceSample = Pick<WorkoutLog, "focus" | "avgSpeed" | "distanceMeters" | "duration">;
 
+/**
+ * The four columns the run-pace personalisation reads (`getRunPaceRatio`),
+ * for logs dated `from` or later whose focus mentions "run".
+ *
+ * ⚡ Bolt: that ratio runs on every timeline page with an upcoming planned day
+ * (most first pages) and on every planned-session estimate. It used to call
+ * getWorkoutLogsByDateRange, which reads every column of every log in a 70-day
+ * window, including the wide text columns (main workout, notes, the
+ * prescribed copies) and the `device_activity` JSON snapshot, then kept four
+ * numbers from the runs. Selecting only those columns and filtering on focus
+ * in SQL leaves the non-run sessions in the database and sends a few dozen
+ * bytes per run instead of the whole row.
+ */
+async function getRunPaceSamples(userId: string, from: string): Promise<RunPaceSample[]> {
+  return await db
+    .select({
+      focus: workoutLogs.focus,
+      avgSpeed: workoutLogs.avgSpeed,
+      distanceMeters: workoutLogs.distanceMeters,
+      duration: workoutLogs.duration,
+    })
+    .from(workoutLogs)
+    // ILIKE '%run%' is the SQL form of the caller's /run/i focus test.
+    .where(and(eq(workoutLogs.userId, userId), gte(workoutLogs.date, from), ilike(workoutLogs.focus, "%run%")))
+    .orderBy(desc(workoutLogs.date))
+    .limit(MAX_WORKOUT_LOGS_PER_QUERY);
+}
+
 export class AnalyticsStorage {
   // ⚡ Bolt Performance Optimization: exercise_load_tags is static reference
   // data (per-exercise biomechanical multipliers, keyed by exerciseName) with
@@ -133,33 +161,10 @@ export class AnalyticsStorage {
     return logs;
   }
 
-  /**
-   * The four columns the run-pace personalisation reads (`getRunPaceRatio`),
-   * for logs dated `from` or later whose focus mentions "run".
-   *
-   * ⚡ Bolt: that ratio runs on every timeline page with an upcoming planned day
-   * (most first pages) and on every planned-session estimate. It used to call
-   * getWorkoutLogsByDateRange, which reads every column of every log in a 70-day
-   * window, including the wide text columns (main workout, notes, the
-   * prescribed copies) and the `device_activity` JSON snapshot, then kept four
-   * numbers from the runs. Selecting only those columns and filtering on focus
-   * in SQL leaves the non-run sessions in the database and sends a few dozen
-   * bytes per run instead of the whole row.
-   */
-  async getRunPaceSamples(userId: string, from: string): Promise<RunPaceSample[]> {
-    return await db
-      .select({
-        focus: workoutLogs.focus,
-        avgSpeed: workoutLogs.avgSpeed,
-        distanceMeters: workoutLogs.distanceMeters,
-        duration: workoutLogs.duration,
-      })
-      .from(workoutLogs)
-      // ILIKE '%run%' is the SQL form of the caller's /run/i focus test.
-      .where(and(eq(workoutLogs.userId, userId), gte(workoutLogs.date, from), ilike(workoutLogs.focus, "%run%")))
-      .orderBy(desc(workoutLogs.date))
-      .limit(MAX_WORKOUT_LOGS_PER_QUERY);
-  }
+  // Uses no instance state, so it is a module function bound here, as
+  // CoachingStorage binds its own: storage.analytics.getRunPaceSamples() and
+  // its mocks still work.
+  readonly getRunPaceSamples = getRunPaceSamples;
 
   /**
    * Every plan day scheduled inside [from, to], in any status.
