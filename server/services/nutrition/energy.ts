@@ -1,6 +1,6 @@
 import { computeEnergyBalance, type EnergyBalanceSummary } from "@shared/energyBalance";
 import type { ActivityLevel, BmrSex } from "@shared/nutritionTargets";
-import type { User } from "@shared/schema";
+import type { User, WorkoutLog } from "@shared/schema";
 
 import { storage } from "../../storage";
 
@@ -41,12 +41,16 @@ export async function resolveDayEnergy(
   user: BmrProfileUser | undefined,
   date: string,
   intakeKcal: number,
+  // ⚡ Bolt: the daily summary passes its once-per-request reader so this and
+  // the per-meal session lookup share one workout_logs query.
+  loadDayWorkouts: () => Promise<WorkoutLog[]> = () =>
+    storage.analytics.getWorkoutLogsByDateRange(userId, date, date),
 ): Promise<EnergyBalanceSummary | null> {
   // No BMR inputs → no balance; skip the workout read so summaries stay as
   // cheap as before for profiles that can't show one.
   if (!user?.bodyweightKg || !user.heightCm || !user.age) return null;
 
-  const workouts = await storage.analytics.getWorkoutLogsByDateRange(userId, date, date);
+  const workouts = await loadDayWorkouts();
   const measured = workouts.reduce(
     (acc, w) => acc + (w.calories != null && w.calories > 0 ? w.calories : 0),
     0,
