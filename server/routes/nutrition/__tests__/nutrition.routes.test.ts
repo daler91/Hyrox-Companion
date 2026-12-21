@@ -270,9 +270,9 @@ describe("nutrition routes", () => {
       expect(res.body.energy).toMatchObject({ basis: "measured", outKcal: 2676 });
       expect(res.body.mealTargets).not.toBeNull();
       // Both consumers read the same single-day query; it must run only once.
-      expect(storage.analytics.getWorkoutLogsByDateRange).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mock.calls).toHaveLength(1);
       // The logged workout wins over the plan, so the plan lookup is skipped.
-      expect(storage.analytics.getPlannedDaysForDate).not.toHaveBeenCalled();
+      expect(vi.mocked(storage.analytics).getPlannedDaysForDate.mock.calls).toHaveLength(0);
     });
 
     it("reads the user row once when the date comes from the user's timezone", async () => {
