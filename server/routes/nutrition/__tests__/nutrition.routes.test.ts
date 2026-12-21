@@ -248,6 +248,33 @@ describe("nutrition routes", () => {
       expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
     });
 
+    it("reads the day's workout logs once when both the energy balance and per-meal targets need them", async () => {
+      vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([row]);
+      vi.mocked(storage.users.getUser).mockResolvedValue({
+        userTimezone: "America/Chicago",
+        bodyweightKg: 75,
+        heightCm: 180,
+        age: 30,
+        gender: "male",
+        activityLevel: "moderate",
+      });
+      vi.mocked(storage.nutrition.getCurrentTarget).mockResolvedValue({
+        id: "t1", userId: "test_user", calories: 2000, proteinG: 150, carbG: 200, fatG: 60,
+        periodizationEnabled: false, referenceUtss: null, carbGramsPerUtss: null, effectiveFrom: "2026-06-01",
+      });
+      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
+        { calories: 600, duration: 60, rpe: 7, startedAt: null, timeOfDayMin: 420 },
+      ] as never);
+
+      const res = await getSummary();
+      expect(res.body.energy).toMatchObject({ basis: "measured", outKcal: 2676 });
+      expect(res.body.mealTargets).not.toBeNull();
+      // Both consumers read the same single-day query; it must run only once.
+      expect(vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mock.calls).toHaveLength(1);
+      // The logged workout wins over the plan, so the plan lookup is skipped.
+      expect(vi.mocked(storage.analytics).getPlannedDaysForDate.mock.calls).toHaveLength(0);
+    });
+
     it("reads the user row once when the date comes from the user's timezone", async () => {
       vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([row]);
       const res = await request(app).get("/api/v1/nutrition/summary");

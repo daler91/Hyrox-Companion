@@ -144,8 +144,9 @@ async function resolveDayTrainingContext(
   userId: string,
   logDate: string,
   tz: string,
+  loadDayWorkouts: DayWorkoutsLoader,
 ): Promise<DayTrainingContext> {
-  const logged = await storage.analytics.getWorkoutLogsByDateRange(userId, logDate, logDate);
+  const logged = await loadDayWorkouts();
   if (logged.length > 0) {
     const primary = pickPrimary(logged, (w) => sessionSignificance(w.duration ?? null, w.rpe ?? null));
     const hour =
@@ -172,6 +173,22 @@ async function resolveDayTrainingContext(
   return { durationMin: null, rpe: null, hasWorkout: false, timing: "none" };
 }
 
+type DayWorkoutsLoader = () => ReturnType<typeof storage.analytics.getWorkoutLogsByDateRange>;
+
+/**
+ * ⚡ Bolt: the day's workout logs, read at most once per request. Both the
+ * energy balance and the per-meal session lookup need the same single-day
+ * `SELECT *` on workout_logs, and each read is gated on its own condition (BMR
+ * profile, effective target), so the read starts on the first call and later
+ * calls share the same promise. A user with a BMR profile and a target used to
+ * run the query twice on every Nutrition page load; now it runs once, and a
+ * user who needs neither still runs none.
+ */
+function onceDayWorkouts(userId: string, logDate: string): DayWorkoutsLoader {
+  let pending: ReturnType<DayWorkoutsLoader> | undefined;
+  return () => (pending ??= storage.analytics.getWorkoutLogsByDateRange(userId, logDate, logDate));
+}
+
 /** Coerce the stored meal_schedule (3/4/5, nullable) to a valid count. */
 function normalizeMealSchedule(value: number | null | undefined): MealScheduleCount {
   return value === 3 || value === 5 ? value : DEFAULT_MEAL_SCHEDULE;
@@ -183,9 +200,9 @@ function normalizeMealSchedule(value: number | null | undefined): MealScheduleCo
  * when an effective target exists, so the (cheap, single-day) workout/plan
  * lookups stay gated. Returns null only when the target carries no macros at all.
  */
-async function resolveMealFuelTargets(userId: string, logDate: string, effectiveTarget: EffectiveTargetSummary, bodyweightKg: number | null, tz: string, mealSchedule: MealScheduleCount): Promise<MealFuelTargets | null> {
+async function resolveMealFuelTargets(userId: string, logDate: string, effectiveTarget: EffectiveTargetSummary, bodyweightKg: number | null, tz: string, mealSchedule: MealScheduleCount, loadDayWorkouts: DayWorkoutsLoader): Promise<MealFuelTargets | null> {
   const [training, overrides] = await Promise.all([
-    resolveDayTrainingContext(userId, logDate, tz),
+    resolveDayTrainingContext(userId, logDate, tz, loadDayWorkouts),
     storage.nutrition.getMealTargetOverrides(userId, logDate),
   ]);
   const session = training.hasWorkout
@@ -239,14 +256,15 @@ async function handleDailySummary(req: Request, res: Response): Promise<void> {
   }
 
   const base = buildDailySummary(logDate, rows);
+  const loadDayWorkouts = onceDayWorkouts(userId, logDate);
   const [effectiveTarget, energy] = await Promise.all([
     resolveEffectiveTarget(userId, logDate),
-    resolveDayEnergy(userId, user, logDate, base.totals.calories),
+    resolveDayEnergy(userId, user, logDate, base.totals.calories, loadDayWorkouts),
   ]);
   // Per-meal fuel targets ride on the day's effective target; gated on one
   // existing so flat-target / no-target users pay nothing extra.
   const mealTargets = effectiveTarget
-    ? await resolveMealFuelTargets(userId, logDate, effectiveTarget, user?.bodyweightKg ?? null, usableTimezone(user?.userTimezone), normalizeMealSchedule(user?.mealSchedule))
+    ? await resolveMealFuelTargets(userId, logDate, effectiveTarget, user?.bodyweightKg ?? null, usableTimezone(user?.userTimezone), normalizeMealSchedule(user?.mealSchedule), loadDayWorkouts)
     : null;
   const summary: DailySummaryResponse = { ...base, effectiveTarget, mealTargets, energy };
   res.json(summary);
