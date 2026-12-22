@@ -1,7 +1,7 @@
 import { addDaysToISODate, dayDiff } from "@shared/dateUtils";
 import { singleDayWindow, type TrainingLoadWindow, type TrainingPhase } from "@shared/nutritionTargets";
 import { estimatePlannedDayUtss } from "@shared/plannedSessionEstimate";
-import type { WorkoutLog } from "@shared/schema";
+import type { User, WorkoutLog } from "@shared/schema";
 
 import { storage } from "../../storage";
 import { computePlanPhase } from "../ai/coachingInsights";
@@ -17,12 +17,30 @@ interface LoadHistory {
   user: Awaited<ReturnType<typeof storage.users.getUser>>;
 }
 
-async function fetchLoadHistory(userId: string, from: string, to: string): Promise<LoadHistory> {
+/**
+ * ⚡ Bolt: reads the request has already made, so a load calculation reuses
+ * them instead of running the same query again. The nutrition routes read the
+ * user row for the timezone first, and each load fetch then read it again: one
+ * repeat on /summary, up to two on /summary-range (the Timeline chips). Each
+ * field is optional; whatever is missing is read here as before.
+ */
+interface LoadedForRequest {
+  user?: User;
+  /** Reads the logs dated within the same `[from, to]` the load is asked for. */
+  loadWorkoutLogs?: () => Promise<WorkoutLog[]>;
+}
+
+async function fetchLoadHistory(
+  userId: string,
+  from: string,
+  to: string,
+  loaded: LoadedForRequest = {},
+): Promise<LoadHistory> {
   const [workoutLogs, exerciseSets, loadTags, user] = await Promise.all([
-    storage.analytics.getWorkoutLogsByDateRange(userId, from, to),
+    loaded.loadWorkoutLogs?.() ?? storage.analytics.getWorkoutLogsByDateRange(userId, from, to),
     storage.analytics.getAllExerciseSetsWithDates(userId, from, to),
     storage.analytics.getExerciseLoadTags(),
-    storage.users.getUser(userId),
+    loaded.user ?? storage.users.getUser(userId),
   ]);
   return { workoutLogs, exerciseSets, loadTags, user };
 }
@@ -54,8 +72,9 @@ export async function fetchDailyTraining(
   userId: string,
   from: string,
   to: string,
+  loaded?: LoadedForRequest,
 ): Promise<{ dailyLoads: DailyUtss[]; workoutLogs: WorkoutLog[] }> {
-  const history = await fetchLoadHistory(userId, from, to);
+  const history = await fetchLoadHistory(userId, from, to, loaded);
   return { dailyLoads: scoreDailyLoads(history, to), workoutLogs: history.workoutLogs };
 }
 
@@ -64,8 +83,9 @@ export async function fetchDailyUtss(
   userId: string,
   from: string,
   to: string,
+  loaded?: LoadedForRequest,
 ): Promise<DailyUtss[]> {
-  return (await fetchDailyTraining(userId, from, to)).dailyLoads;
+  return (await fetchDailyTraining(userId, from, to, loaded)).dailyLoads;
 }
 
 // Trailing actual-load window (days) feeding the recovery signal, and how far
@@ -226,7 +246,7 @@ function buildWindow(
 export async function fetchTrainingLoadWindows(
   userId: string,
   dates: readonly string[],
-  opts: { includeFuture: boolean },
+  opts: { includeFuture: boolean; user?: User },
 ): Promise<Map<string, TrainingLoadWindow>> {
   const windows = new Map<string, TrainingLoadWindow>();
   const sorted = [...new Set(dates)].sort((left, right) => (left < right ? -1 : 1));
@@ -240,7 +260,7 @@ export async function fetchTrainingLoadWindows(
   // the effective target a "28-day chronic baseline" built from one week: a
   // taper after eight heavy weeks reported 26.1 against a true 107.2 (audit H21).
   const [history, future] = await Promise.all([
-    fetchLoadHistory(userId, windowHistoryStart(first), last),
+    fetchLoadHistory(userId, windowHistoryStart(first), last, { user: opts.user }),
     opts.includeFuture ? fetchFutureContext(userId) : Promise.resolve(NO_FUTURE),
   ]);
   const distanceUnit = history.user?.distanceUnit ?? null;
@@ -263,7 +283,7 @@ export async function fetchTrainingLoadWindows(
 export async function fetchTrainingLoadWindow(
   userId: string,
   date: string,
-  opts: { includeFuture: boolean },
+  opts: { includeFuture: boolean; user?: User },
 ): Promise<TrainingLoadWindow> {
   const windows = await fetchTrainingLoadWindows(userId, [date], opts);
   return windows.get(date) ?? singleDayWindow(0);

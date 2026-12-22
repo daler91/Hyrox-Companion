@@ -19,6 +19,7 @@ import {
   nutritionRangeSchema,
   type SessionFuellingGap,
   type SessionFuellingResponse,
+  type User,
 } from "@shared/schema";
 import { computeSessionFuellingTarget } from "@shared/sessionFuellingTargets";
 import { type Request, type Response, Router } from "express";
@@ -72,6 +73,10 @@ import { getUserTimezone } from "./shared";
 async function resolveEffectiveTarget(
   userId: string,
   logDate: string,
+  // ⚡ Bolt: the summary's own reads, shared so a periodised target does not
+  // repeat the user row or the day's workout logs.
+  user: User | undefined,
+  loadDayWorkouts: DayWorkoutsLoader,
 ): Promise<EffectiveTargetSummary | null> {
   const baseline = await storage.nutrition.getCurrentTarget(userId, logDate);
   if (!baseline) return null;
@@ -83,13 +88,17 @@ async function resolveEffectiveTarget(
 
   if (need === "day") {
     // Load-only periodisation: today's UTSS is all that matters.
-    const dailyLoads = await fetchDailyUtss(userId, logDate, logDate);
+    const dailyLoads = await fetchDailyUtss(userId, logDate, logDate, {
+      user,
+      loadWorkoutLogs: loadDayWorkouts,
+    });
     const dayUtss = dailyLoads.find((d) => d.date === logDate)?.utss ?? 0;
     return buildEffectiveTargetSummary(baseline, singleDayWindow(dayUtss));
   }
 
   const window = await fetchTrainingLoadWindow(userId, logDate, {
     includeFuture: targetReadsFuture(baseline),
+    user,
   });
   return buildEffectiveTargetSummary(baseline, window);
 }
@@ -176,13 +185,12 @@ async function resolveDayTrainingContext(
 type DayWorkoutsLoader = () => ReturnType<typeof storage.analytics.getWorkoutLogsByDateRange>;
 
 /**
- * ⚡ Bolt: the day's workout logs, read at most once per request. Both the
- * energy balance and the per-meal session lookup need the same single-day
- * `SELECT *` on workout_logs, and each read is gated on its own condition (BMR
- * profile, effective target), so the read starts on the first call and later
- * calls share the same promise. A user with a BMR profile and a target used to
- * run the query twice on every Nutrition page load; now it runs once, and a
- * user who needs neither still runs none.
+ * ⚡ Bolt: the day's workout logs, read at most once per request. The energy
+ * balance, the per-meal session lookup and a load-only periodised target all
+ * need the same single-day `SELECT *` on workout_logs, and each read is gated
+ * on its own condition (BMR profile, effective target, periodisation), so the
+ * read starts on the first call and later calls share the same promise. A user
+ * who needs none of them still runs no query.
  */
 function onceDayWorkouts(userId: string, logDate: string): DayWorkoutsLoader {
   let pending: ReturnType<DayWorkoutsLoader> | undefined;
@@ -258,7 +266,7 @@ async function handleDailySummary(req: Request, res: Response): Promise<void> {
   const base = buildDailySummary(logDate, rows);
   const loadDayWorkouts = onceDayWorkouts(userId, logDate);
   const [effectiveTarget, energy] = await Promise.all([
-    resolveEffectiveTarget(userId, logDate),
+    resolveEffectiveTarget(userId, logDate, user, loadDayWorkouts),
     resolveDayEnergy(userId, user, logDate, base.totals.calories, loadDayWorkouts),
   ]);
   // Per-meal fuel targets ride on the day's effective target; gated on one
@@ -298,20 +306,22 @@ async function resolveRangeQuery(
  * (clampNutritionRange) rather than refused, so the Timeline, whose visible
  * window has no fixed length, never loses every chip to a 400. The response's
  * `from` and `to` say what was served. Sends the 400 and returns null when a
- * date isn't real or the range runs backwards.
+ * date isn't real or the range runs backwards. The user row read for the
+ * timezone is returned too, so the load fetches need not read it again.
  */
 async function resolveFuellingRangeQuery(
   req: Request,
   res: Response,
-): Promise<{ from: string; to: string } | null> {
+): Promise<{ from: string; to: string; user: User | undefined } | null> {
   const { from, to } = req.query as unknown as FuellingRangeQuery;
-  const today = getLocalDateStr(new Date(), await getUserTimezone(getUserId(req)));
+  const user = await storage.users.getUser(getUserId(req));
+  const today = getLocalDateStr(new Date(), usableTimezone(user?.userTimezone));
   const range = fuellingRangeSchema.safeParse({ from, to: to ?? today });
   if (!range.success) {
     sendValidationError(res, range.error);
     return null;
   }
-  return clampNutritionRange(range.data.from, range.data.to, today);
+  return { ...clampNutritionRange(range.data.from, range.data.to, today), user };
 }
 
 /**
@@ -493,15 +503,15 @@ export function registerNutritionSummaryRoutes(router: Router): void {
       const range = await resolveFuellingRangeQuery(req, res);
       if (!range) return;
       const userId = getUserId(req);
-      const { from, to } = range;
+      const { from, to, user } = range;
 
       const targets = await storage.nutrition.listTargets(userId);
       const needs = rangeLoadNeeds(targets, { from, to });
       const [rows, dailyLoads, windows] = await Promise.all([
         storage.nutrition.listEntriesWithFoodForDateRange(userId, from, to),
-        needs.dayUtss ? fetchDailyUtss(userId, from, to) : Promise.resolve<DailyUtss[]>([]),
+        needs.dayUtss ? fetchDailyUtss(userId, from, to, { user }) : Promise.resolve<DailyUtss[]>([]),
         // Reads nothing when no day's target is adaptive.
-        fetchTrainingLoadWindows(userId, needs.windowDates, { includeFuture: needs.includeFuture }),
+        fetchTrainingLoadWindows(userId, needs.windowDates, { includeFuture: needs.includeFuture, user }),
       ]);
 
       const response: FuellingRangeResponse = {
