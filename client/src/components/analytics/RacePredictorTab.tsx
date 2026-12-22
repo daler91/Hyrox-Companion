@@ -123,13 +123,36 @@ function SegmentRow({ segment }: Readonly<{ segment: RaceSegmentPrediction }>) {
   );
 }
 
-const READINESS_STYLES: Record<RaceReadinessStatus, { label: string; className: string; dot: string }> = {
-  peaked: { label: "Peaked", className: "text-emerald-600 dark:text-emerald-400", dot: "bg-emerald-500" },
-  fresh: { label: "Fresh", className: "text-emerald-600 dark:text-emerald-400", dot: "bg-emerald-500" },
+const READINESS_STYLES: Record<
+  RaceReadinessStatus,
+  { label: string; className: string; dot: string }
+> = {
+  peaked: {
+    label: "Peaked",
+    className: "text-emerald-600 dark:text-emerald-400",
+    dot: "bg-emerald-500",
+  },
+  fresh: {
+    label: "Fresh",
+    className: "text-emerald-600 dark:text-emerald-400",
+    dot: "bg-emerald-500",
+  },
   neutral: { label: "Race-ready", className: "text-sky-600 dark:text-sky-400", dot: "bg-sky-500" },
-  fatigued: { label: "Fatigued", className: "text-amber-600 dark:text-amber-400", dot: "bg-amber-500" },
-  very_fatigued: { label: "Very fatigued", className: "text-red-600 dark:text-red-400", dot: "bg-red-500" },
-  insufficient_data: { label: "Not enough data", className: "text-muted-foreground", dot: "bg-muted-foreground/40" },
+  fatigued: {
+    label: "Fatigued",
+    className: "text-amber-600 dark:text-amber-400",
+    dot: "bg-amber-500",
+  },
+  very_fatigued: {
+    label: "Very fatigued",
+    className: "text-red-600 dark:text-red-400",
+    dot: "bg-red-500",
+  },
+  insufficient_data: {
+    label: "Not enough data",
+    className: "text-muted-foreground",
+    dot: "bg-muted-foreground/40",
+  },
 };
 
 /** Signed TSB for display ("+12" / "-8" / "—" when unknown). */
@@ -147,12 +170,20 @@ function ReadinessCard({ readiness }: Readonly<{ readiness: RaceReadiness }>) {
           <Gauge className="h-5 w-5 text-primary" aria-hidden="true" />
           Race readiness
         </CardTitle>
-        <CardDescription>Your current training form (TSB) and how to taper into race day.</CardDescription>
+        <CardDescription>
+          Your current training form (TSB) and how to taper into race day.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         <div className="flex items-center gap-2">
-          <span className={cn("inline-block h-2.5 w-2.5 rounded-full", style.dot)} aria-hidden="true" />
-          <span className={cn("text-sm font-semibold", style.className)} data-testid="race-readiness-status">
+          <span
+            className={cn("inline-block h-2.5 w-2.5 rounded-full", style.dot)}
+            aria-hidden="true"
+          />
+          <span
+            className={cn("text-sm font-semibold", style.className)}
+            data-testid="race-readiness-status"
+          >
             {style.label}
           </span>
           {readiness.tsb != null && (
@@ -309,7 +340,10 @@ export function RacePredictorTab() {
           {data.genderAssumed && (
             <p className="text-xs text-muted-foreground">
               Gender not set — using a neutral standard.{" "}
-              <Link href={SETTINGS_TRAINING_HREF} className="underline">
+              <Link
+                href={SETTINGS_TRAINING_HREF}
+                className="rounded underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 Set it in Settings
               </Link>{" "}
               for division-correct loads.
