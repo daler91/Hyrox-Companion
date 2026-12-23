@@ -94,11 +94,12 @@ export default function Privacy() {
           <h2>3. Third-Party Data Processors</h2>
           <p>We share data with the following third-party services to operate fitai.coach:</p>
           <table>
+            <caption className="sr-only">Third-party data processors</caption>
             <thead>
               <tr>
-                <th>Service</th>
-                <th>Purpose</th>
-                <th>Data Shared</th>
+                <th scope="col">Service</th>
+                <th scope="col">Purpose</th>
+                <th scope="col">Data Shared</th>
               </tr>
             </thead>
             <tbody>
