@@ -60,6 +60,36 @@ async function getRunPaceSamples(userId: string, from: string): Promise<RunPaceS
     .limit(MAX_WORKOUT_LOGS_PER_QUERY);
 }
 
+/** One training log, reduced to what the home summary card reads. */
+export type TrainingSummaryLog = Pick<WorkoutLog, "id" | "date" | "focus">;
+
+/**
+ * The training logs dated inside [from, to], as the three columns the home
+ * summary card reads (`assembleTrainingSummary`): the week count needs `date`,
+ * the station radar needs `id`, `date` and `focus`.
+ *
+ * ⚡ Bolt: the card loads with the home screen over a 180-day window. It used
+ * to call getWorkoutLogsByDateRange, which reads every column of every log,
+ * including the wide text columns and the `device_activity` JSON snapshot.
+ */
+async function getTrainingSummaryLogs(userId: string, from: string, to: string): Promise<TrainingSummaryLog[]> {
+  return await db
+    .select({ id: workoutLogs.id, date: workoutLogs.date, focus: workoutLogs.focus })
+    .from(workoutLogs)
+    .where(
+      and(
+        eq(workoutLogs.userId, userId),
+        gte(workoutLogs.date, from),
+        lte(workoutLogs.date, to),
+        // Walks and yoga are not training: the onlyTraining rule of
+        // getWorkoutLogsByDateRange, which this card has always applied.
+        eq(workoutLogs.countsAsTraining, true),
+      ),
+    )
+    .orderBy(desc(workoutLogs.date))
+    .limit(MAX_WORKOUT_LOGS_PER_QUERY);
+}
+
 export class AnalyticsStorage {
   // ⚡ Bolt Performance Optimization: exercise_load_tags is static reference
   // data (per-exercise biomechanical multipliers, keyed by exerciseName) with
@@ -165,6 +195,9 @@ export class AnalyticsStorage {
   // CoachingStorage binds its own: storage.analytics.getRunPaceSamples() and
   // its mocks still work.
   readonly getRunPaceSamples = getRunPaceSamples;
+
+  // Bound here for the same reason as getRunPaceSamples.
+  readonly getTrainingSummaryLogs = getTrainingSummaryLogs;
 
   /**
    * Every plan day scheduled inside [from, to], in any status.

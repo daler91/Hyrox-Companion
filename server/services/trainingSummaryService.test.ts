@@ -8,7 +8,7 @@ vi.mock("../storage", () => ({
     users: { getUser: vi.fn() },
     timeline: { getCompletedWorkoutDates: vi.fn() },
     analytics: {
-      getWorkoutLogsByDateRange: vi.fn(),
+      getTrainingSummaryLogs: vi.fn(),
       getExerciseSetsForPersonalRecords: vi.fn(),
     },
   },
@@ -25,7 +25,7 @@ describe("assembleTrainingSummary (P4)", () => {
     vi.mocked(storage.timeline.getCompletedWorkoutDates).mockResolvedValue(
       new Set(["2026-05-20", "2026-05-19", "2026-05-18", "2026-05-15"]),
     );
-    vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
+    vi.mocked(storage.analytics.getTrainingSummaryLogs).mockResolvedValue([
       { id: "w1", date: "2026-05-20", focus: "Sled push and run" },
       { id: "w2", date: "2026-05-19", focus: "Strength" },
       { id: "w3", date: "2026-05-15", focus: "SkiErg intervals" },
@@ -44,9 +44,7 @@ describe("assembleTrainingSummary (P4)", () => {
     await assembleTrainingSummary("user-1");
 
     const windowStart = "2025-11-21"; // 180 days before 2026-05-20
-    expect(storage.analytics.getWorkoutLogsByDateRange).toHaveBeenCalledWith("user-1", windowStart, "2026-05-20", {
-      onlyTraining: true,
-    });
+    expect(storage.analytics.getTrainingSummaryLogs).toHaveBeenCalledWith("user-1", windowStart, "2026-05-20");
     expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith("user-1", windowStart, "2026-05-20", {
       onlyTraining: true,
     });
@@ -70,7 +68,7 @@ describe("assembleTrainingSummary (P4)", () => {
   it("falls back to the default weekly goal and UTC for an athlete without preferences", async () => {
     vi.mocked(storage.users.getUser).mockResolvedValue(undefined);
     vi.mocked(storage.timeline.getCompletedWorkoutDates).mockResolvedValue(new Set());
-    vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
+    vi.mocked(storage.analytics.getTrainingSummaryLogs).mockResolvedValue([]);
     vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([]);
 
     const summary = await assembleTrainingSummary("user-1");
