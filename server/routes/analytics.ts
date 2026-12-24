@@ -16,6 +16,7 @@ import { assembleTrainingSummary } from "../services/trainingSummaryService";
 import { getWeekRangeForDate } from "../services/weeklyProgress";
 import { buildWeeklyReview, isWeekParamValid } from "../services/weeklyReviewService";
 import { storage } from "../storage";
+import type { PeriodStatsLog } from "../storage/analytics";
 import type { SlimLoggedExerciseSet } from "../storage/shared";
 import { getLocalDateStrSafe } from "../timezone";
 import { getUserId } from "../types";
@@ -217,6 +218,15 @@ const getWorkoutLogsCoalesced = createCoalescedCache(
     storage.analytics.getWorkoutLogsByDateRange(userId, from, to, { onlyTraining: true }),
 );
 
+// The previous window's column-slim logs. Its own cache (`pwl-`), because the
+// rows are a different shape from the `wl-` ones.
+export const _periodStatsLogCacheForTesting = new Map<string, CacheEntry<PeriodStatsLog[]>>();
+const getPeriodStatsLogsCoalesced = createCoalescedCache(
+  _periodStatsLogCacheForTesting,
+  "pwl-",
+  (userId, from, to) => storage.analytics.getPeriodStatsLogs(userId, from, to),
+);
+
 // The home summary card's bounded payload (P4). Registered under the
 // training-overview path on purpose: the client keys it as a child of
 // QUERY_KEYS.trainingOverview, so every existing overview invalidation refreshes
@@ -236,6 +246,7 @@ router.get("/api/v1/training-overview", isAuthenticated, rateLimiter("analytics"
       await assembleTrainingOverview(userId, dates.from, dates.to, {
         workoutLogs: getWorkoutLogsCoalesced,
         exerciseSets: getExerciseSetsCoalesced,
+        slimWorkoutLogs: getPeriodStatsLogsCoalesced,
         // Shares the slim cache with /personal-records: when both fire for the
         // same window they collapse to one fetch instead of two.
         slimExerciseSets: getPersonalRecordSetsCoalesced,

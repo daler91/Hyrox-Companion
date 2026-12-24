@@ -12,6 +12,7 @@ import { addDaysToISODate } from "@shared/dateUtils";
 import type { TrainingOverview, User, WorkoutLog } from "@shared/schema";
 
 import { storage } from "../storage";
+import type { PeriodStatsLog } from "../storage/analytics";
 import { getLocalDateStrSafe } from "../timezone";
 import { calculateTrainingOverview, type DistanceSet, type ExerciseSetWithDate } from "./analyticsService";
 import { trainingLoadAthlete } from "./trainingLoad/types";
@@ -87,6 +88,8 @@ type RangeFetcher<T> = (userId: string, from?: string, to?: string) => Promise<T
 export interface TrainingOverviewFetchers {
   workoutLogs: RangeFetcher<WorkoutLog[]>;
   exerciseSets: RangeFetcher<ExerciseSetWithDate[]>;
+  /** Column-slim logs, used only for the previous window's stats. */
+  slimWorkoutLogs: RangeFetcher<PeriodStatsLog[]>;
   /**
    * Column-slim sets, used only for the previous window's mileage delta.
    *
@@ -105,13 +108,15 @@ const defaultFetchers: TrainingOverviewFetchers = {
     storage.analytics.getWorkoutLogsByDateRange(userId, from, to, { onlyTraining: true }),
   exerciseSets: (userId, from, to) =>
     storage.analytics.getAllExerciseSetsWithDates(userId, from, to, { onlyTraining: true }),
+  // Training-only by definition, so it takes no option.
+  slimWorkoutLogs: (userId, from, to) => storage.analytics.getPeriodStatsLogs(userId, from, to),
   slimExerciseSets: (userId, from, to) =>
     storage.analytics.getExerciseSetsForPersonalRecords(userId, from, to, { onlyTraining: true }),
 };
 
 /**
- * Fetch the previous window's sets for the mileage delta — but only when the
- * wide fetch above does not already cover them.
+ * Fetch the previous window's rows (logs for its stats, sets for its mileage)
+ * — but only when the wide fetch above does not already cover them.
  *
  * Usually it does, so this usually costs nothing. For a short range the wide
  * fetch reaches back 70 days, which swallows the previous window whole:
@@ -121,31 +126,31 @@ const defaultFetchers: TrainingOverviewFetchers = {
  * projection rather than a second fat relational fetch.
  *
  * Returns undefined when there is nothing to fetch, which tells the caller to
- * slice the sets it already has.
+ * slice the rows it already has.
  */
-function fetchPreviousSetsIfUncovered(
+function fetchPreviousIfUncovered<T>(
   userId: string,
   previousWindow: PreviousWindow | null,
   wideFrom: string | undefined,
-  fetchers: TrainingOverviewFetchers,
-): Promise<DistanceSet[] | undefined> {
+  fetchSlim: RangeFetcher<T[]>,
+): Promise<T[] | undefined> {
   if (previousWindow === null) return Promise.resolve(undefined);
   const coveredByWideFetch = wideFrom !== undefined && previousWindow.from >= wideFrom;
   if (coveredByWideFetch) return Promise.resolve(undefined);
-  return fetchers.slimExerciseSets(userId, previousWindow.from, previousWindow.to);
+  return fetchSlim(userId, previousWindow.from, previousWindow.to);
 }
 
-/** The previous window's sets: whatever was fetched for it, else the slice of
+/** The previous window's rows: whatever was fetched for it, else the slice of
  *  the wide fetch that falls inside it. */
-function resolvePreviousSets(
+function resolvePreviousRows<T extends { date: string }>(
   previousWindow: PreviousWindow | null,
-  fetched: DistanceSet[] | undefined,
-  wideSets: readonly ExerciseSetWithDate[],
-): DistanceSet[] | undefined {
+  fetched: T[] | undefined,
+  wideRows: readonly T[],
+): T[] | undefined {
   if (previousWindow === null) return undefined;
   return (
     fetched ??
-    wideSets.filter((set) => set.date >= previousWindow.from && set.date <= previousWindow.to)
+    wideRows.filter((row) => row.date >= previousWindow.from && row.date <= previousWindow.to)
   );
 }
 
@@ -199,14 +204,15 @@ export async function assembleTrainingOverview(
       ? [loadHistoryStart, loadCurrentDate]
       : [from, to];
 
-  const [wideWorkoutLogs, wideSets, previousWorkoutLogs, fetchedPreviousSets, user, loadTags] =
+  const [wideWorkoutLogs, wideSets, fetchedPreviousLogs, fetchedPreviousSets, user, loadTags] =
     await Promise.all([
       fetchers.workoutLogs(userId, wideFrom, wideTo),
       fetchers.exerciseSets(userId, wideFrom, wideTo),
-      previousWindow
-        ? fetchers.workoutLogs(userId, previousWindow.from, previousWindow.to)
-        : Promise.resolve(undefined),
-      fetchPreviousSetsIfUncovered(userId, previousWindow, wideFrom, fetchers),
+      // ⚡ Bolt: the logs follow the sets' rule. "Last 30 days" already holds its
+      // previous window in the 70-day fetch, so it runs no query for it; longer
+      // ranges read six columns instead of whole rows.
+      fetchPreviousIfUncovered(userId, previousWindow, wideFrom, fetchers.slimWorkoutLogs),
+      fetchPreviousIfUncovered(userId, previousWindow, wideFrom, fetchers.slimExerciseSets),
       userPromise,
       storage.analytics.getExerciseLoadTags(),
     ]);
@@ -248,7 +254,8 @@ export async function assembleTrainingOverview(
       : Promise.resolve(undefined),
   ]);
 
-  const previousExerciseSets = resolvePreviousSets(previousWindow, fetchedPreviousSets, wideSets);
+  const previousWorkoutLogs = resolvePreviousRows<PeriodStatsLog>(previousWindow, fetchedPreviousLogs, wideWorkoutLogs);
+  const previousExerciseSets = resolvePreviousRows<DistanceSet>(previousWindow, fetchedPreviousSets, wideSets);
 
   return calculateTrainingOverview(workoutLogs, allSets, previousWorkoutLogs, {
     // Pass the selected window through so rest weeks at either end of it are

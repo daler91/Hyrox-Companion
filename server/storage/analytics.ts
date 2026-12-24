@@ -29,6 +29,40 @@ export interface PlannedSessionForDate {
   planName: string | null;
 }
 
+/** One training log, reduced to what a period's headline stats read. */
+export type PeriodStatsLog = Pick<
+  WorkoutLog,
+  "date" | "focus" | "duration" | "rpe" | "compliancePct" | "planDayId"
+>;
+
+/**
+ * The training logs dated inside [from, to], as the six columns the training
+ * overview's previous-period stats read.
+ *
+ * ⚡ Bolt: the default 90-day view compares against the 90 days before it, and
+ * read every column of those logs (the wide text columns, the `device_activity`
+ * JSON snapshot) to produce one row of totals.
+ */
+async function getPeriodStatsLogs(userId: string, from?: string, to?: string): Promise<PeriodStatsLog[]> {
+  // Walks and yoga are not training: the overview's own onlyTraining rule.
+  const conditions: SQL[] = [eq(workoutLogs.userId, userId), eq(workoutLogs.countsAsTraining, true)];
+  if (from) conditions.push(gte(workoutLogs.date, from));
+  if (to) conditions.push(lte(workoutLogs.date, to));
+  return await db
+    .select({
+      date: workoutLogs.date,
+      focus: workoutLogs.focus,
+      duration: workoutLogs.duration,
+      rpe: workoutLogs.rpe,
+      compliancePct: workoutLogs.compliancePct,
+      planDayId: workoutLogs.planDayId,
+    })
+    .from(workoutLogs)
+    .where(and(...conditions))
+    .orderBy(desc(workoutLogs.date))
+    .limit(MAX_WORKOUT_LOGS_PER_QUERY);
+}
+
 /** One run log, reduced to what the run-pace personalisation reads. */
 export type RunPaceSample = Pick<WorkoutLog, "focus" | "avgSpeed" | "distanceMeters" | "duration">;
 
@@ -160,6 +194,9 @@ export class AnalyticsStorage {
 
     return logs;
   }
+
+  // Bound here for the same reason as getRunPaceSamples below.
+  readonly getPeriodStatsLogs = getPeriodStatsLogs;
 
   // Uses no instance state, so it is a module function bound here, as
   // CoachingStorage binds its own: storage.analytics.getRunPaceSamples() and

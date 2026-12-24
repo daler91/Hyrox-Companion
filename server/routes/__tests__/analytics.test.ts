@@ -7,7 +7,7 @@ import { env } from "../../env";
 import { calculateExerciseAnalytics, calculatePersonalRecords, calculateTrainingOverview } from "../../services/analyticsService";
 import { assembleTrainingSummary } from "../../services/trainingSummaryService";
 import { storage } from "../../storage";
-import analyticsRouter, { _cacheForTesting, _prCacheForTesting, _workoutLogCacheForTesting, addCalendarDays, validDate } from "../analytics";
+import analyticsRouter, { _cacheForTesting, _periodStatsLogCacheForTesting, _prCacheForTesting, _workoutLogCacheForTesting, addCalendarDays, validDate } from "../analytics";
 import { createTestApp, resetRouteTestState } from "./testUtils";
 
 vi.mock("../../clerkAuth", async () => (await import("./testUtils")).mockClerkAuthModule());
@@ -28,6 +28,7 @@ vi.mock("../../storage", () => ({
       getAllExerciseSetsWithDates: vi.fn(async () => []),
       getExerciseSetsForPersonalRecords: vi.fn(async () => []),
       getWorkoutLogsByDateRange: vi.fn(async () => []),
+      getPeriodStatsLogs: vi.fn(async () => []),
       getPlanDaysByDateRange: vi.fn(async () => []),
       // Denominator for "Avg Adherence" (audit H10). Defaults to 0 so the
       // existing cases, which have no plan, keep exercising the no-plan path.
@@ -79,6 +80,7 @@ describe("Analytics Routes", () => {
     _cacheForTesting.clear();
     _prCacheForTesting.clear();
     _workoutLogCacheForTesting.clear();
+    _periodStatsLogCacheForTesting.clear();
     vi.mocked(storage.users.getUser).mockResolvedValue({ weeklyGoal: 5 });
     vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
     app = createTestApp(analyticsRouter);
@@ -435,8 +437,13 @@ describe("Analytics Routes", () => {
       });
     });
 
-    it("fetches a same-length previous window when `from` is set", async () => {
-      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
+    it("slices a same-length previous window from the load window that covers it", async () => {
+      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
+        { id: "current", date: "2026-02-01" },
+        { id: "prev-last", date: "2026-01-31" },
+        { id: "prev-first", date: "2026-01-04" },
+        { id: "older", date: "2026-01-03" },
+      ] as never);
       vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview({
         previousStats: zeroStats,
@@ -451,13 +458,34 @@ describe("Analytics Routes", () => {
       // assembleTrainingOverview) — no call for the narrower "2026-02-01"
       // range appears here.
       // Previous window must end one day before 2026-02-01 and be 28 days long.
-      // That gives 2026-01-04 → 2026-01-31.
+      // That gives 2026-01-04 → 2026-01-31, inside the load window, so it costs
+      // no query of its own.
       const calls = vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mock.calls;
       const TRAINING_ONLY = { onlyTraining: true };
-      expect(calls).toContainEqual(["test_user_id", "2025-12-20", "2026-02-28", TRAINING_ONLY]);
-      expect(calls).toContainEqual(["test_user_id", "2026-01-04", "2026-01-31", TRAINING_ONLY]);
+      expect(calls).toEqual([["test_user_id", "2025-12-20", "2026-02-28", TRAINING_ONLY]]);
+      expect(storage.analytics.getPeriodStatsLogs).not.toHaveBeenCalled();
       // calculateTrainingOverview is invoked with the previous logs as the 3rd arg.
-      expect(vi.mocked(calculateTrainingOverview).mock.calls[0][2]).toEqual([]);
+      expect(vi.mocked(calculateTrainingOverview).mock.calls[0][2]).toEqual([
+        { id: "prev-last", date: "2026-01-31" },
+        { id: "prev-first", date: "2026-01-04" },
+      ]);
+    });
+
+    it("reads slim logs for a previous window the main fetch does not reach", async () => {
+      const previous = [{ date: "2026-01-10", focus: "Run", duration: 45, rpe: 6, compliancePct: 90, planDayId: "d1" }];
+      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getPeriodStatsLogs).mockResolvedValueOnce(previous as never);
+      vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview());
+
+      // 90 days, the page's default range.
+      await request(app).get("/api/v1/training-overview?from=2026-02-01&to=2026-05-01");
+
+      expect(storage.analytics.getWorkoutLogsByDateRange).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(storage.analytics.getPeriodStatsLogs).mock.calls).toEqual([
+        ["test_user_id", "2025-11-03", "2026-01-31"],
+      ]);
+      expect(vi.mocked(calculateTrainingOverview).mock.calls[0][2]).toEqual(previous);
     });
 
     it("skips the previous-window fetch when `from` is absent", async () => {
@@ -698,6 +726,7 @@ describe("Analytics date clamp uses the athlete's today, not the UTC date (C4)",
     _cacheForTesting.clear();
     _prCacheForTesting.clear();
     _workoutLogCacheForTesting.clear();
+    _periodStatsLogCacheForTesting.clear();
     // 22:00 UTC on the 2nd is already 08:00 on the 3rd in Sydney.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T22:00:00Z"));
@@ -750,12 +779,20 @@ describe("Analytics date clamp uses the athlete's today, not the UTC date (C4)",
   });
 
   it("measures the previous window back from the athlete's today when only 'from' is sent", async () => {
+    vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValueOnce([
+      { id: "current", date: "2026-09-04" },
+      { id: "last", date: "2026-09-03" },
+      { id: "first", date: "2026-08-05" },
+      { id: "older", date: "2026-08-04" },
+    ] as never);
     const response = await request(app).get("/api/v1/training-overview?from=2026-09-04");
 
     expect(response.status).toBe(200);
     // 2026-09-04..2026-10-03 is 30 days, so the previous window is the 30 before it.
-    expect(storage.analytics.getWorkoutLogsByDateRange).toHaveBeenCalledWith(
-      "test_user_id", "2026-08-05", "2026-09-03", { onlyTraining: true },
-    );
+    // The 70-day fetch covers it, so the window shows in which logs are kept.
+    expect(vi.mocked(calculateTrainingOverview).mock.calls[0][2]).toEqual([
+      { id: "last", date: "2026-09-03" },
+      { id: "first", date: "2026-08-05" },
+    ]);
   });
 });

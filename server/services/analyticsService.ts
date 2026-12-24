@@ -33,6 +33,7 @@ import {
 } from "@shared/unitConversion";
 
 import { calculateStreak } from "../routeUtils";
+import type { PeriodStatsLog } from "../storage/analytics";
 import type { LoggedExerciseSetWithDate, SlimLoggedExerciseSet } from "../storage/shared";
 import { getLocalDateStrSafe } from "../timezone";
 import { calculateBodySystemLoad } from "./trainingLoad/bodySystemLoad";
@@ -595,7 +596,7 @@ function accumulateRunningMeters(
  * trailing ones.
  */
 function buildWeeklySummaries(
-  workoutLogs: WorkoutLog[],
+  workoutLogs: readonly PeriodStatsLog[],
   period?: { from?: string; to?: string },
   exerciseSets: readonly DistanceSet[] = [],
   preferences: UnitPreferences = {},
@@ -964,7 +965,7 @@ export function computeAdherencePct(
 export function calculateTrainingOverview(
   workoutLogs: WorkoutLog[],
   exerciseSets: ExerciseSetWithDate[],
-  previousWorkoutLogs?: WorkoutLog[],
+  previousWorkoutLogs?: readonly PeriodStatsLog[],
   options: TrainingOverviewOptions = {},
 ): TrainingOverview {
   const {
