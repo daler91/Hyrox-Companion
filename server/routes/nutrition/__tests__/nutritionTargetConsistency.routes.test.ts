@@ -178,4 +178,43 @@ describe("a day's effective target is the same on /summary and /summary-range (C
     expect(wide.get(DAY)).toEqual(narrow.get(DAY));
     expect(wide.get(addDaysToISODate(DAY, -1))).toEqual(narrow.get(addDaysToISODate(DAY, -1)));
   });
+
+  // Load-only periodisation: only the day's own UTSS is read.
+  const LOAD_ONLY_TARGET = {
+    ...ADAPTIVE_TARGET,
+    id: "t0",
+    recoveryEnabled: false,
+    preloadCarbGramsPerUtss: 0,
+    phaseAware: false,
+  } as unknown as NutritionTarget;
+
+  it("reads the user row and the day's logs once for a load-only target on /summary", async () => {
+    vi.mocked(storage.nutrition.getCurrentTarget).mockResolvedValue(LOAD_ONLY_TARGET);
+
+    const day = await summaryTarget(buildApp(), addDaysToISODate(DAY, -1));
+
+    expect(day.utss).toBeGreaterThan(0);
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
+    expect(vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mock.calls).toHaveLength(1);
+  });
+
+  it("reads the user row once for an adaptive target on /summary", async () => {
+    await summaryTarget(buildApp(), DAY);
+
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
+  });
+
+  it("reads the user row once on /summary-range when both load fetches run", async () => {
+    // A load-only target followed by an adaptive one: the range needs the
+    // per-day UTSS and the full windows.
+    vi.mocked(storage.nutrition.listTargets).mockResolvedValue([
+      { ...ADAPTIVE_TARGET, effectiveFrom: DAY },
+      LOAD_ONLY_TARGET,
+    ] as never);
+
+    await rangeTargets(buildApp(), addDaysToISODate(DAY, -3), DAY);
+
+    expect(vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mock.calls).toHaveLength(2);
+    expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
+  });
 });
