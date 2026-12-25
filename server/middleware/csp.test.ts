@@ -1,4 +1,6 @@
-import type { Request, Response } from "express";
+import express, { type Request, type Response } from "express";
+import helmet from "helmet";
+import request from "supertest";
 import { describe, expect, it } from "vitest";
 
 import { buildCspDirectives } from "./csp";
@@ -6,6 +8,26 @@ import { buildCspDirectives } from "./csp";
 type ScriptSrcEntry = string | ((req: Request, res: Response) => string);
 
 describe("buildCspDirectives", () => {
+  // useDefaults: false, as in server/index.ts, so helmet fills nothing in.
+  it.each([true, false])(
+    "sends base-uri, form-action and object-src (isDev: %s)",
+    async (isDev) => {
+      const app = express();
+      app.use(
+        helmet({
+          contentSecurityPolicy: { useDefaults: false, directives: buildCspDirectives({ isDev }) },
+        }),
+      );
+      app.get("/", (_req, res) => res.send("ok"));
+
+      const policy = (await request(app).get("/")).headers["content-security-policy"].split(";");
+
+      expect(policy).toEqual(
+        expect.arrayContaining(["base-uri 'self'", "form-action 'self'", "object-src 'none'"]),
+      );
+    },
+  );
+
   describe("production", () => {
     const directives = buildCspDirectives({ isDev: false });
     const scriptSrc = directives.scriptSrc as ScriptSrcEntry[];

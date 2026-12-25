@@ -1,3 +1,8 @@
+## 2026-12-25 - `useDefaults: false` Drops the CSP Directives That Have No Fallback
+**Vulnerability:** The app's CSP sent no `base-uri`, `form-action` or `object-src`. `base-uri` and `form-action` never fall back to `default-src`, so both were unrestricted despite the nonce-based `script-src`.
+**Learning:** `server/index.ts` passes `useDefaults: false` so `buildCspDirectives` is the whole policy. That also removes the helmet defaults nobody listed, and the unit tests only checked directives that were present. Separately, a request `maxLength` cap on plan-day text has been proposed and closed unmerged three times (#2310, #2344, #2410); the OpenAPI breaking-change gate flags it each time.
+**Prevention:** When editing `csp.ts`, compare it with `helmet.contentSecurityPolicy.getDefaultDirectives()` and assert on the emitted header. Don't re-propose the plan-day cap without the owner asking for it.
+
 ## 2026-12-11 - CSV Formula Guard Only Sees Line One: Quoting Must Cover Every Row Break
 **Vulnerability:** `exportService.ts`'s `escapeCsv` quoted values containing `,` `\n` `"` but not a bare `\r`. Spreadsheet apps treat a lone CR as a row break, so an unquoted `ok\r=cmd|...` split into a new row whose first cell was a live formula — the 2026-06-17 fix only inspects the first character of the whole value.
 **Learning:** Formula-prefix escaping and field quoting are two halves of one defence: the prefix check is only sound if quoting guarantees each value stays one cell. Any character a parser reads as a line break (CR, LF) is a second "start of cell" the prefix check never sees.
