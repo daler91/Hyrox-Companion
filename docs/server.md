@@ -141,6 +141,7 @@ Helmet is configured with the application's full Content-Security-Policy via `bu
 
 - `img-src` includes `blob:`, so photo previews built with `URL.createObjectURL` render (a `blob:` URL never matches `'self'`)
 - `style-src` keeps `'unsafe-inline'`: Recharts injects `<style>` tags and Radix UI sets inline `style` attributes
+- `base-uri 'self'`, `form-action 'self'` and `object-src 'none'`: helmet's defaults, listed explicitly because `useDefaults` is `false`. The first two never fall back to `default-src`
 - `frame-ancestors 'none'`, and `upgrade-insecure-requests` in production only
 - `strictTransportSecurity`: one year (`maxAge: 31536000`), `includeSubDomains`, `preload`
 - `crossOriginEmbedderPolicy: false`

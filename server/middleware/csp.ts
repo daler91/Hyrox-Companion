@@ -58,6 +58,14 @@ export function buildCspDirectives({ isDev }: { isDev: boolean }): CspDirectives
     ],
     frameSrc: ["'self'", ...CLERK_DOMAINS, CLOUDFLARE_TURNSTILE],
     frameAncestors: ["'none'"],
+    // 🛡️ Sentinel: helmet's own defaults are off (useDefaults: false in
+    // server/index.ts), so these must be listed here. base-uri and form-action
+    // never fall back to default-src: left out, injected markup could point
+    // <base> or a <form> at another origin. 'self' covers the unsubscribe page's
+    // form and is what Clerk documents for form-action.
+    baseUri: ["'self'"],
+    formAction: ["'self'"],
+    objectSrc: ["'none'"],
     workerSrc: ["'self'", "blob:"],
     // Defense-in-depth: upgrade any stray http:// subresource to https in
     // production (HSTS already forces the top-level navigation over TLS).
