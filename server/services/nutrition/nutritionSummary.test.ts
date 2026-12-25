@@ -13,7 +13,7 @@ vi.mock("../../storage", () => ({
     },
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
-      getAllExerciseSetsWithDates: vi.fn(),
+      getTrainingLoadSets: vi.fn(),
       getExerciseLoadTags: vi.fn(),
     },
   },
@@ -39,7 +39,7 @@ describe("buildNutritionSummary micronutrients", () => {
     vi.mocked(storage.users).getUser.mockResolvedValue({ userTimezone: "UTC" } as never);
     vi.mocked(storage.nutrition).getCurrentTarget.mockResolvedValue(NO_TARGET);
     vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([]);
-    vi.mocked(storage.analytics).getAllExerciseSetsWithDates.mockResolvedValue([]);
+    vi.mocked(storage.analytics).getTrainingLoadSets.mockResolvedValue([]);
     vi.mocked(storage.analytics).getExerciseLoadTags.mockResolvedValue([]);
   });
 

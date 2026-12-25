@@ -22,7 +22,7 @@ vi.mock("../../../storage", async () =>
     users: ["getUser"],
     analytics: [
       "getWorkoutLogsByDateRange",
-      "getAllExerciseSetsWithDates",
+      "getTrainingLoadSets",
       "getExerciseLoadTags",
       "getPlannedDaysForDate",
     ],
@@ -103,7 +103,7 @@ describe("a day's effective target is the same on /summary and /summary-range (C
     vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockImplementation((_userId, from, to) =>
       Promise.resolve(LOGS.filter((log) => (!from || log.date >= from) && (!to || log.date <= to))),
     );
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+    vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
     vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
     vi.mocked(storage.analytics.getPlannedDaysForDate).mockResolvedValue([]);
     vi.mocked(storage.nutrition.getCurrentTarget).mockResolvedValue(ADAPTIVE_TARGET);
