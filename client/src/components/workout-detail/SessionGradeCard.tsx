@@ -48,7 +48,11 @@ export function SessionGradeView({
         <Badge variant="outline" className="font-normal">
           {getPurposeLabel(grade.purpose)}
         </Badge>
-        <GradeVerdictBadge intent={grade.intent} verdict={grade.verdict} testId="session-grade-verdict" />
+        <GradeVerdictBadge
+          intent={grade.intent}
+          verdict={grade.verdict}
+          testId="session-grade-verdict"
+        />
       </div>
       <p className="text-sm font-medium">{grade.headline}</p>
       {grade.evidence.length > 0 ? (
@@ -69,7 +73,10 @@ export function SessionGradeView({
         </dl>
       ) : null}
       {grade.ungradeableReason === "no_targets" ? (
-        <Link href="/settings?tab=training" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+        <Link
+          href="/settings?tab=training"
+          className="rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Add your max heart rate in Settings
         </Link>
       ) : null}
@@ -91,7 +98,11 @@ export function SessionGradeCard({
   const grade = data?.grade;
   if (!grade) return null;
   return (
-    <DetailSection title="Did it do its job?" icon={Target} testId={`session-grade-card-${grade.workoutLogId}`}>
+    <DetailSection
+      title="Did it do its job?"
+      icon={Target}
+      testId={`session-grade-card-${grade.workoutLogId}`}
+    >
       <SessionGradeView grade={grade} distanceUnit={distanceUnit} />
     </DetailSection>
   );
