@@ -19,7 +19,7 @@ vi.mock("../../../storage", async () =>
     analytics: ["getWorkoutLogsByDateRange", "getPlannedDaysForDate"],
     nutrition: [
       "listEntriesWithFoodForDate",
-      "listEntriesWithFoodForDateRange",
+      "listEntryMacrosForDateRange",
       "getCurrentTarget",
       "listTargets",
       "createTarget",
@@ -55,7 +55,7 @@ describe("impossible calendar dates are a 400 on every nutrition date input (C49
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ code: "VALIDATION_ERROR" });
     expect(storage.nutrition.listEntriesWithFoodForDate).not.toHaveBeenCalled();
-    expect(storage.nutrition.listEntriesWithFoodForDateRange).not.toHaveBeenCalled();
+    expect(storage.nutrition.listEntryMacrosForDateRange).not.toHaveBeenCalled();
   });
 
   it("rejects an impossible effectiveFrom on a target or a meal target", async () => {
@@ -130,7 +130,7 @@ describe("an unrecognisable stored timezone reads as UTC", () => {
     app = createTestApp(router);
     vi.mocked(storage.users.getUser).mockResolvedValue({ userTimezone: "Mars/Olympus_Mons" } as never);
     vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([]);
-    vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
+    vi.mocked(storage.nutrition.listEntryMacrosForDateRange).mockResolvedValue([]);
     vi.mocked(storage.nutrition.repeatDay).mockResolvedValue(1);
   });
 

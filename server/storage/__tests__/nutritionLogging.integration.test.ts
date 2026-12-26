@@ -3,6 +3,8 @@ import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "../../db";
+import { buildBlockView } from "../../services/nutrition/blockView";
+import { buildFuellingRange } from "../../services/nutrition/fuellingRange";
 import { storage } from "../index";
 import { RECIPE_FOOD_DELETE_CONFLICT, SHARED_FOOD_EDIT_CONFLICT } from "../nutritionFoods";
 import { RECIPE_IN_RECIPE_CONFLICT, SHARED_RECIPE_EDIT_CONFLICT } from "../nutritionRecipes";
@@ -92,6 +94,43 @@ describe("NutritionStorage (real Postgres)", () => {
       expect(await storage.nutrition.updateLogEntry(ALICE, entry.id, { quantityG: 120 })).toMatchObject({ quantityG: 120 });
       expect(await storage.nutrition.deleteLogEntry(ALICE, entry.id)).toBe(true);
       expect(await storage.nutrition.listEntriesWithFoodForDate(ALICE, DAY)).toEqual([]);
+    });
+  });
+
+  describe("macros over a date range", () => {
+    it("gives the range views the same days as the full join, from only the columns they read", async () => {
+      const oats = await seedCustomFood(ALICE, "Oats", {
+        caloriesPer100g: 389, proteinPer100g: 16.9, carbPer100g: 66.3, fatPer100g: 6.9, fiberPer100g: 10.6,
+        micros: { iron_mg: 4.7 },
+      });
+      // No published energy: calories are derived from the macros.
+      const noEnergy = await seedCustomFood(ALICE, "No energy", {
+        caloriesPer100g: null, proteinPer100g: 25, carbPer100g: 60, fatPer100g: 10, fiberPer100g: null,
+      });
+      // Every macro unknown: the entry must still come back, with a food to scale.
+      const unknown = await seedCustomFood(ALICE, "Unknown", {
+        caloriesPer100g: null, proteinPer100g: null, carbPer100g: null, fatPer100g: null, fiberPer100g: null,
+      });
+      const log = (userId: string, foodId: string, logDate: string, mealType: "breakfast" | "post_workout") =>
+        storage.nutrition.createLogEntry(userId, {
+          foodId, quantityG: 83, mealType, loggedAt: new Date(`${logDate}T07:30:00Z`), logDate,
+        });
+      await log(ALICE, oats.id, "2026-08-14", "breakfast");
+      await log(ALICE, oats.id, DAY, "breakfast");
+      await log(ALICE, noEnergy.id, DAY, "post_workout");
+      await log(ALICE, unknown.id, "2026-08-17", "breakfast");
+      await log(ALICE, oats.id, "2026-08-18", "breakfast");
+      await log(BOB, oats.id, DAY, "breakfast");
+
+      const range = { from: DAY, to: "2026-08-17" };
+      const slim = await storage.nutrition.listEntryMacrosForDateRange(ALICE, range.from, range.to);
+      const full = await storage.nutrition.listEntriesWithFoodForDateRange(ALICE, range.from, range.to);
+
+      expect(slim.map((row) => row.logDate)).toEqual([DAY, DAY, "2026-08-17"]);
+      expect(Object.keys(slim[0]).sort()).toEqual(["food", "logDate", "mealType", "quantityG"]);
+      expect(slim[0].food).not.toHaveProperty("micros");
+      expect(buildBlockView(slim, [], range)).toEqual(buildBlockView(full, [], range));
+      expect(buildFuellingRange(slim, [], [], range)).toEqual(buildFuellingRange(full, [], [], range));
     });
   });
 

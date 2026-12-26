@@ -41,6 +41,7 @@ import {
   listEntriesWithFoodForDate,
   listEntriesWithFoodForDateRange,
   listEntriesWithFoodInWindow,
+  listEntryMacrosForDateRange,
   repeatDay,
   updateLogEntry,
 } from "./nutritionLogs";
@@ -92,6 +93,7 @@ export class NutritionStorage {
   readonly hasEntriesSince = hasEntriesSince;
   readonly listEntriesWithFoodInWindow = listEntriesWithFoodInWindow;
   readonly listEntriesWithFoodForDateRange = listEntriesWithFoodForDateRange;
+  readonly listEntryMacrosForDateRange = listEntryMacrosForDateRange;
   readonly updateLogEntry = updateLogEntry;
   readonly deleteLogEntry = deleteLogEntry;
   readonly repeatDay = repeatDay;

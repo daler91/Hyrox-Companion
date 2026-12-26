@@ -75,7 +75,7 @@ vi.mock("../../../storage", () => ({
       getVisibleFoodsByIds: vi.fn(),
       listEntriesWithFoodForDate: vi.fn(),
       listEntriesWithFoodInWindow: vi.fn(),
-      listEntriesWithFoodForDateRange: vi.fn(),
+      listEntryMacrosForDateRange: vi.fn(),
       updateLogEntry: vi.fn(),
       deleteLogEntry: vi.fn(),
       repeatDay: vi.fn(),
@@ -740,7 +740,7 @@ describe("nutrition routes", () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
       vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
-      vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
+      vi.mocked(storage.nutrition.listEntryMacrosForDateRange).mockResolvedValue([]);
       vi.mocked(storage.nutrition.listTargets).mockResolvedValue([]);
     });
 
@@ -774,7 +774,7 @@ describe("nutrition routes", () => {
     });
 
     it("merges intake and training load into zero-filled daily points", async () => {
-      vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([
+      vi.mocked(storage.nutrition.listEntryMacrosForDateRange).mockResolvedValue([
         makeLogRow(
           {
             userId: "test_user",
@@ -792,7 +792,7 @@ describe("nutrition routes", () => {
       expect(res.body.points).toHaveLength(3);
       const jun2 = res.body.points.find((p: { date: string }) => p.date === "2026-06-02");
       expect(jun2).toMatchObject({ calories: 100, protein: 10, utss: 0 });
-      expect(storage.nutrition.listEntriesWithFoodForDateRange).toHaveBeenCalledWith(
+      expect(storage.nutrition.listEntryMacrosForDateRange).toHaveBeenCalledWith(
         "test_user", "2026-06-01", "2026-06-03",
       );
     });
@@ -1049,7 +1049,7 @@ describe.each(["/api/v1/nutrition/block", "/api/v1/nutrition/summary-range"])(
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
       vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
-      vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
+      vi.mocked(storage.nutrition.listEntryMacrosForDateRange).mockResolvedValue([]);
       vi.mocked(storage.nutrition.listTargets).mockResolvedValue([]);
     });
 
@@ -1080,7 +1080,7 @@ describe.each(["/api/v1/nutrition/block", "/api/v1/nutrition/summary-range"])(
       const res = await request(app).get(`${path}?${query}`);
       expect(res.status).toBe(400);
       expect(res.body).toMatchObject({ code: "VALIDATION_ERROR", details: { issues: expect.any(Array) } });
-      expect(storage.nutrition.listEntriesWithFoodForDateRange).not.toHaveBeenCalled();
+      expect(storage.nutrition.listEntryMacrosForDateRange).not.toHaveBeenCalled();
       expect(storage.analytics.getWorkoutLogsByDateRange).not.toHaveBeenCalled();
     });
 
@@ -1093,7 +1093,7 @@ describe.each(["/api/v1/nutrition/block", "/api/v1/nutrition/summary-range"])(
       it.each(overCap)("400s on %s before reading anything", async (_label, query) => {
         const res = await request(app).get(`${path}?${query}`);
         expect(res.status).toBe(400);
-        expect(storage.nutrition.listEntriesWithFoodForDateRange).not.toHaveBeenCalled();
+        expect(storage.nutrition.listEntryMacrosForDateRange).not.toHaveBeenCalled();
       });
     } else {
       it.each(overCap)("narrows %s to the cap instead of refusing it", async (_label, query) => {
@@ -1108,7 +1108,7 @@ describe.each(["/api/v1/nutrition/block", "/api/v1/nutrition/summary-range"])(
         expect(res.status).toBe(200);
         const half = (NUTRITION_RANGE_MAX_DAYS - 1) / 2;
         expect(res.body).toMatchObject({ from: addDaysToISODate(today, -half), to: addDaysToISODate(today, half) });
-        expect(storage.nutrition.listEntriesWithFoodForDateRange).toHaveBeenCalledWith(
+        expect(storage.nutrition.listEntryMacrosForDateRange).toHaveBeenCalledWith(
           expect.any(String),
           addDaysToISODate(today, -half),
           addDaysToISODate(today, half),

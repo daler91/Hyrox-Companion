@@ -1,4 +1,10 @@
-import { addInto, emptyTotals, roundMacros, scaleNutrition } from "@shared/nutritionScaling";
+import {
+  addInto,
+  emptyTotals,
+  type Per100gMacros,
+  roundMacros,
+  scaleNutrition,
+} from "@shared/nutritionScaling";
 import {
   type DailySummaryResponse,
   type Food,
@@ -22,6 +28,15 @@ const PER_100G = 100;
 
 /** A log entry with its joined food row — the shape the storage layer returns. */
 export type LogEntryWithFood = FoodLogEntry & { food: Food };
+
+/**
+ * The part of a joined log entry the per-day range views read (block view,
+ * fuelling range): the day, the meal and what the macros scale from. Any
+ * LogEntryWithFood fits it too.
+ */
+export type LogEntryMacros = Pick<FoodLogEntry, "logDate" | "mealType" | "quantityG"> & {
+  food: Per100gMacros;
+};
 
 // The scaling rule itself now lives in `@shared/nutritionScaling` so the CLIENT
 // can apply it too. It used to be here alone, which left the client scaling
@@ -68,7 +83,9 @@ export function toEntryWithNutrition(row: LogEntryWithFood): FoodLogEntryWithNut
 }
 
 /** Raw (unrounded) macro sum over a set of entries — accumulate, then round once. */
-export function sumNutrition(rows: LogEntryWithFood[]): NutritionMacroTotals {
+export function sumNutrition(
+  rows: Pick<LogEntryMacros, "quantityG" | "food">[],
+): NutritionMacroTotals {
   const totals = emptyTotals();
   for (const row of rows) addInto(totals, scaleNutrition(row.food, row.quantityG));
   return totals;
@@ -76,8 +93,10 @@ export function sumNutrition(rows: LogEntryWithFood[]): NutritionMacroTotals {
 
 /** Group joined entries by their user-local `logDate` — the shared per-day bucket
  *  used by the block view and the fuelling range. */
-export function groupByLogDate(rows: LogEntryWithFood[]): Map<string, LogEntryWithFood[]> {
-  const byDate = new Map<string, LogEntryWithFood[]>();
+export function groupByLogDate<T extends { logDate: string }>(
+  rows: readonly T[],
+): Map<string, T[]> {
+  const byDate = new Map<string, T[]>();
   for (const row of rows) {
     const bucket = byDate.get(row.logDate);
     if (bucket) bucket.push(row);

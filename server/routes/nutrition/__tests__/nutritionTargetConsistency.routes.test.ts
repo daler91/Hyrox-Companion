@@ -30,7 +30,7 @@ vi.mock("../../../storage", async () =>
       "getCurrentTarget",
       "listTargets",
       "listEntriesWithFoodForDate",
-      "listEntriesWithFoodForDateRange",
+      "listEntryMacrosForDateRange",
       "getMealTargetOverrides",
     ],
     timeline: ["getUpcomingPlannedDays"],
@@ -109,7 +109,7 @@ describe("a day's effective target is the same on /summary and /summary-range (C
     vi.mocked(storage.nutrition.getCurrentTarget).mockResolvedValue(ADAPTIVE_TARGET);
     vi.mocked(storage.nutrition.listTargets).mockResolvedValue([ADAPTIVE_TARGET] as never);
     vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([]);
-    vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
+    vi.mocked(storage.nutrition.listEntryMacrosForDateRange).mockResolvedValue([]);
     vi.mocked(storage.nutrition.getMealTargetOverrides).mockResolvedValue(new Map() as never);
     // A big session the day after DAY, to pre-load for.
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([

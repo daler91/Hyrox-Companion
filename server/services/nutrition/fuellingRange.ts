@@ -7,7 +7,7 @@ import {
 import type { BlockViewPoint, EffectiveTargetSummary, FuellingDayPoint, NutritionTarget } from "@shared/schema";
 
 import { type DailyUtss, eachDate, toUtssByDate } from "./blockView";
-import { groupByLogDate, type LogEntryWithFood, roundMacros, sumNutrition } from "./rollup";
+import { groupByLogDate, type LogEntryMacros, roundMacros, sumNutrition } from "./rollup";
 
 /**
  * Build a resolver for "the target version effective on `date`" — the latest
@@ -232,7 +232,7 @@ export function decorateBlockPointsWithOutcomes(
  * the windowing + target-resolution rules are unit-testable.
  */
 export function buildFuellingRange(
-  rows: LogEntryWithFood[],
+  rows: LogEntryMacros[],
   dailyLoads: ReadonlyArray<DailyUtss>,
   targets: NutritionTarget[],
   range: { from: string; to: string },

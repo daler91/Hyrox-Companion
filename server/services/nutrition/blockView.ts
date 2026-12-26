@@ -1,7 +1,7 @@
 import { round1 } from "@shared/numeric";
 import type { BlockViewPoint } from "@shared/schema";
 
-import { groupByLogDate, type LogEntryWithFood, roundMacros, sumNutrition } from "./rollup";
+import { groupByLogDate, type LogEntryMacros, roundMacros, sumNutrition } from "./rollup";
 
 interface DateRange {
   from: string;
@@ -43,7 +43,7 @@ export function toUtssByDate(dailyLoads: ReadonlyArray<DailyUtss>): Map<string, 
  * no intake / no training), ascending by date. Pure and DB-free.
  */
 export function buildBlockView(
-  rows: LogEntryWithFood[],
+  rows: LogEntryMacros[],
   dailyLoads: ReadonlyArray<DailyUtss>,
   range: DateRange,
 ): BlockViewPoint[] {

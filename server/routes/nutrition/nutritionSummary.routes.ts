@@ -335,7 +335,7 @@ async function buildDecoratedBlockPoints(
   to: string,
 ): Promise<BlockViewResponse["points"]> {
   const [rows, training, targets] = await Promise.all([
-    storage.nutrition.listEntriesWithFoodForDateRange(userId, from, to),
+    storage.nutrition.listEntryMacrosForDateRange(userId, from, to),
     fetchDailyTraining(userId, from, to),
     storage.nutrition.listTargets(userId),
   ]);
@@ -508,7 +508,7 @@ export function registerNutritionSummaryRoutes(router: Router): void {
       const targets = await storage.nutrition.listTargets(userId);
       const needs = rangeLoadNeeds(targets, { from, to });
       const [rows, dailyLoads, windows] = await Promise.all([
-        storage.nutrition.listEntriesWithFoodForDateRange(userId, from, to),
+        storage.nutrition.listEntryMacrosForDateRange(userId, from, to),
         needs.dayUtss ? fetchDailyUtss(userId, from, to, { user }) : Promise.resolve<DailyUtss[]>([]),
         // Reads nothing when no day's target is adaptive.
         fetchTrainingLoadWindows(userId, needs.windowDates, { includeFuture: needs.includeFuture, user }),

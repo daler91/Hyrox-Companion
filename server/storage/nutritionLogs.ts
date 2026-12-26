@@ -23,7 +23,7 @@ import {
 } from "drizzle-orm";
 
 import { db, type DbExecutor } from "../db";
-import { type LogEntryWithFood } from "../services/nutrition/rollup";
+import { type LogEntryMacros, type LogEntryWithFood } from "../services/nutrition/rollup";
 import { type CreateLogEntryData, type UpdateLogEntryPatch } from "./nutritionShared";
 
 
@@ -155,8 +155,8 @@ export async function listEntriesWithFoodInWindow(
 
 /**
  * Entries joined to foods whose local `logDate` falls within [fromDate, toDate],
- * ordered by day then time. Backs the block view's daily macro totals (FR-3.3;
- * served by idx_food_log_entries_user_log_date).
+ * ordered by day then time. Backs the nutrition summary, which needs the foods'
+ * micros; for per-day macro totals use listEntryMacrosForDateRange.
  */
 export async function listEntriesWithFoodForDateRange(
   userId: string,
@@ -176,6 +176,46 @@ export async function listEntriesWithFoodForDateRange(
     )
     .orderBy(asc(foodLogEntries.logDate), asc(foodLogEntries.loggedAt));
   return rows.map((r) => ({ ...r.entry, food: r.food }));
+}
+
+
+/**
+ * The macros of the entries dated within [fromDate, toDate], ordered like
+ * listEntriesWithFoodForDateRange. Backs the block view's daily totals (FR-3.3)
+ * and the Timeline's fuelling chips; served by idx_food_log_entries_user_log_date.
+ *
+ * ⚡ Bolt: reads the 8 columns those views use. The full join repeats each
+ * food's `micros` JSON (dozens of keys for a USDA food) and the entry's
+ * `raw_input` text on every row, for ranges of up to NUTRITION_RANGE_MAX_DAYS.
+ */
+export async function listEntryMacrosForDateRange(
+  userId: string,
+  fromDate: string,
+  toDate: string,
+): Promise<LogEntryMacros[]> {
+  return await db
+    .select({
+      logDate: foodLogEntries.logDate,
+      mealType: foodLogEntries.mealType,
+      quantityG: foodLogEntries.quantityG,
+      food: {
+        caloriesPer100g: foods.caloriesPer100g,
+        proteinPer100g: foods.proteinPer100g,
+        carbPer100g: foods.carbPer100g,
+        fatPer100g: foods.fatPer100g,
+        fiberPer100g: foods.fiberPer100g,
+      },
+    })
+    .from(foodLogEntries)
+    .innerJoin(foods, eq(foodLogEntries.foodId, foods.id))
+    .where(
+      and(
+        eq(foodLogEntries.userId, userId),
+        gte(foodLogEntries.logDate, fromDate),
+        lte(foodLogEntries.logDate, toDate),
+      ),
+    )
+    .orderBy(asc(foodLogEntries.logDate), asc(foodLogEntries.loggedAt));
 }
 
 

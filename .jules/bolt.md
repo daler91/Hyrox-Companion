@@ -383,3 +383,8 @@ A scripted sweep of all 40 `pgTable`s in `shared/schema/tables.ts` (pair up ever
 
 **Learning:** `fetchLoadHistory` read the user row itself, so every periodised target repeated the route's own read: 2 `users` queries on `/nutrition/summary`, and up to 3 on `/nutrition/summary-range` (the Timeline chips), where `getUserTimezone` hid the first read and a range spanning a load-only and an adaptive target runs both load fetches. A helper that returns one field of a row (`getUserTimezone`) discards the row its caller's next step needs. The loader for the day's logs is only safe to pass to `fetchDailyUtss(day, day)`: an adaptive window reads a longer span, so `fetchTrainingLoadWindow` accepts the user row but not the logs.
 **Action:** Grep `getUserTimezone(` call sites for a later service call that reads the user again. `/nutrition/block` without `to` still reads it twice (timezone, then `fetchDailyTraining`).
+
+## 2026-12-26 - Nutrition range views joined every logged entry to its whole `foods` row
+
+**Learning:** `listEntriesWithFoodForDateRange` selects both whole tables, so each entry carries a fresh copy of its food's `micros` JSON and its own `raw_input`. `/nutrition/summary-range` (the Timeline fuelling chips) and `/nutrition/block` only total five macros per day, over ranges of up to 731 days. The calculators' `LogEntryWithFood[]` parameters hid that: narrowing them to a `LogEntryMacros` pick made the compiler list what they read, and the wide type still fits. `buildNutritionSummary` keeps the full read because it reports micros.
+**Action:** To check whether a wide read is needed, narrow the consumer's parameter type first and let `pnpm check` find the fields in use.

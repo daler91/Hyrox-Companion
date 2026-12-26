@@ -36,6 +36,7 @@ const EXPECTED_METHODS: Record<string, readonly string[]> = {
     "hasEntriesSince",
     "listEntriesWithFoodInWindow",
     "listEntriesWithFoodForDateRange",
+    "listEntryMacrosForDateRange",
     "updateLogEntry",
     "deleteLogEntry",
     "repeatDay",
