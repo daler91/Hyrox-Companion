@@ -180,6 +180,9 @@ public fun calculateNutritionTarget(input: NutritionTargetInput): NutritionTarge
 /** The placeholder reference when the athlete has no training history (audit C6). */
 private const val ASSUMED_REFERENCE_UTSS = 50.0
 
+/** `REBASE_ROUNDING`: room for the one-decimal rounding a re-based knob went through. */
+private const val REBASE_ROUNDING = 0.1 + 1e-9
+
 /** A near-zero typical load can't blow up the slope. */
 private const val MIN_REFERENCE_UTSS = 25.0
 private const val DEFAULT_RECOVERY_PROTEIN_BUMP_FRAC = 0.15
@@ -285,10 +288,30 @@ public fun carryPeriodizationForward(current: StoredPeriodization, carbG: Double
 )
 
 /**
+ * `usesAssumedReference`: whether [saved] still scales from the placeholder
+ * reference, saved while the athlete had no training history. Told by the
+ * values themselves, as neither editor lets them be typed: the placeholder with
+ * its own default rates. Rates that are not its defaults were chosen, and stay.
+ */
+public fun usesAssumedReference(saved: StoredPeriodization?): Boolean {
+    val settings = saved?.settings?.takeIf { it.periodizationEnabled && it.referenceUtss == ASSUMED_REFERENCE_UTSS }
+        ?: return false
+    // With no baseline to compare against, the rates are not carried forward either.
+    val assumed = saved.carbG?.takeIf { it > 0 }?.let { defaultPeriodizationConfig(it, null) }
+    return assumed == null ||
+        isDefaultRate(settings.carbGramsPerUtss, assumed.carbGramsPerUtss) &&
+        isDefaultRate(settings.preloadCarbGramsPerUtss, assumed.preloadCarbGramsPerUtss)
+}
+
+private fun isDefaultRate(rate: Double?, expected: Double): Boolean = rate == null || abs(rate - expected) <= REBASE_ROUNDING
+
+/**
  * `nextPeriodizationSettings`: the columns for a new target version — the
  * athlete's choice, with the current version's calibration carried forward
  * (re-based onto the new carb baseline) and the baseline's defaults where
- * there is none.
+ * there is none. The assumed reference is no calibration
+ * ([usesAssumedReference]): it and its rates give way to the athlete's own
+ * typical load as soon as there is one.
  */
 public fun nextPeriodizationSettings(
     current: StoredPeriodization?,
@@ -300,8 +323,10 @@ public fun nextPeriodizationSettings(
     val cfg = defaultPeriodizationConfig(baselineCarbG, recentAvgDailyUtss)
     val ratio = current?.carbG?.takeIf { it > 0 }?.let { baselineCarbG / it }
     val saved = current?.settings
+    // The rates that follow from the reference are carried forward only with it.
+    val carried = saved?.takeUnless { usesAssumedReference(current) }
     // The reference and slope are kept only from a version that was periodised.
-    val calibrated = saved?.takeIf { it.periodizationEnabled }
+    val calibrated = carried?.takeIf { it.periodizationEnabled }
     val adaptive = choice.recoveryEnabled || choice.phaseAware
     return PeriodizationSettings(
         periodizationEnabled = true,
@@ -309,7 +334,7 @@ public fun nextPeriodizationSettings(
         carbGramsPerUtss = rebased(calibrated?.carbGramsPerUtss, ratio, cfg.carbGramsPerUtss),
         recoveryEnabled = choice.recoveryEnabled,
         recoveryProteinBumpFrac = if (adaptive) saved?.recoveryProteinBumpFrac ?: cfg.recoveryProteinBumpFrac else null,
-        preloadCarbGramsPerUtss = if (adaptive) rebased(saved?.preloadCarbGramsPerUtss, ratio, cfg.preloadCarbGramsPerUtss) else null,
+        preloadCarbGramsPerUtss = if (adaptive) rebased(carried?.preloadCarbGramsPerUtss, ratio, cfg.preloadCarbGramsPerUtss) else null,
         preloadDaysAhead = if (adaptive) saved?.preloadDaysAhead ?: cfg.preloadDaysAhead else null,
         phaseAware = choice.phaseAware,
         maxCarbDeltaG = if (adaptive) rebased(saved?.maxCarbDeltaG, ratio, cfg.maxCarbDeltaG) else null,

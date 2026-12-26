@@ -698,12 +698,47 @@ function rebased(stored: number | null | undefined, ratio: number | null, fallba
   return ratio === 1 ? stored : round1(stored * ratio);
 }
 
+/** Room for the one-decimal rounding a re-based knob went through. */
+const REBASE_ROUNDING = 0.1 + 1e-9;
+
+/**
+ * Whether a saved version still scales from the ASSUMED_REFERENCE_UTSS
+ * placeholder, saved while the athlete had no training history. It is not a
+ * calibration, so a new version must not carry it forward as one.
+ *
+ * Read from the values themselves: neither targets editor lets the reference or
+ * the rates be typed, so the placeholder with its own default rates is what a
+ * save without history left. Rates that are not its defaults were chosen, and
+ * stay. A measured average of exactly the placeholder reads the same, and is
+ * then only measured again.
+ */
+export function usesAssumedReference(saved: StoredPeriodization | null): boolean {
+  if (saved?.periodizationEnabled !== true) return false;
+  if (saved.referenceUtss !== ASSUMED_REFERENCE_UTSS) return false;
+  // With no baseline to compare against, the rates are not carried forward either.
+  if (saved.carbG == null || saved.carbG <= 0) return true;
+  const assumed = defaultPeriodizationConfig(saved.carbG, null);
+  const isDefault = (rate: number | null, expected: number) =>
+    rate == null || Math.abs(rate - expected) <= REBASE_ROUNDING;
+  return (
+    isDefault(saved.carbGramsPerUtss, assumed.carbGramsPerUtss) &&
+    isDefault(saved.preloadCarbGramsPerUtss, assumed.preloadCarbGramsPerUtss)
+  );
+}
+
 /**
  * The periodisation columns for a new target version: the athlete's choice,
  * with the current version's calibration carried forward (re-based onto the
- * new carb baseline) and the baseline's defaults where there is none. Shared by
- * the targets dialog and the onboarding fuelling step so both save the same
- * thing.
+ * new carb baseline) and the baseline's defaults where there is none. The
+ * assumed reference is no calibration (usesAssumedReference): it gives way to
+ * the athlete's own typical load, and the rates derived from it with it, as
+ * soon as there is one. It used to be carried forward like a measured one, so
+ * re-opening the editor after a few sessions, as it asks, changed nothing: an
+ * athlete averaging 30 stayed on 50, and their average day read 280 g of a
+ * 350 g baseline.
+ *
+ * Shared by the targets dialog and the onboarding fuelling step so both save
+ * the same thing.
  */
 export function nextPeriodizationSettings(
   current: StoredPeriodization | null,
@@ -727,8 +762,10 @@ export function nextPeriodizationSettings(
   }
   const cfg = defaultPeriodizationConfig(baselineCarbG, recentAvgDailyUtss);
   const ratio = baselineRatio(current?.carbG, baselineCarbG);
+  // The rates that follow from the reference are carried forward only with it.
+  const carried = usesAssumedReference(current) ? null : current;
   // The reference and slope are kept only from a version that was periodised.
-  const calibrated = current?.periodizationEnabled === true ? current : null;
+  const calibrated = carried?.periodizationEnabled === true ? carried : null;
   const adaptive = choice.recoveryEnabled || choice.phaseAware;
   return {
     periodizationEnabled: true,
@@ -739,7 +776,7 @@ export function nextPeriodizationSettings(
       ? (current?.recoveryProteinBumpFrac ?? cfg.recoveryProteinBumpFrac)
       : null,
     preloadCarbGramsPerUtss: adaptive
-      ? rebased(current?.preloadCarbGramsPerUtss, ratio, cfg.preloadCarbGramsPerUtss)
+      ? rebased(carried?.preloadCarbGramsPerUtss, ratio, cfg.preloadCarbGramsPerUtss)
       : null,
     preloadDaysAhead: adaptive ? (current?.preloadDaysAhead ?? cfg.preloadDaysAhead) : null,
     phaseAware: choice.phaseAware,

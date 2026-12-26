@@ -436,7 +436,12 @@ to resolve against real food data.
     (never under 25 UTSS; 50 UTSS, with a note in the dialog, when there is no
     history), the slope is half the baseline carbs over the reference, the
     pre-load rate half the slope one day ahead, and the cap 75% of the baseline
-    carbs.
+    carbs. A later save carries these forward, except the 50 UTSS placeholder:
+    once there is history, the next save from the dialog replaces it, the slope
+    and the pre-load rate with the athlete's own, and the dialog says so first.
+    The placeholder is told by its values (`usesAssumedReference`), as neither
+    editor lets them be typed; other rates on a reference of 50 were chosen
+    through the API and stay.
 - **Micronutrients** (`GET /micros`, FR-5.1) — the day's totals for a curated set
   of **14 micros** (sodium, potassium, calcium, iron, magnesium, zinc, vitamins C,
   A, D, E, K, B6, B12, folate) against FDA reference daily intakes, shown as

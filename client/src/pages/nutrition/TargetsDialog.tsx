@@ -2,6 +2,7 @@ import {
   type BmrSex,
   calculateNutritionTarget,
   nextPeriodizationSettings,
+  usesAssumedReference,
 } from "@shared/nutritionTargets";
 import type { NutritionTarget, TrainingOverview } from "@shared/schema";
 import { useQuery } from "@tanstack/react-query";
@@ -83,6 +84,8 @@ function TargetsForm({
   const recentAvgDailyUtss = overview?.trainingLoad?.chronicAvg ?? null;
   const referenceIsAssumed =
     periodize && (recentAvgDailyUtss == null || recentAvgDailyUtss <= 0);
+  // Saved before there was any history, and there is some now: this save calibrates it.
+  const willCalibrate = periodize && !referenceIsAssumed && usesAssumedReference(current);
 
   const calculate = () => {
     if (!canCalculate) return;
@@ -191,7 +194,16 @@ function TargetsForm({
         >
           You have no logged training yet, so this starts from a typical daily load rather than
           your own. It will read as a normal training day until you have some history — log a few
-          sessions and re-open this dialog to calibrate it.
+          sessions, then save your targets here again to calibrate it.
+        </p>
+      )}
+      {willCalibrate && (
+        <p
+          className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground"
+          data-testid="periodize-will-calibrate"
+        >
+          Your carbs still scale from an assumed typical day. You have training logged now, so
+          saving bases them on your own.
         </p>
       )}
 
