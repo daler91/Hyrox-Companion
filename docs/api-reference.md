@@ -514,7 +514,7 @@ taken from the request.
 
 ### POST /api/v1/workouts/:id/device-link
 
-Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
+Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. What the athlete typed on it goes to the target: sets and structure as they are, a title, a description and notes onto the target's notes. On a plan day with no log, those sets are what the new log records as performed; the prescription is copied in only when the athlete typed none. On a log that has sets, they go after its own. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
 
 - **Auth:** Required
 - **Rate limit:** `workout` category, 40/min
@@ -524,7 +524,7 @@ Merge a standalone Strava import (`:id`) into the plan day or the manually logge
 
 ### DELETE /api/v1/workouts/:id/device-link
 
-Take the linked Strava activity off workout log `:id` and give it back its own row. An enriched manual log keeps everything the athlete typed and loses exactly the columns the link filled. A plan-day log a link created is deleted and the day's status re-derived while it is still what the link built; once the athlete has edited it (sets, structure, RPE, notes, title) it is kept as a manual log, without the set synthesised from the recording. See the D12 unlink note in [integrations](integrations.md).
+Take the linked Strava activity off workout log `:id` and give it back its own row. An enriched manual log keeps everything the athlete typed on it and loses exactly the columns the link filled, and any sets and structure the link brought from the import, which go back onto the recording's row. A plan-day log a link created is deleted and the day's status re-derived while it is still what the link built; once the athlete has edited it (sets, structure, RPE, notes, title) it is kept as a manual log, without the set synthesised from the recording but with any the athlete had typed on the import. See the D12 unlink note in [integrations](integrations.md).
 
 - **Auth:** Required
 - **Rate limit:** `workout` category, 40/min
@@ -870,8 +870,13 @@ Update only the status, scheduled date and/or skip reason of a plan day.
   A status change away from `missed` clears a let-go (`recovery: "let_go"`).
 - **Leaving `completed`** (reopening) copies the newest linked workout log's text
   and sets back onto the day and hard-deletes that log (it does not go to the
-  recycle bin); a Strava recording on it gets its own standalone row back, and any
-  other logs linked to the day are unlinked, keeping their data.
+  recycle bin); a Strava recording on it gets its own standalone row back, with
+  any sets the athlete had typed on that import, and any other logs linked to the
+  day are unlinked, keeping their data. A log that is itself a recording (a Garmin
+  or Health Connect import, or a standalone Strava one, attached with
+  `PATCH /workouts/:id/plan-day`) is only ever unlinked: it is never copied onto
+  the day or deleted, and with nothing else linked the day's text and sets stay as
+  they were.
 - **Side effects:** a change of date is recorded as the athlete's move; a status
   of `completed` or a change of date queues an `auto-coach` run.
 

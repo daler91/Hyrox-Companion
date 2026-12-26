@@ -4,6 +4,18 @@ import { asc, eq } from "drizzle-orm";
 import { logger } from "../../logger";
 import type { WorkoutTx } from "./types";
 
+// Adherence columns are recomputed only while a workout fulfils a plan day.
+// When the link is cleared there's no prescription to diff against, so we null
+// them out rather than leave a stale snapshot from the previous day.
+export const ADHERENCE_RESET = {
+  plannedSetCount: null,
+  actualSetCount: null,
+  matchedSetCount: null,
+  addedSetCount: null,
+  removedSetCount: null,
+  compliancePct: null,
+} as const;
+
 export function summarizeSetAdherence(planned: ExerciseSet[], actual: ExerciseSet[]) {
   const counts = new Map<string, { planned: number; actual: number }>();
   const keyFor = (s: ExerciseSet) => (s.customLabel || s.exerciseName || "").toLowerCase().trim();

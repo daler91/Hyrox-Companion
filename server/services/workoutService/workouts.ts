@@ -23,7 +23,7 @@ import { logger } from "../../logger";
 import { storage } from "../../storage";
 import { enqueueAutoCoach, enqueueAutoCoachInBackground } from "../autoCoachQueue";
 import { loadUnitPreferences } from "../unitPreferences";
-import { persistAdherenceSnapshot } from "./adherence";
+import { ADHERENCE_RESET, persistAdherenceSnapshot } from "./adherence";
 import { expandExercisesToSetRows,extractAndDeduplicateCustomExercises } from "./setRows";
 import {
   applyStructureSetRelinks,
@@ -291,7 +291,10 @@ async function existingLogForPlainConfirm(
 }
 
 // Exported for the device-link paths (deviceActivityLink.ts), which build a
-// plan day's log from a Strava recording exactly the way a manual confirm does.
+// plan day's log from a Strava recording exactly the way a manual confirm does,
+// except when the athlete typed the session on the recording: marked
+// autoLinkRecordingOnly, the log then takes none of the prescription, and the
+// link puts the athlete's own sets on it and derives the adherence from them.
 export async function createWorkoutInTx(
   tx: WorkoutTx,
   enrichedData: CreateWorkoutInTxPayload,
@@ -328,7 +331,7 @@ export async function createWorkoutInTx(
   if (exercises && Array.isArray(exercises) && exercises.length > 0) {
     savedSets = await insertClientSuppliedExercises(tx, exercises, log.id, userId);
     clientSuppliedSetCount = savedSets.length;
-  } else if (enrichedData.planDayId) {
+  } else if (enrichedData.planDayId && !enrichedData.autoLinkRecordingOnly) {
     const blockIdMap = await copyPrescribedStructureIntoLog(tx, enrichedData.planDayId, log.id);
     savedSets = await copyPrescribedSetsIntoLog(
       tx,
@@ -339,7 +342,7 @@ export async function createWorkoutInTx(
     );
   }
 
-  if (enrichedData.planDayId) {
+  if (enrichedData.planDayId && !enrichedData.autoLinkRecordingOnly) {
     await persistAdherenceSnapshot(tx, log.id, enrichedData.planDayId, savedSets);
   }
   const resolvedStructure = resolveStructureBlocksForPersist({
@@ -583,18 +586,6 @@ function maybeEnqueueAutoCoachOnDateChange(
 
   enqueueAutoCoachInBackground(userId, "workout-date-changed");
 }
-
-// Adherence columns are recomputed only while a workout fulfils a plan day.
-// When the link is cleared there's no prescription to diff against, so we null
-// them out rather than leave a stale snapshot from the previous day.
-const ADHERENCE_RESET = {
-  plannedSetCount: null,
-  actualSetCount: null,
-  matchedSetCount: null,
-  addedSetCount: null,
-  removedSetCount: null,
-  compliancePct: null,
-} as const;
 
 /**
  * Connect a logged workout to a specific plan day, or clear the link

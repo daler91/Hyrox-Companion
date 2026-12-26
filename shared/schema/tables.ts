@@ -633,7 +633,10 @@ export const workoutLogs = pgTable(
     // whatever its text, since its main_workout and accessory stay the
     // prescription (the athlete's description edits go to prescribed_*); and
     // unlink still treats it as the link's log once it is moved off its plan
-    // day. False for the athlete's own logs, manual links (which copy the
+    // day. True as well on the log a manual link creates from an import the
+    // athlete had typed the session's sets into: those are on it instead of
+    // the prescription, so all of the above holds for it too. False for the
+    // athlete's own logs, every other manual link (which copies the
     // prescription in) and auto links made before it existed (which did too).
     // D12 (CODEBASE_ANALYSIS_2026-10-03)
     autoLinkRecordingOnly: boolean("auto_link_recording_only").notNull().default(false),

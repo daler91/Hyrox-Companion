@@ -9,6 +9,7 @@ import { samplePlanDays } from "../samplePlan";
 import { storage } from "../storage";
 import { releaseStravaActivityInTx, stripStravaActivityLabel } from "./deviceActivityLink";
 import { createSamplePlan, importPlanFromCSV, updatePlanDayRecordingMove, updatePlanDayStatus, updatePlanDayWithCleanup,validateAndMapCSVRows } from "./planService";
+import { ADHERENCE_RESET } from "./workoutService/adherence";
 
 vi.mock("csv-parse/sync", () => {
   return {
@@ -504,7 +505,8 @@ describe("planService", () => {
 
     const uncomplete = () => updatePlanDayStatus(dayId, { status: "planned" }, userId);
 
-    const UNLINK_PATCH = { planDayId: null, planId: null };
+    // No plan day, so nothing to have complied with either.
+    const UNLINK_PATCH = { planDayId: null, planId: null, ...ADHERENCE_RESET };
 
     it("preserves workout log edits on the plan day when switching from completed to planned", async () => {
       const returned = createMockPlanDay({ id: dayId, status: "planned", focus: "Edited Focus" });
@@ -566,7 +568,7 @@ describe("planService", () => {
       await uncomplete();
 
       // No marker, so no recording set was left out of the fold, and no note goes with it.
-      expect(releaseStravaActivityInTx).toHaveBeenCalledWith(tx, linked, userId, "mi", null);
+      expect(releaseStravaActivityInTx).toHaveBeenCalledWith(tx, linked, userId, "mi", null, null);
       // Only once the log holding the same activity id is gone: the partial
       // unique index on (user_id, strava_activity_id) refuses the row before.
       const lastDelete = Math.max(...tx.deleteWhere.mock.invocationCallOrder);

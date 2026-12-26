@@ -13,6 +13,8 @@
  *  - A row holds at most one device activity (partial unique index on
  *    (user_id, strava_activity_id); attach requires both device ids NULL).
  *  - `manual` links are the athlete's decision and outrank the matcher.
+ *  - Sets and structure the athlete typed on an import go with it: onto the
+ *    log a link puts it on, and back when it is unlinked (deviceLinkSession.ts).
  *
  * Callers: the sync reconciler, the link/unlink routes, and planService, which
  * releases a plan day's device activity when the day is un-completed.
@@ -36,6 +38,18 @@ import { AppError, ErrorCode } from "../errors";
 import { storage } from "../storage";
 import { syncPlanDayStatusFromWorkouts } from "../storage/planDayStatus";
 import { deviceActivitySetRow } from "./deviceActivitySets";
+import {
+  bringSession,
+  broughtOver,
+  carriedSessionOf,
+  joinNotes,
+  type LoggedSession,
+  placeSession,
+  readSession,
+  takeCarriedSession,
+  type TypedOnImport,
+  typedOnStandaloneLog,
+} from "./deviceLinkSession";
 import { mapStravaActivityToWorkout } from "./stravaMapper";
 import { loadUnitPreferences } from "./unitPreferences";
 import { createWorkoutInTx, type WorkoutTx } from "./workoutService";
@@ -112,7 +126,7 @@ export function stravaSnapshot(
  * one line, so anything after it was typed on the row. Read from the whole
  * text, a note typed under a name with no heart rate after it became part of
  * the name, and linking the import carried the import's own line onto the
- * target as if the athlete had typed it (notesTypedOnStandaloneLog).
+ * target as if the athlete had typed it (typedOnStandaloneLog).
  * D12 (CODEBASE_ANALYSIS_2026-10-03)
  */
 export function legacyRawFromLog(log: WorkoutLog): StravaActivitySummary {
@@ -140,11 +154,6 @@ export function legacyRawFromLog(log: WorkoutLog): StravaActivitySummary {
     calories: log.calories ?? undefined,
     suffer_score: log.sufferScore ?? undefined,
   };
-}
-
-function joinNotes(...parts: Array<string | null | undefined>): string | null {
-  const kept = parts.map((p) => p?.trim()).filter((p): p is string => Boolean(p));
-  return kept.length > 0 ? kept.join("\n") : null;
 }
 
 /** The line a plan-day log created from a recording carries in its notes. */
@@ -241,10 +250,17 @@ export interface CreateFromPlanDayInput {
   confidence: number | null;
   /**
    * What the athlete typed on the standalone import a manual link merges
-   * (notesTypedOnStandaloneLog): written after the activity label, as part of
-   * the notes the log is created with. Never set by an auto link.
+   * (TypedOnImport): written after the activity label, as part of the notes
+   * the log is created with. Never set by an auto link.
    */
   carriedNotes?: string | null;
+  /**
+   * The athlete typed the session's sets or structure on the import, so a
+   * manual link leaves the prescription out: the caller puts theirs on the
+   * log instead (bringSession). Never set by an auto link, which leaves it
+   * out anyway.
+   */
+  sessionTypedOnImport?: boolean;
 }
 
 /**
@@ -257,7 +273,11 @@ export interface CreateFromPlanDayInput {
  *
  *  - `manual`: the athlete said "this recording was that session", so the log
  *    is built the way a manual confirm builds one (copied sets and structure,
- *    adherence snapshot, day marked completed).
+ *    adherence snapshot, day marked completed). Unless they typed the session
+ *    on the recording itself (`sessionTypedOnImport`): their sets are what was
+ *    done, and the prescription copied in as well, or instead, is not. That
+ *    log is marked autoLinkRecordingOnly as an auto link's is, which is what
+ *    says it never held the prescription.
  *  - `auto`: nobody has looked at it, so nothing of the prescription is copied
  *    in as an actual. D12 (CODEBASE_ANALYSIS_2026-10-03): the copy recorded a
  *    planned 8 km tempo run as 8 km when the watch measured 6.1, and let a
@@ -299,7 +319,10 @@ export async function createLogFromPlanDayWithStravaInTx(
     deviceActivity: stravaSnapshot(raw, Object.keys(filled), filled),
   };
   if (input.linkSource === "manual") {
-    return await createWorkoutInTx(tx, payload, undefined, undefined, input.userId);
+    const created = input.sessionTypedOnImport
+      ? { ...payload, autoLinkRecordingOnly: true }
+      : payload;
+    return await createWorkoutInTx(tx, created, undefined, undefined, input.userId);
   }
 
   const [log] = await tx
@@ -336,11 +359,13 @@ export type ManualLinkTarget = { planDayId: string } | { workoutLogId: string };
  * the standalone row, atomically. `manual` links are never revisited by the
  * sync.
  *
- * Anything the athlete typed on the standalone row goes onto the target's
- * notes rather than with the deleted row (notesTypedOnStandaloneLog): above
- * all a note unlink carried over from the recording's set on the log it left,
- * so linking the recording again, the second tap of fixing a wrong match,
- * keeps it. On a plan day with no log it is part of the log the link creates
+ * Anything the athlete typed on the standalone row goes onto the target
+ * rather than with the deleted row (typedOnStandaloneLog). Sets and structure
+ * go as they are, in place of the prescription on a plan day with no log and
+ * after the log's own sets otherwise; text goes onto the target's notes: a
+ * title, a description, and above all a note unlink carried over from the
+ * recording's set on the log it left, so linking the recording again, the
+ * second tap of fixing a wrong match, keeps it. On a plan day with no log it is part of the log the link creates
  * (createLogFromPlanDayWithStravaInTx), so unlinking that log again, while
  * nothing else on it changed, still deletes it and hands the note back to the
  * recording. D12 (CODEBASE_ANALYSIS_2026-10-03)
@@ -356,7 +381,11 @@ export async function linkStandaloneDeviceLog(input: {
     const raw = deviceLog.deviceActivity?.raw ?? legacyRawFromLog(deviceLog);
     const metrics = pickDeviceMetrics(deviceLog);
     // Read before the delete below takes the row's sets with it.
-    const carriedNotes = await notesTypedOnStandaloneLog(tx, deviceLog, raw);
+    const session = await readSession(tx, deviceLog.id);
+    const typed = typedOnStandaloneLog(deviceLog, raw, {
+      session,
+      recordingSet: session.sets.find((set) => isRecordingsOwnSet(deviceLog, set)),
+    });
 
     // Free the (user, strava_activity_id) slot before the target takes it.
     await tx.delete(workoutLogs).where(eq(workoutLogs.id, deviceLog.id));
@@ -367,7 +396,7 @@ export async function linkStandaloneDeviceLog(input: {
       target,
       raw,
       metrics,
-      carriedNotes,
+      typed,
     });
   });
 }
@@ -401,29 +430,6 @@ async function lockStandaloneDeviceLog(
   return deviceLog;
 }
 
-/**
- * What the athlete typed on a standalone device log, which linking it
- * deletes: the notes on its set (the one unlink carries over from the
- * recording's set on the log it left, or one written here since), and every
- * line of the row's own notes the import did not write (the activity name and
- * heart rate, mapStravaActivityToWorkout), such as a note unlink put there for
- * a recording that describes no set. D12 (CODEBASE_ANALYSIS_2026-10-03)
- */
-async function notesTypedOnStandaloneLog(
-  tx: WorkoutTx,
-  deviceLog: WorkoutLog,
-  raw: StravaActivitySummary,
-): Promise<string | null> {
-  const sets = await tx
-    .select({ notes: exerciseSets.notes })
-    .from(exerciseSets)
-    .where(eq(exerciseSets.workoutLogId, deviceLog.id))
-    .orderBy(asc(exerciseSets.sortOrder));
-  const imported = mapStravaActivityToWorkout(raw, deviceLog.userId).notes?.trim();
-  const typedLines = (deviceLog.notes ?? "").split("\n").filter((line) => line.trim() !== imported);
-  return joinNotes(...typedLines, ...sets.map((set) => set.notes));
-}
-
 /** `log` with `extra` added to the end of its notes, written; `log` itself when there is none. */
 async function appendNotes(tx: WorkoutTx, log: WorkoutLog, extra: string | null): Promise<WorkoutLog> {
   if (!extra) return log;
@@ -442,7 +448,7 @@ interface RecordingToLink {
   target: ManualLinkTarget;
   raw: StravaActivitySummary;
   metrics: DeviceMetrics;
-  carriedNotes: string | null;
+  typed: TypedOnImport;
 }
 
 /** Put a recording freed from its standalone row on the log or plan day the athlete chose. */
@@ -478,21 +484,25 @@ async function linkRecordingToTarget(tx: WorkoutTx, input: RecordingToLink): Pro
     );
   }
 
-  return await createLogFromPlanDayWithStravaInTx(tx, {
+  const brought = broughtOver(input.typed, false);
+  const created = await createLogFromPlanDayWithStravaInTx(tx, {
     userId,
     planDay,
     raw: input.raw,
     metrics: input.metrics,
     linkSource: "manual",
     confidence: null,
-    carriedNotes: input.carriedNotes,
+    carriedNotes: brought.notes,
+    ...(brought.session ? { sessionTypedOnImport: true } : {}),
   });
+  return await bringSession(tx, created, brought);
 }
 
 /**
  * Attach the recording to a log that already exists, and add what the
- * athlete typed on the import to that log's notes. 409 with `conflict` when
- * the log is missing or already carries a recording.
+ * athlete typed on the import: text to that log's notes, sets and structure
+ * after its own. 409 with `conflict` when the log is missing or already
+ * carries a recording.
  */
 async function attachManually(
   tx: WorkoutTx,
@@ -509,7 +519,11 @@ async function attachManually(
     confidence: null,
   });
   if (!attached) throw new AppError(ErrorCode.CONFLICT, conflict, 409);
-  return await appendNotes(tx, attached, input.carriedNotes);
+  const brought = broughtOver(
+    input.typed,
+    input.typed.session !== null && (await readSession(tx, logId)).sets.length > 0,
+  );
+  return await bringSession(tx, await appendNotes(tx, attached, brought.notes), brought);
 }
 
 /**
@@ -561,7 +575,11 @@ type RecordingSetFields = Pick<
 > &
   Partial<AthleteSetDetails & Pick<ExerciseSet, "notes">>;
 
-/** What a plan-day log the link created holds beyond its own columns. */
+/**
+ * What a plan-day log the link created holds beyond its own columns, less the
+ * sets and blocks the link brought from the import (CarriedSession): those
+ * leave with the recording, so they are no edit of the log.
+ */
 export interface LinkCreatedLogContents {
   /** The log's plan day; undefined when it has none (moved off it, or the day deleted) or it is gone. */
   planDay: Pick<PlanDay, "focus" | "scheduledDate" | "notes"> | undefined;
@@ -885,13 +903,28 @@ type RecordingSetState = "as-recorded" | "corrected";
  *    set corrected, whichever number it shares).
  */
 function recordingSetState(log: WorkoutLog, set: RecordingSetFields): RecordingSetState | null {
-  if (!carriesAutoLinkRecordingSet(log) || !hasRecordingSetShape(set)) return null;
+  return carriesAutoLinkRecordingSet(log) ? comparedWithRecording(log, set) : null;
+}
+
+/** recordingSetState's reading of `set`, on any log that holds the recording. */
+function comparedWithRecording(log: WorkoutLog, set: RecordingSetFields): RecordingSetState | null {
+  if (!hasRecordingSetShape(set)) return null;
   const recorded = recordingSetFor(log, set);
   if (recorded === null || set.exerciseName !== recorded.exerciseName) return null;
   if (sameStoredReal(set.distance, recorded.distance) && sameStoredReal(set.time, recorded.time)) {
     return hasNoAthleteDetails(set) ? "as-recorded" : null;
   }
   return set.version !== 1 && correctsOneMeasuredValue(set, recorded) ? "corrected" : null;
+}
+
+/**
+ * Whether `set` is the one synthesised from the recording `log` holds, as it
+ * was written but perhaps for a note. For a standalone import, and for a set a
+ * manual link brought from one; on the log an auto link made, ask
+ * isUncorrectedRecordingSet.
+ */
+function isRecordingsOwnSet(log: WorkoutLog, set: RecordingSetFields): boolean {
+  return comparedWithRecording(log, set) === "as-recorded";
 }
 
 /**
@@ -949,23 +982,29 @@ interface TakenRecordingSet {
 }
 
 /**
- * Take the recording's own set off a log an auto link created, as the
- * recording leaves it for its own row. The set is the first in sort order
- * (the link wrote it at 0) that the athlete has not corrected
- * (isUncorrectedRecordingSet): untouched, or saved again with only a note,
+ * Take the recording's own set off a log a link created, as the recording
+ * leaves it for its own row: the one an auto link wrote, or the one a manual
+ * link brought along with the session typed on the import. The set is the
+ * first in sort order (the link wrote it at 0) that the athlete has not
+ * corrected (isUncorrectedRecordingSet): untouched, or saved again with only a note,
  * which the release puts on the recording's set. A set they corrected,
  * typed, added, or made part of their session (a label, a structure step:
  * AthleteSetDetails) is theirs and stays. Null when nothing was taken.
  * D12 (CODEBASE_ANALYSIS_2026-10-03)
  */
 async function takeRecordingSet(tx: WorkoutTx, log: WorkoutLog): Promise<TakenRecordingSet | null> {
-  if (!carriesAutoLinkRecordingSet(log)) return null;
+  const carried = carriedSessionOf(log);
+  if (!carriesAutoLinkRecordingSet(log) && !carried) return null;
   const sets = await tx
     .select()
     .from(exerciseSets)
     .where(eq(exerciseSets.workoutLogId, log.id))
     .orderBy(asc(exerciseSets.sortOrder));
-  const recordingSet = sets.find((set) => isUncorrectedRecordingSet(log, set));
+  const recordingSet = sets.find((set) =>
+    carried
+      ? carried.setIds.includes(set.id) && isRecordingsOwnSet(log, set)
+      : isUncorrectedRecordingSet(log, set),
+  );
   if (!recordingSet) return null;
   await tx.delete(exerciseSets).where(eq(exerciseSets.id, recordingSet.id));
   return { notes: recordingSet.notes, remaining: sets.filter((set) => set !== recordingSet) };
@@ -996,16 +1035,19 @@ async function loadLinkCreatedLogContents(
   const planDay = log.planDayId
     ? await storage.plans.getPlanDay(log.planDayId, userId, tx)
     : undefined;
-  const sets = await tx
+  const carried = carriedSessionOf(log);
+  const allSets = await tx
     .select()
     .from(exerciseSets)
     .where(eq(exerciseSets.workoutLogId, log.id));
+  const sets = allSets.filter((set) => !carried?.setIds.includes(set.id));
   // Every block, not only the scored ones: on an auto link's log any block
   // is the athlete's (hasAthleteStructure). D12 (CODEBASE_ANALYSIS_2026-10-03)
-  const blocks = await tx
-    .select({ score: workoutStructureBlocks.score })
+  const allBlocks = await tx
+    .select({ id: workoutStructureBlocks.id, score: workoutStructureBlocks.score })
     .from(workoutStructureBlocks)
     .where(eq(workoutStructureBlocks.workoutLogId, log.id));
+  const blocks = allBlocks.filter((block) => !carried?.blockIds.includes(block.id));
   return {
     planDay,
     sets,
@@ -1046,6 +1088,12 @@ interface UnwoundLog {
    * log unlink keeps, which keeps theirs (asTheRecordingFilledIt).
    */
   recording: WorkoutLog;
+  /**
+   * The sets and structure the link brought from the import, taken off the
+   * log for the recording's own row. Null when it brought none, or when the
+   * athlete's log keeps them (keepLinkedLog).
+   */
+  session: LoggedSession | null;
 }
 
 /**
@@ -1081,8 +1129,9 @@ function notesCarriedByManualLink(
  * What the athlete wrote that it holds goes to the recording's row: a note on
  * the recording's set, the one thing of theirs an auto link's log may hold
  * (setsAsTheLinkWroteThem), and the note a manual link brought from the
- * import it merged (notesCarriedByManualLink). Linking the recording to the
- * wrong day and back again therefore leaves the note where it started.
+ * import it merged (notesCarriedByManualLink), with the sets and structure
+ * that came with it (takeCarriedSession). Linking the recording to the wrong
+ * day and back again therefore leaves all of it where it started.
  * D12 (CODEBASE_ANALYSIS_2026-10-03)
  */
 async function deleteLinkCreatedLog(
@@ -1092,6 +1141,7 @@ async function deleteLinkCreatedLog(
   contents: LinkCreatedLogContents,
 ): Promise<UnwoundLog> {
   const recordingSet = contents.sets.find((set) => isUncorrectedRecordingSet(log, set));
+  const session = await takeCarriedSession(tx, log);
   await tx.delete(workoutLogs).where(eq(workoutLogs.id, log.id));
   // Moved off its day, the log completed none.
   if (log.planDayId) await syncPlanDayStatusFromWorkouts(log.planDayId, userId, tx);
@@ -1099,6 +1149,7 @@ async function deleteLinkCreatedLog(
     log: null,
     recordingSetNotes: joinNotes(recordingSet?.notes, notesCarriedByManualLink(log, contents.planDay)),
     recording: log,
+    session,
   };
 }
 
@@ -1124,6 +1175,11 @@ function asTheRecordingFilledIt(
 /**
  * Take the recording off a log unlink keeps: the athlete's own log, or one the
  * link created (`linkCreated`) that the athlete has since edited.
+ *
+ * Sets and structure the link brought from the import leave the athlete's own
+ * log with the recording, which goes back to what it was. On a log the link
+ * created they stay: it is the day's session now, and without them it would
+ * be the prescription's text with nothing done.
  */
 async function keepLinkedLog(
   tx: WorkoutTx,
@@ -1139,6 +1195,8 @@ async function keepLinkedLog(
   // D12 (CODEBASE_ANALYSIS_2026-10-03)
   const taken = linkCreated ? await takeRecordingSet(tx, log) : null;
   if (taken) await rederiveAdherence(tx, log, taken.remaining);
+  const session = linkCreated ? null : await takeCarriedSession(tx, log);
+  if (session) await rederiveAdherence(tx, log, (await readSession(tx, log.id)).sets);
   // Only the columns that still hold what the recording supplied go back to
   // NULL; one the athlete has changed since is theirs and stays (D40,
   // CODEBASE_ANALYSIS_2026-10-03).
@@ -1182,6 +1240,7 @@ async function keepLinkedLog(
     log: kept,
     recordingSetNotes: taken?.notes ?? null,
     recording: asTheRecordingFilledIt(log, supplied, changed),
+    session,
   };
 }
 
@@ -1215,7 +1274,10 @@ export interface UnlinkResult {
  * Either way a note the athlete wrote on the recording's set goes with the
  * set, onto the released row's (linkStandaloneDeviceLog carries it on again
  * if they link the recording elsewhere), and so does the note a manual link
- * carried onto a log unlink deletes (notesCarriedByManualLink).
+ * carried onto a log unlink deletes (notesCarriedByManualLink). Sets and
+ * structure a manual link brought from the import go back with it as well,
+ * except off a log it created that the athlete has since edited, which keeps
+ * them (keepLinkedLog).
  */
 export async function unlinkDeviceActivity(input: {
   userId: string;
@@ -1250,6 +1312,7 @@ export async function unlinkDeviceActivity(input: {
       userId,
       distanceUnit,
       unwound.recordingSetNotes,
+      unwound.session,
     );
 
     return { log: unwound.log, standalone };
@@ -1274,6 +1337,12 @@ export async function unlinkDeviceActivity(input: {
  * (notesCarriedByManualLink). It goes on the set written here, the
  * recording's own, so nothing they typed is lost with the copy.
  * D12 (CODEBASE_ANALYSIS_2026-10-03)
+ *
+ * `session` is the sets and structure a manual link brought from the import,
+ * taken off the log it is leaving (takeCarriedSession): they go back on the
+ * recording's row as they are. No set is synthesised beside them then, unless
+ * the link had left the import's own behind: a run the athlete corrected to
+ * 8 km would sit next to the watch's 6.1 km again.
  */
 export async function releaseStravaActivityInTx(
   tx: WorkoutTx,
@@ -1281,6 +1350,7 @@ export async function releaseStravaActivityInTx(
   userId: string,
   distanceUnit: DistanceUnit,
   recordingSetNotes: string | null = null,
+  session: LoggedSession | null = null,
 ): Promise<WorkoutLog> {
   const snapshot = log.deviceActivity;
   const raw = snapshot?.raw ?? legacyRawFromLog(log);
@@ -1306,13 +1376,14 @@ export async function releaseStravaActivityInTx(
   // leaving a row only the overview cards can see. Written in the same
   // transaction as the log: a released recording with no set would be
   // indistinguishable from a pre-change import and never get one later.
-  const setRow = deviceActivitySetRow(standalone, { distanceUnit });
-  if (setRow) {
-    await tx.insert(exerciseSets).values({ ...setRow, notes: recordingSetNotes });
-    return standalone;
-  }
-  // No set to hold the athlete's note (the recording describes none here,
-  // though it did on the log): the row's own notes take it instead.
+  const holdsItsOwnSet = session !== null && !carriedSessionOf(log)?.leftRecordingSet;
+  const setRow = holdsItsOwnSet ? null : deviceActivitySetRow(standalone, { distanceUnit });
+  if (setRow) await tx.insert(exerciseSets).values({ ...setRow, notes: recordingSetNotes });
+  if (session) await placeSession(tx, standalone.id, session);
+  if (setRow) return standalone;
+  // No set written here to hold the athlete's note (the recording describes
+  // none, though it did on the log, or came back with the athlete's own): the
+  // row's own notes take it instead.
   return await appendNotes(tx, standalone, recordingSetNotes);
 }
 

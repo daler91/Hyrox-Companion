@@ -749,7 +749,7 @@ describe("linkStandaloneDeviceLog", () => {
     // 1st FOR UPDATE: the standalone row; 2nd (inside attach): the target.
     tx.for.mockResolvedValueOnce([standalone]).mockResolvedValueOnce([target]);
     tx.where.mockReturnValueOnce(tx); // select chain
-    tx.where.mockReturnValueOnce(tx); // the import's set notes, finished by .orderBy()
+    tx.where.mockReturnValueOnce(tx).mockReturnValueOnce(tx); // the import's sets, then its blocks: .orderBy()
     tx.where.mockResolvedValueOnce({ rowCount: 1 }); // delete of the import
     tx.returning.mockResolvedValueOnce([
       { ...target, stravaActivityId: "9001", deviceLinkSource: "manual" },
@@ -785,7 +785,7 @@ describe("linkStandaloneDeviceLog", () => {
     });
     const target = makeWorkoutLog({ id: "log-1", rpe: null });
     tx.for.mockResolvedValueOnce([standalone]).mockResolvedValueOnce([target]);
-    tx.where.mockReturnValueOnce(tx).mockReturnValueOnce(tx);
+    tx.where.mockReturnValueOnce(tx).mockReturnValueOnce(tx).mockReturnValueOnce(tx);
     tx.where.mockResolvedValueOnce({ rowCount: 1 });
     tx.returning.mockResolvedValueOnce([{ ...target, stravaActivityId: "9001", rpe: 7 }]);
 

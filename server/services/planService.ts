@@ -3,7 +3,7 @@ import { exerciseSets, isRunningExerciseName, planDays, trainingPlans, workoutLo
 import { resolveSessionPriority } from "@shared/sessionPriority";
 import type { DistanceUnit } from "@shared/unitConversion";
 import { parse } from "csv-parse/sync";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db, type Tx } from "../db";
 import { AppError, ErrorCode } from "../errors";
@@ -25,8 +25,10 @@ import {
   releaseStravaActivityInTx,
   stripStravaActivityLabel,
 } from "./deviceActivityLink";
+import { takeCarriedSession } from "./deviceLinkSession";
 import { captureMove } from "./missedRecovery/undo";
 import { recordPlanDayMove } from "./planDayMoves";
+import { ADHERENCE_RESET } from "./workoutService/adherence";
 
 // Moving a plan day changes the shape of the athlete's upcoming schedule, so
 // re-run the auto-coach and let its suggestions/review notes reflect the new
@@ -437,101 +439,136 @@ const ALLOWED_TRANSITIONS: Record<PlanDayStatus, readonly PlanDayStatus[]> = {
 };
 
 /**
+ * Whether the log IS a device's recording rather than a log one was linked to:
+ * a Garmin or Health Connect import, or a Strava one nothing was merged into
+ * (a link, either way it is made, sets `deviceLinkSource`). It is on a plan day
+ * because the athlete picked the day for it.
+ */
+function isRecordingItself(log: WorkoutLog): boolean {
+  return Boolean(
+    log.garminActivityId ||
+      log.healthConnectId ||
+      (log.stravaActivityId && !log.deviceLinkSource),
+  );
+}
+
+/** Take every log still on the day off it. Each keeps all of its data, and is its own timeline entry again. */
+async function unlinkLogsFromPlanDay(tx: Tx, dayId: string, userId: string): Promise<void> {
+  await tx
+    .update(workoutLogs)
+    .set({ planDayId: null, planId: null, ...ADHERENCE_RESET })
+    .where(and(eq(workoutLogs.planDayId, dayId), eq(workoutLogs.userId, userId)));
+}
+
+/**
  * Leaving "completed" folds one linked log's content back onto the plan day
  * and releases the rest. Returns the plan-day columns the caller should
  * write; extracted from updatePlanDayStatus so that transition reads as one
  * step rather than inlining the whole cleanup.
+ *
+ * A log that is itself a recording (isRecordingItself) is never the one
+ * folded. Nobody wrote it as their version of the day, so its "10.1 km, 49m"
+ * is no prescription, and deleting it destroyed a measurement the athlete
+ * cannot type back in: a Garmin run attached to its day was gone after one tap
+ * on "Reopen workout", with nothing in the recycle bin and the day's
+ * intervals overwritten. It is taken off the day instead, and with nothing
+ * else on the day the prescription stays exactly as it was.
  */
 async function foldLinkedLogsBackOntoPlanDay(
   tx: Tx,
   dayId: string,
   userId: string,
 ): Promise<Partial<UpdatePlanDay>> {
-  const carried: Partial<UpdatePlanDay> = {};
-    // Newest-first, and deliberately NOT limited to one row: nothing stops
-    // several logs pointing at one plan day (there is no unique index on
-    // workout_logs.plan_day_id, and the plan-day picker offers days that
-    // already have a log, labelled "(logged)"). The timeline renders a
-    // plan day's log through a last-write-wins Map and hides standalone
-    // logs whose planDayId is set, so the extra rows are invisible here —
-    // which is exactly why deleting them all while copying only one back
-    // destroyed athlete data nobody could see was at risk.
-    const linkedLogs = await tx
+  // Newest-first, and deliberately NOT limited to one row: nothing stops
+  // several logs pointing at one plan day (there is no unique index on
+  // workout_logs.plan_day_id, and the plan-day picker offers days that
+  // already have a log, labelled "(logged)"). The timeline renders a
+  // plan day's log through a last-write-wins Map and hides standalone
+  // logs whose planDayId is set, so the extra rows are invisible here —
+  // which is exactly why deleting them all while copying only one back
+  // destroyed athlete data nobody could see was at risk.
+  const linkedLogs = await tx
+    .select()
+    .from(workoutLogs)
+    .where(and(eq(workoutLogs.planDayId, dayId), eq(workoutLogs.userId, userId)))
+    .orderBy(desc(workoutLogs.date), desc(workoutLogs.startedAt), desc(workoutLogs.id));
+  const folded = linkedLogs.find((log) => !isRecordingItself(log));
+  const carried = folded ? await foldLogOntoPlanDay(tx, dayId, folded, userId) : {};
+
+  // Any other log that pointed at this day keeps all of its data and
+  // simply stops being plan-linked, surfacing as a standalone timeline
+  // entry. Unlinking rather than deleting is what makes "Reopen
+  // workout" the reversible action its button implies: the athlete's
+  // sets, RPE, heart-rate and Strava/Garmin activity ids all survive.
+  if (linkedLogs.length > (folded ? 1 : 0)) await unlinkLogsFromPlanDay(tx, dayId, userId);
+  return carried;
+}
+
+/**
+ * Preserve edits made on the workout log back onto the plan day so
+ * the un-completed day reflects the user's last-known content —
+ * both the free-text fields AND the structured exercise_sets — then
+ * delete the log. Previously only the text survived; the athlete's
+ * actual logged sets got wiped when they toggled status back to
+ * planned, which made re-completing restart from the coach's original
+ * prescription instead of their edits.
+ */
+async function foldLogOntoPlanDay(
+  tx: Tx,
+  dayId: string,
+  log: WorkoutLog,
+  userId: string,
+): Promise<Partial<UpdatePlanDay>> {
+  // A device recording on the log is a measurement the athlete did not
+  // type and cannot re-create, so it is not deleted with the log below:
+  // it gets its own row back (exactly what "Unlink Strava activity"
+  // does), and the "Strava: <name>" line the sync wrote into the notes
+  // goes with it — the day is no longer the recording.
+  const releasesRecording = Boolean(log.stravaActivityId);
+  const carried: Partial<UpdatePlanDay> = {
+    focus: log.focus,
+    mainWorkout: log.mainWorkout,
+    accessory: log.accessory,
+    notes: releasesRecording ? stripStravaActivityLabel(log.notes, log) : log.notes,
+  };
+
+  // Sets and structure the athlete typed on the recording before linking it
+  // go with it too, rather than onto the day.
+  const typedOnRecording = await takeCarriedSession(tx, log);
+  // Snapshot the logged sets, then fold them onto the plan day.
+  const logged = athleteLoggedSets(
+    log,
+    await tx
       .select()
-      .from(workoutLogs)
-      .where(and(eq(workoutLogs.planDayId, dayId), eq(workoutLogs.userId, userId)))
-      .orderBy(desc(workoutLogs.date), desc(workoutLogs.startedAt), desc(workoutLogs.id));
-    const [existingLog] = linkedLogs;
-    if (existingLog) {
-      // Preserve edits made on the workout log back onto the plan day so
-      // the un-completed day reflects the user's last-known content —
-      // both the free-text fields AND the structured exercise_sets.
-      // Previously only the text survived; the athlete's actual logged
-      // sets got wiped when they toggled status back to planned, which
-      // made re-completing restart from the coach's original prescription
-      // instead of their edits.
-      // A device recording on the log is a measurement the athlete did not
-      // type and cannot re-create, so it is not deleted with the log below:
-      // it gets its own row back (exactly what "Unlink Strava activity"
-      // does), and the "Strava: <name>" line the sync wrote into the notes
-      // goes with it — the day is no longer the recording.
-      const releasesRecording = Boolean(existingLog.stravaActivityId);
-      carried.focus = existingLog.focus;
-      carried.mainWorkout = existingLog.mainWorkout;
-      carried.accessory = existingLog.accessory;
-      carried.notes = releasesRecording
-        ? stripStravaActivityLabel(existingLog.notes, existingLog)
-        : existingLog.notes;
+      .from(exerciseSets)
+      .where(eq(exerciseSets.workoutLogId, log.id))
+      .orderBy(asc(exerciseSets.sortOrder)),
+  );
+  // A log whose only sets came with the recording has none for the day.
+  if (!typedOnRecording || logged.sets.length > 0) {
+    await foldSetsOntoPlanDay(tx, dayId, log, logged);
+  }
 
-      // Snapshot the logged sets, then fold them onto the plan day.
-      const logged = athleteLoggedSets(
-        existingLog,
-        await tx
-          .select()
-          .from(exerciseSets)
-          .where(eq(exerciseSets.workoutLogId, existingLog.id))
-          .orderBy(asc(exerciseSets.sortOrder)),
-      );
-      await foldSetsOntoPlanDay(tx, dayId, existingLog, logged);
+  // Delete ONLY the log we just copied onto the plan day — its
+  // exercise_sets cascade, but they are already on the day above.
+  await tx.delete(workoutLogs).where(eq(workoutLogs.id, log.id));
 
-      // Delete ONLY the log we just copied onto the plan day — its
-      // exercise_sets cascade, but they are already on the day above.
-      await tx.delete(workoutLogs).where(eq(workoutLogs.id, existingLog.id));
-
-      // After the delete: the recording's row can only exist once no other
-      // row of the athlete's carries the same activity id. The released row
-      // keeps that id, so the next sync neither re-imports the activity nor
-      // re-completes the day the athlete just reopened. Its set takes the
-      // note the athlete wrote on the recording's set, which was not folded
-      // onto the day (athleteLoggedSets). D12 (CODEBASE_ANALYSIS_2026-10-03)
-      if (releasesRecording) {
-        await releaseStravaActivityInTx(
-          tx,
-          existingLog,
-          userId,
-          await userDistanceUnit(userId),
-          logged.recordingSetNotes,
-        );
-      }
-
-      // Any other log that pointed at this day keeps all of its data and
-      // simply stops being plan-linked, surfacing as a standalone timeline
-      // entry. Unlinking rather than deleting is what makes "Reopen
-      // workout" the reversible action its button implies: the athlete's
-      // sets, RPE, heart-rate and Strava/Garmin activity ids all survive.
-      if (linkedLogs.length > 1) {
-        await tx
-          .update(workoutLogs)
-          .set({ planDayId: null, planId: null })
-          .where(
-            and(
-              eq(workoutLogs.planDayId, dayId),
-              eq(workoutLogs.userId, userId),
-              ne(workoutLogs.id, existingLog.id),
-            ),
-          );
-      }
-    }
+  // After the delete: the recording's row can only exist once no other
+  // row of the athlete's carries the same activity id. The released row
+  // keeps that id, so the next sync neither re-imports the activity nor
+  // re-completes the day the athlete just reopened. Its set takes the
+  // note the athlete wrote on the recording's set, which was not folded
+  // onto the day (athleteLoggedSets). D12 (CODEBASE_ANALYSIS_2026-10-03)
+  if (releasesRecording) {
+    await releaseStravaActivityInTx(
+      tx,
+      log,
+      userId,
+      await userDistanceUnit(userId),
+      logged.recordingSetNotes,
+      typedOnRecording,
+    );
+  }
   return carried;
 }
 
@@ -912,8 +949,8 @@ export async function updatePlanDayStatus(
     };
   });
 
-  // Reopening deletes the linked log, unlinks any others and gives a Strava
-  // recording its own row back, so the cached analytics slices are stale.
+  // Reopening deletes the athlete's linked log, unlinks any others and gives a
+  // Strava recording its own row back, so the cached analytics slices are stale.
   // After the commit, so a refetch in between cannot re-cache the old rows.
   // D10 (CODEBASE_ANALYSIS_2026-10-03)
   if (reopened) invalidateAnalyticsCachesForUser(userId);

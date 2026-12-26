@@ -123,8 +123,8 @@ async function hasLiveDeviceActivity(
   return Boolean(row);
 }
 
-/** Sets, then blocks, then their steps — the FK order. */
-async function insertChildren(
+/** Sets, then blocks, then their steps — the FK order. Also puts a device link's sets back on a log (deviceLinkSession.ts). */
+export async function insertChildren(
   tx: DbExecutor,
   sets: RowRecord[],
   blocks: RecycleBinStructureBlockSnapshot[],

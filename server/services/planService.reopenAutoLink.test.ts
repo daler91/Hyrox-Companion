@@ -272,7 +272,7 @@ describe("reopening a day an auto link completed (D12)", () => {
     expect(insertedRows()?.map((row) => [row.exerciseName, row.sortOrder])).toEqual([
       ["strides", 1],
     ]);
-    expect(releaseStravaActivityInTx).toHaveBeenCalledWith(tx, AUTO_LOG, USER_ID, "km", null);
+    expect(releaseStravaActivityInTx).toHaveBeenCalledWith(tx, AUTO_LOG, USER_ID, "km", null, null);
   });
 
   it("reopening a run day whose recorded run the athlete only annotated keeps the 8 km", async () => {
@@ -299,7 +299,7 @@ describe("reopening a day an auto link completed (D12)", () => {
 
     expect(tx.delete).not.toHaveBeenCalledWith(exerciseSets);
     expect(insertedRows()).toBeUndefined();
-    expect(releaseStravaActivityInTx).toHaveBeenCalledWith(tx, AUTO_LOG, USER_ID, "km", "windy");
+    expect(releaseStravaActivityInTx).toHaveBeenCalledWith(tx, AUTO_LOG, USER_ID, "km", "windy", null);
   });
 
   it("leaves the prescribed sets untouched when nothing of the athlete's is on the log", async () => {
