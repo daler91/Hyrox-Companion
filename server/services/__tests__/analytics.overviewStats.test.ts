@@ -111,6 +111,42 @@ describe("Avg Adherence counts plan days, not logs (C7)", () => {
     expect(computeAdherencePct(logs, 5)).toBe(80);
   });
 
+  // Compliance compares exercise tables, so a session prescribed as text only,
+  // or completed by a synced recording, has none. It was left out of the sum
+  // but not of the due count: a plan done in full read 0%.
+  describe("a session done that nothing measured", () => {
+    it("counts as done", () => {
+      const logs = Array.from({ length: 5 }, (_, i) => ({
+        compliancePct: null,
+        planDayId: `day-${i}`,
+        focus: "Easy Run",
+        mainWorkout: "8 km easy",
+      }));
+      expect(computeAdherencePct(logs, 5)).toBe(100);
+      // Still short of the plan when two of the seven due were never done.
+      expect(computeAdherencePct(logs, 7)).toBe(71);
+    });
+
+    it("averages in with the sessions that were measured", () => {
+      const logs = [
+        { compliancePct: 50, planDayId: "table" },
+        { compliancePct: null, planDayId: "text" },
+      ];
+      expect(computeAdherencePct(logs, 2)).toBe(75);
+    });
+
+    it("leaves a day's measurement standing when its second log has none", () => {
+      const measured = { compliancePct: 40, planDayId: "day-1" };
+      const unmeasured = { compliancePct: null, planDayId: "day-1" };
+      expect(computeAdherencePct([measured, unmeasured], 1)).toBe(40);
+      expect(computeAdherencePct([unmeasured, measured], 1)).toBe(40);
+    });
+
+    it("counts nothing for a workout no plan day is behind", () => {
+      expect(computeAdherencePct([{ compliancePct: null, planDayId: null }], 2)).toBe(0);
+    });
+  });
+
   it("feeds the overview's card the same way", () => {
     const logs = [
       makeWorkoutLog({ id: "am", date: "2026-01-13", planDayId: "day-1", compliancePct: 100 }),

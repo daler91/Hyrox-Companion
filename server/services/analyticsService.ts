@@ -952,6 +952,16 @@ export interface TrainingOverviewOptions {
 type AdherenceLog = Partial<Pick<WorkoutLog, "compliancePct" | "planDayId" | "focus" | "mainWorkout">>;
 
 /**
+ * What a session that was done counts as when nothing measured how closely it
+ * followed the plan. Compliance compares exercise tables, so a day prescribed
+ * only as text never has one, and neither does a day a synced recording
+ * completed. Such a day is still among those due: skipped over here, it counted
+ * as 0%, and an athlete who did every session of the sample plan or of a CSV
+ * import was shown 0% adherence.
+ */
+const UNMEASURED_SESSION_PCT = 100;
+
+/**
  * Mean adherence across the sessions that were due, as a percentage.
  *
  * Null when the caller could not tell us how many were due, or when none were:
@@ -971,11 +981,20 @@ export function computeAdherencePct(
   // (CODEBASE_ANALYSIS_2026-10-03). A rest day is never due either, so easy
   // work logged on one must not make up for a session that was missed.
   const bestByPlanDay = new Map<string, number>();
+  const unmeasuredDays = new Set<string>();
   for (const log of logs) {
-    if (typeof log.compliancePct !== "number" || !log.planDayId) continue;
+    if (!log.planDayId) continue;
     if (isRestLikePlanDay(log.focus ?? "", log.mainWorkout ?? "")) continue;
-    const best = bestByPlanDay.get(log.planDayId);
-    if (best == null || log.compliancePct > best) bestByPlanDay.set(log.planDayId, log.compliancePct);
+    const measured = bestByPlanDay.get(log.planDayId);
+    if (typeof log.compliancePct === "number") {
+      bestByPlanDay.set(log.planDayId, Math.max(measured ?? 0, log.compliancePct));
+    } else {
+      unmeasuredDays.add(log.planDayId);
+    }
+  }
+  // A measurement wins over a second log of the day that has none.
+  for (const planDayId of unmeasuredDays) {
+    if (!bestByPlanDay.has(planDayId)) bestByPlanDay.set(planDayId, UNMEASURED_SESSION_PCT);
   }
   let complianceSum = 0;
   for (const dayPct of bestByPlanDay.values()) complianceSum += dayPct;
