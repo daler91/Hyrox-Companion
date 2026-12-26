@@ -93,7 +93,10 @@ export function DescribeMealDialog({
           />
           <CharacterCount id="describe-meal-count" value={text} max={2000} />
           {noFoodsFound && (
-            <output className="block text-sm text-amber-600" data-testid="text-no-foods-found">
+            <output
+              className="block text-sm text-amber-600 dark:text-amber-400"
+              data-testid="text-no-foods-found"
+            >
               No foods detected — add a little more detail (amounts and cooking style help) and try
               again.
             </output>
@@ -108,7 +111,9 @@ export function DescribeMealDialog({
               aria-busy={parse.isPending}
               data-testid="button-parse-meal"
             >
-              {parse.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {parse.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
               {parse.isPending ? "Reading…" : "Review foods"}
             </Button>
           </DialogFooter>

@@ -81,12 +81,18 @@ function ReviewRowCard({
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{row.displayAmount}</p>
           {row.food ? (
-            <p className="truncate text-xs text-muted-foreground" data-testid={`meal-review-food-${index}`}>
+            <p
+              className="truncate text-xs text-muted-foreground"
+              data-testid={`meal-review-food-${index}`}
+            >
               {row.food.name}
               {row.food.brand ? ` · ${row.food.brand}` : ""}
             </p>
           ) : (
-            <p className="text-xs text-amber-600" data-testid={`meal-review-unmatched-${index}`}>
+            <p
+              className="text-xs text-amber-600 dark:text-amber-400"
+              data-testid={`meal-review-unmatched-${index}`}
+            >
               No match — choose a food to log this.
             </p>
           )}
@@ -126,7 +132,11 @@ function ReviewRowCard({
         />
         <span className="text-xs text-muted-foreground">g</span>
         <Select value={row.mealType} onValueChange={(v) => onUpdate({ mealType: v as MealType })}>
-          <SelectTrigger className="flex-1" aria-label={`Meal for ${row.displayAmount}`} data-testid={`meal-review-meal-${index}`}>
+          <SelectTrigger
+            className="flex-1"
+            aria-label={`Meal for ${row.displayAmount}`}
+            data-testid={`meal-review-meal-${index}`}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -140,7 +150,10 @@ function ReviewRowCard({
       </div>
 
       {preview && (
-        <p className="text-xs tabular-nums text-muted-foreground" data-testid={`meal-review-preview-${index}`}>
+        <p
+          className="text-xs tabular-nums text-muted-foreground"
+          data-testid={`meal-review-preview-${index}`}
+        >
           {preview.calories} kcal · P{preview.protein} C{preview.carb} F{preview.fat}
         </p>
       )}
@@ -220,7 +233,7 @@ function ReviewForm({
 
       {result.warnings.length > 0 && (
         <div
-          className="rounded-md border border-amber-400/50 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+          className="rounded-md border border-amber-400/50 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
           data-testid="meal-review-warnings"
         >
           {result.warnings.join(" · ")}
@@ -261,7 +274,12 @@ function ReviewForm({
           <Button variant="ghost" onClick={onClose} disabled={isLogging}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!canLog} aria-busy={isLogging} data-testid="button-log-meal-batch">
+          <Button
+            onClick={submit}
+            disabled={!canLog}
+            aria-busy={isLogging}
+            data-testid="button-log-meal-batch"
+          >
             {isLogging && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
             {isLogging ? "Logging…" : logButtonLabel}
           </Button>
@@ -288,10 +306,21 @@ export function ParsedMealReviewSheet({
   readonly onClose: () => void;
 }) {
   return (
-    <Dialog open={result !== null} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog
+      open={result !== null}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
       <DialogContent data-testid="dialog-meal-review">
         {result && (
-          <ReviewForm key={result.rawInput} result={result} date={date} entryMethod={entryMethod} onClose={onClose} />
+          <ReviewForm
+            key={result.rawInput}
+            result={result}
+            date={date}
+            entryMethod={entryMethod}
+            onClose={onClose}
+          />
         )}
       </DialogContent>
     </Dialog>
