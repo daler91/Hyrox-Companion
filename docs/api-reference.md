@@ -1265,6 +1265,10 @@ Every workout write drops the athlete's entries from this process's caches befor
 
 Calculate personal records across all exercises.
 
+A record carries the date and workout it was **first** set in: repeating a best
+does not move it, so it is not counted again as a new PR in the weekly email or
+listed again in the weekly review.
+
 - **Auth:** Required
 - **Rate limit:** `analytics` category, 20/min
 - **Query:** `from?`, `to?`

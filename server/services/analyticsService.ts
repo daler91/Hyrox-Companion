@@ -79,16 +79,33 @@ function displayDistance(set: SlimLoggedExerciseSet, preferences: UnitPreference
   return preferences ? storedDistanceToDisplay(set.distance, set, preferences) : set.distance;
 }
 
+/**
+ * Whether a result takes a record: a better one does, and so does the same one
+ * reached on an earlier day. A record belongs to the day it was first set, and
+ * the sets arrive newest first, so letting the first seen keep a tie dated it
+ * to the last time it was repeated: the same 5 x 100 kg squats six weeks running
+ * were four "New PRs" in every weekly email and review.
+ */
+function takesRecord(
+  current: PersonalRecordValue | undefined,
+  candidate: Pick<PersonalRecordValue, "value" | "date">,
+  lowerIsBetter = false,
+): boolean {
+  if (!current) return true;
+  if (candidate.value === current.value) return candidate.date < current.date;
+  return lowerIsBetter ? candidate.value < current.value : candidate.value > current.value;
+}
+
 function updateMaxWeight(pr: PersonalRecord, set: SlimLoggedExerciseSet, preferences?: UnitPreferences): void {
   const weight = displayWeight(set, preferences);
-  if (weight && (!pr.maxWeight || weight > pr.maxWeight.value)) {
+  if (weight && takesRecord(pr.maxWeight, { value: weight, date: set.date })) {
     pr.maxWeight = { value: weight, date: set.date, workoutLogId: set.workoutLogId };
   }
 }
 
 function updateMaxDistance(pr: PersonalRecord, set: SlimLoggedExerciseSet, preferences?: UnitPreferences): void {
   const distance = displayDistance(set, preferences);
-  if (distance && (!pr.maxDistance || distance > pr.maxDistance.value)) {
+  if (distance && takesRecord(pr.maxDistance, { value: distance, date: set.date })) {
     pr.maxDistance = { value: distance, date: set.date, workoutLogId: set.workoutLogId };
   }
 }
@@ -237,8 +254,7 @@ function updateBestTime(
   }
 
   sized.workoutLogIds.add(set.workoutLogId);
-  const isImprovement = longerIsBetter ? set.time > sized.best.value : set.time < sized.best.value;
-  if (isImprovement) sized.best = record;
+  if (takesRecord(sized.best, record, !longerIsBetter)) sized.best = record;
 }
 
 /**
@@ -283,7 +299,7 @@ function updateE1RM(pr: PersonalRecord, set: SlimLoggedExerciseSet, preferences?
   if (!isE1RMCandidate(set)) return;
   const weight = displayWeight(set, preferences) ?? set.weight;
   const e1rm = estimateOneRepMax(weight, set.reps);
-  if (!pr.estimated1RM || e1rm > pr.estimated1RM.value) {
+  if (takesRecord(pr.estimated1RM, { value: e1rm, date: set.date })) {
     pr.estimated1RM = { value: e1rm, date: set.date, workoutLogId: set.workoutLogId };
   }
 }
