@@ -189,8 +189,8 @@ data class FuellingTarget(val preCarbG: Double, val postCarbG: Double, val postP
     companion object {
         /** Null off an upcoming planned day, on a rest day, or when the session warrants no target at all. */
         fun of(entry: TimelineEntry, bodyweightKg: Double?): FuellingTarget? {
-            if (entry.status != TimelineEntry.Status.Planned || entry.planDayId.isNullOrEmpty()) return null
-            if (entry.dayKind == TimelineEntry.DayKind.Rest) return null
+            val isRestDay = entry.dayKind == TimelineEntry.DayKind.Rest
+            if (isRestDay || entry.status != TimelineEntry.Status.Planned || entry.planDayId.isNullOrEmpty()) return null
             val estimate = entry.sessionEstimate
             val target = computeSessionFuellingTarget(
                 SessionFuellingTargetInput(

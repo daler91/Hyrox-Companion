@@ -154,8 +154,7 @@ private const val DURATION_STEP = 5
  */
 @Composable
 fun FuellingPlanPanel(entry: TimelineEntry, fuelling: PlanFuelling) {
-    if (entry.dayKind == TimelineEntry.DayKind.Rest) return
-    val planDayId = entry.planDayId ?: return
+    val planDayId = entry.planDayId.takeIf { entry.dayKind != TimelineEntry.DayKind.Rest } ?: return
     val draft = remember(entry.id) { PlanDraft(entry) }
     var estimate by remember(entry.id) { mutableStateOf<EstimateResult?>(null) }
     // With both values saved, the estimate has nothing to fill in (and stays off the AI budget).
