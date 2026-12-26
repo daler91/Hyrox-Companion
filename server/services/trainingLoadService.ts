@@ -8,6 +8,7 @@ import {
   type TrainingLoadRestriction,
   type WorkoutLog,
 } from "@shared/schema";
+import { type Minutes, minutesOrAbsent } from "@shared/units";
 
 import { ENDURANCE_SPORT_EXERCISES, inferExerciseFromTitle } from "./trainingLoad/bodySystemProfiles";
 import {
@@ -19,6 +20,7 @@ import {
   powerTss,
 } from "./trainingLoad/hrModel";
 import { applyLoadDynamics, EWMA_WARMUP_DAYS, monotonyZone } from "./trainingLoad/loadDynamics";
+import { sessionMinutes, toEstimateSet } from "./trainingLoad/sessionMinutes";
 import {
   calculateCardioStressScore,
   calculateStrengthStressScore,
@@ -351,19 +353,28 @@ function isEnduranceSet(set: TrainingLoadSet): boolean {
 }
 
 /**
- * Whether the workout's duration also scores as cardio. A workout with sets is
- * judged on its sets alone. Its text used to be searched as a plain substring
- * for run/bike/row/ski/walk/hike, so a strength day mentioning "rows",
- * "crunches" or "tomorrow" — or the catalogue's own "Bent Over Row" label in
- * the structured summary — took a full duration-based cardio score on top of
- * its tonnage, about doubling its UTSS — C13 (CODEBASE_ANALYSIS_2026-10-03).
- * A workout with no sets has nothing else to be scored on.
+ * The minutes a workout also scores as cardio, or null when it scores none. A
+ * workout with sets is judged on its sets alone. Its text used to be searched
+ * as a plain substring for run/bike/row/ski/walk/hike, so a strength day
+ * mentioning "rows", "crunches" or "tomorrow" — or the catalogue's own "Bent
+ * Over Row" label in the structured summary — took a full duration-based
+ * cardio score on top of its tonnage, about doubling its UTSS — C13
+ * (CODEBASE_ANALYSIS_2026-10-03). A workout with no sets has nothing else to
+ * be scored on.
+ *
+ * A log with no duration is scored on the minutes its sets add up to
+ * (sessionMinutes), as the body-system model does. Requiring the column scored
+ * every run ticked off with "Mark complete" as zero, so a runner who trained
+ * steadily and timed one session read as having trained once.
  */
-function shouldApplyCardioStress(
+function cardioMinutes(
   log: Pick<WorkoutLog, "duration">,
   sets: readonly TrainingLoadSet[],
-): boolean {
-  return Boolean(log.duration && (sets.length === 0 || sets.some(isEnduranceSet)));
+  distanceUnit: string | undefined,
+): Minutes | null {
+  if (sets.length > 0 && !sets.some(isEnduranceSet)) return null;
+  const estimateSets = sets.map((set) => toEstimateSet(set, distanceUnit));
+  return minutesOrAbsent(sessionMinutes(log, estimateSets)?.minutes ?? null);
 }
 
 /**
@@ -439,13 +450,16 @@ function applyCardioLoad(
   sets: readonly TrainingLoadSet[],
   tags: Map<string, ExerciseLoadTagInput>,
   athlete?: AthleteLoadContext,
+  distanceUnit?: string,
 ): void {
-  if (!shouldApplyCardioStress(log, sets)) return;
+  const duration = cardioMinutes(log, sets, distanceUnit);
+  if (duration == null) return;
 
-  const stress = calculateCardioStressScore(log, [...sets], tags, athlete);
+  const stress = calculateCardioStressScore({ ...log, duration }, [...sets], tags, athlete);
   day.cardioStressScore += stress;
 
-  // Display-only objective load, accumulated in parallel to UTSS (never feeds it).
+  // Display-only objective load, accumulated in parallel to UTSS (never feeds
+  // it). From the logged duration alone: these two are shown as measurements.
   const sessionHrTss = hrTss(log.duration, log.avgHeartrate, athlete);
   if (sessionHrTss != null) day.hrTss = round((day.hrTss ?? 0) + sessionHrTss, 1);
   // Per-day zone = the most intense HR session's zone (ordinal max, z1<…<z5).
@@ -506,7 +520,7 @@ function applyWorkoutLoad(
   distanceUnit?: string,
 ): void {
   applyStrengthLoad(day, log, sets, tags, weightUnit, athlete, distanceUnit);
-  applyCardioLoad(day, log, sets, tags, athlete);
+  applyCardioLoad(day, log, sets, tags, athlete, distanceUnit);
   finalizeDailyLoad(day);
 }
 

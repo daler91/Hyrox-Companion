@@ -39,7 +39,6 @@ import type {
   BodySystemWeek,
   WorkoutLog,
 } from "@shared/schema";
-import { storedDistanceToMetersStamped } from "@shared/unitConversion";
 
 import {
   type BodySystemProfile,
@@ -48,6 +47,7 @@ import {
   inferExerciseFromTitle,
 } from "./bodySystemProfiles";
 import { suggestRpeFromHeartRate } from "./heartRateRpe";
+import { METRIC_PREFERENCE, sessionMinutes, toEstimateSet } from "./sessionMinutes";
 import type { AthleteLoadContext, TrainingLoadSet } from "./types";
 import { round } from "./utils";
 
@@ -124,12 +124,6 @@ const VERY_HIGH_RATIO = 1.5;
 /** Effort assumed for a session with no rating, no usable heart rate and nothing recognisable logged. */
 const FALLBACK_RPE = 5;
 
-/**
- * Distances handed to the shared estimator are converted to metres first, from
- * each row's own unit stamp, so the estimator is told the metric preference.
- */
-const METRIC_PREFERENCE = "km";
-
 type SystemLoads = Record<BodySystem, number>;
 
 function emptyLoads(): SystemLoads {
@@ -185,29 +179,6 @@ interface ScoredSession {
   attributed: boolean;
 }
 
-/** A custom set's label is the better guess at its pace and effort. */
-function estimateName(set: BodySystemSet): string {
-  return set.exerciseName === "custom" && set.customLabel ? set.customLabel : set.exerciseName;
-}
-
-/** The set's distance in metres, from the row's own unit stamp. */
-function distanceInMetres(set: BodySystemSet, distanceUnit: string | undefined): number | null {
-  const rawDistance = set.distance ?? set.plannedDistance;
-  return rawDistance == null
-    ? null
-    : storedDistanceToMetersStamped(rawDistance, set, { distanceUnit });
-}
-
-/** A logged set in the shape the shared session estimator reads. Actuals win: this is what was done. */
-function toEstimateSet(set: BodySystemSet, distanceUnit: string | undefined): PlannedSessionSet {
-  return {
-    exerciseName: estimateName(set),
-    time: set.time ?? set.plannedTime,
-    reps: set.reps ?? set.plannedReps,
-    distance: distanceInMetres(set, distanceUnit),
-  };
-}
-
 /**
  * The session's effort on the CR-10 scale, and whether it was estimated.
  *
@@ -229,26 +200,6 @@ function resolveEffort(
     distanceUnit: METRIC_PREFERENCE,
   }).rpe;
   return { rpe: fromContent ?? FALLBACK_RPE, estimated: true };
-}
-
-/**
- * The session's minutes, and whether they were estimated.
- *
- * Logged duration when there is one; otherwise an estimate from the LOGGED
- * sets only. A set-less session whose title says "Easy run" is not given an
- * invented duration: it has none to score.
- */
-function resolveDuration(
-  log: BodySystemLog,
-  loggedSets: readonly PlannedSessionSet[],
-): { minutes: number; estimated: boolean } | null {
-  if (log.duration != null && log.duration > 0) return { minutes: log.duration, estimated: false };
-  if (loggedSets.length === 0) return null;
-  const minutes = estimatePlannedSession({
-    exerciseSets: loggedSets,
-    distanceUnit: METRIC_PREFERENCE,
-  }).durationMin;
-  return minutes == null ? null : { minutes, estimated: true };
 }
 
 /**
@@ -311,7 +262,7 @@ function scoreSession(
   options: BodySystemLoadOptions,
 ): ScoredSession {
   const logged = sets.map((set) => ({ set, estimate: toEstimateSet(set, options.distanceUnit) }));
-  const duration = resolveDuration(
+  const duration = sessionMinutes(
     log,
     logged.map(({ estimate }) => estimate),
   );

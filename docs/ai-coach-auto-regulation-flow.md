@@ -180,7 +180,7 @@ flowchart TD
     A["70-day workout_logs + exercise_sets"] --> B["Normalize exercise tags<br/>exercise_load_tags + defaults"]
 
     B --> C["Calculate strength stress score<br/>SSS = tonnage * RPE factor * exercise modifiers"]
-    B --> D["Calculate cardio stress score<br/>CSS = duration * inferred intensity"]
+    B --> D["Calculate cardio stress score<br/>CSS = minutes * inferred intensity<br/>logged duration, else estimated from the sets"]
 
     C --> E["Daily UTSS<br/>SSS + CSS"]
     D --> E
@@ -229,6 +229,8 @@ flowchart TD
     W2 --> X
     W3 --> X
 ```
+
+A log with no duration (every session closed with **Mark complete**, and any form log that leaves the field empty) is scored on the minutes its sets add up to: their time when they hold one, otherwise their distance at the exercise's default pace. A typed duration wins, and a log with neither a duration nor sets scores nothing. The body-system model reads the same number (`server/services/trainingLoad/sessionMinutes.ts`), so the two never disagree about how long a session was.
 
 ---
 
