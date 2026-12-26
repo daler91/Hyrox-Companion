@@ -19,7 +19,7 @@ vi.mock("../../storage", () => ({
     },
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
-      getAllExerciseSetsWithDates: vi.fn(),
+      getTrainingLoadSets: vi.fn(),
       getExerciseLoadTags: vi.fn(),
     },
   },
@@ -37,7 +37,7 @@ describe("generateNutritionInsights", () => {
     vi.mocked(storage.nutrition.getCurrentTarget).mockResolvedValue(undefined);
     vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([]);
     vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+    vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
     vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
   });
 

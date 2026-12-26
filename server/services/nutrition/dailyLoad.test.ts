@@ -8,7 +8,7 @@ vi.mock("../../storage", () => ({
   storage: {
     analytics: {
       getWorkoutLogsByDateRange: vi.fn().mockResolvedValue([]),
-      getAllExerciseSetsWithDates: vi.fn().mockResolvedValue([]),
+      getTrainingLoadSets: vi.fn().mockResolvedValue([]),
       getExerciseLoadTags: vi.fn().mockResolvedValue([]),
     },
     users: { getUser: vi.fn() },
@@ -34,7 +34,7 @@ describe("fetchTrainingLoadWindow", () => {
     // clearAllMocks keeps implementations, so undo the logs and sets the
     // fetchTrainingLoadWindows suite below installs (it may run first).
     vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+    vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
     vi.mocked(storage.users.getUser).mockResolvedValue({ weightUnit: "kg", distanceUnit: "km" } as never);
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([]);
     vi.mocked(storage.plans.getActivePlan).mockResolvedValue(undefined);
@@ -126,7 +126,7 @@ describe("fetchTrainingLoadWindows", () => {
     vi.clearAllMocks();
     vi.mocked(storage.users.getUser).mockResolvedValue({ weightUnit: "kg", distanceUnit: "km" } as never);
     vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue(LOGS as never);
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([
+    vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([
       { workoutLogId: "w-apr", date: "2026-04-30" },
       { workoutLogId: "w-jul", date: "2026-07-29" },
     ] as never);

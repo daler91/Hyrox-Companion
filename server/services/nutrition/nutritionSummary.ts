@@ -129,7 +129,7 @@ export async function buildNutritionSummary(userId: string): Promise<NutritionSu
   const [rows, workoutLogs, exerciseSets, loadTags, target] = await Promise.all([
     storage.nutrition.listEntriesWithFoodForDateRange(userId, from, to),
     storage.analytics.getWorkoutLogsByDateRange(userId, from, to),
-    storage.analytics.getAllExerciseSetsWithDates(userId, from, to),
+    storage.analytics.getTrainingLoadSets(userId, from, to),
     storage.analytics.getExerciseLoadTags(),
     storage.nutrition.getCurrentTarget(userId, to),
   ]);

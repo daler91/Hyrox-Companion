@@ -12,7 +12,7 @@ import type { DailyUtss } from "./blockView";
 /** What the load engine reads for one athlete over a span of days. */
 interface LoadHistory {
   workoutLogs: WorkoutLog[];
-  exerciseSets: Awaited<ReturnType<typeof storage.analytics.getAllExerciseSetsWithDates>>;
+  exerciseSets: Awaited<ReturnType<typeof storage.analytics.getTrainingLoadSets>>;
   loadTags: Awaited<ReturnType<typeof storage.analytics.getExerciseLoadTags>>;
   user: Awaited<ReturnType<typeof storage.users.getUser>>;
 }
@@ -38,7 +38,7 @@ async function fetchLoadHistory(
 ): Promise<LoadHistory> {
   const [workoutLogs, exerciseSets, loadTags, user] = await Promise.all([
     loaded.loadWorkoutLogs?.() ?? storage.analytics.getWorkoutLogsByDateRange(userId, from, to),
-    storage.analytics.getAllExerciseSetsWithDates(userId, from, to),
+    storage.analytics.getTrainingLoadSets(userId, from, to),
     storage.analytics.getExerciseLoadTags(),
     loaded.user ?? storage.users.getUser(userId),
   ]);

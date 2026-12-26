@@ -1,6 +1,7 @@
 import {
   type ExerciseLoadTag,
   exerciseLoadTags,
+  type ExerciseSet,
   planDays,
   trainingPlans,
   type WorkoutLog,
@@ -11,6 +12,7 @@ import { and, asc, desc, eq, gte, ilike, inArray, lte, not, or,type SQL,sql } fr
 
 import { db } from "../db";
 import { logger } from "../logger";
+import type { TrainingLoadSet } from "../services/trainingLoad/types";
 import { absenceDeclaredForPlanDay, noAbsenceDeclaredForUserDate } from "./absenceGuard";
 import { planDayLetGo } from "./letGoGuard";
 import { planDayWithinPlanLifetime } from "./planRetirement";
@@ -58,6 +60,59 @@ async function getRunPaceSamples(userId: string, from: string): Promise<RunPaceS
     .where(and(eq(workoutLogs.userId, userId), gte(workoutLogs.date, from), ilike(workoutLogs.focus, "%run%")))
     .orderBy(desc(workoutLogs.date))
     .limit(MAX_WORKOUT_LOGS_PER_QUERY);
+}
+
+/**
+ * One logged set, reduced to what the training-load engine reads. Derived from
+ * the engine's own input type, less the two fields it declares but never reads,
+ * so a field added there fails to compile here until it is selected below. Most
+ * are optional on that type, so a missing column would otherwise go unnoticed.
+ */
+export type TrainingLoadSetRow = { workoutLogId: string } & Pick<
+  ExerciseSet,
+  Exclude<keyof TrainingLoadSet, "id" | "setNumber" | "workoutLogId">
+>;
+
+/**
+ * The columns `calculateTrainingLoad` reads from the sets logged in
+ * `[from, to]`. Every session counts here, as in getAllExerciseSetsWithDates
+ * without `onlyTraining`: the nutrition load must see walks and yoga too.
+ *
+ * ⚡ Bolt: the nutrition load read all 30-odd `exercise_sets` columns, notes and
+ * four JSON ones included. On local Postgres 16, 750 sets over 70 days went from
+ * 486 kB / 9 ms to 215 kB / 5 ms. Keep the relational (per-workout lateral)
+ * query: a flat join was faster on a large table but slower than the full rows
+ * on a small one, where Postgres hash-joins the whole `exercise_sets` table.
+ */
+async function getTrainingLoadSets(userId: string, from: string, to: string): Promise<TrainingLoadSetRow[]> {
+  const logs = await db.query.workoutLogs.findMany({
+    where: and(eq(workoutLogs.userId, userId), gte(workoutLogs.date, from), lte(workoutLogs.date, to)),
+    columns: { id: true },
+    with: {
+      exerciseSets: {
+        columns: {
+          exerciseName: true,
+          customLabel: true,
+          category: true,
+          reps: true,
+          weight: true,
+          distance: true,
+          time: true,
+          plannedReps: true,
+          plannedWeight: true,
+          plannedDistance: true,
+          plannedTime: true,
+          weightUnit: true,
+          distanceUnit: true,
+        },
+      },
+    },
+    orderBy: desc(workoutLogs.date),
+    // The same cap, on the same newest-first order, as getWorkoutLogsByDateRange,
+    // which the load calculation reads beside this and which warns when it is hit.
+    limit: MAX_WORKOUT_LOGS_PER_QUERY,
+  });
+  return logs.flatMap((log) => log.exerciseSets.map((set) => ({ ...set, workoutLogId: log.id })));
 }
 
 export class AnalyticsStorage {
@@ -165,6 +220,9 @@ export class AnalyticsStorage {
   // CoachingStorage binds its own: storage.analytics.getRunPaceSamples() and
   // its mocks still work.
   readonly getRunPaceSamples = getRunPaceSamples;
+
+  // Bound the same way as getRunPaceSamples above.
+  readonly getTrainingLoadSets = getTrainingLoadSets;
 
   /**
    * Every plan day scheduled inside [from, to], in any status.

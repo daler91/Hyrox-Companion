@@ -54,7 +54,7 @@ vi.mock("../../../storage", () => ({
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
       getPlannedDaysForDate: vi.fn(),
-      getAllExerciseSetsWithDates: vi.fn(),
+      getTrainingLoadSets: vi.fn(),
       getExerciseLoadTags: vi.fn(),
     },
     analyticsResults: { get: vi.fn() },
@@ -292,7 +292,7 @@ describe("nutrition routes", () => {
       expect(res.body.effectiveTarget).toMatchObject({ carbG: 200, carbDeltaG: 0, scaled: false });
       // Flat target ⇒ no UTSS/periodisation computation (no exercise-set read), but
       // per-meal targets still need the day's session, so the cheap lookup runs.
-      expect(storage.analytics.getAllExerciseSetsWithDates).not.toHaveBeenCalled();
+      expect(storage.analytics.getTrainingLoadSets).not.toHaveBeenCalled();
       expect(res.body.mealTargets).not.toBeNull();
     });
 
@@ -303,7 +303,7 @@ describe("nutrition routes", () => {
         periodizationEnabled: true, referenceUtss: 0, carbGramsPerUtss: 1, effectiveFrom: "2026-06-01",
       });
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
       const res = await getSummary();
       // No logged workouts ⇒ UTSS 0; the scaling path still runs (scaled: true).
@@ -738,7 +738,7 @@ describe("nutrition routes", () => {
   describe("Phase 3: block view (FR-3.3)", () => {
     beforeEach(() => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
       vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
       vi.mocked(storage.nutrition.listTargets).mockResolvedValue([]);
@@ -1047,7 +1047,7 @@ describe.each(["/api/v1/nutrition/block", "/api/v1/nutrition/summary-range"])(
       vi.setSystemTime(new Date(`${today}T12:00:00Z`));
       vi.mocked(storage.users.getUser).mockResolvedValue({ userTimezone: "America/Chicago" } as never);
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
       vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
       vi.mocked(storage.nutrition.listTargets).mockResolvedValue([]);
