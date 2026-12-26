@@ -47,6 +47,7 @@ function candidate(overrides: Partial<MatchCandidate> = {}): MatchCandidate {
     mainWorkout: "8 km easy, conversational pace",
     accessory: null,
     durationMin: 45,
+    estimatedMin: null,
     distanceMeters: null,
     localStartMinutes: null,
     ...overrides,
@@ -292,6 +293,113 @@ describe("planDeviceActivityMatches for a single activity", () => {
   it("returns none with no candidates", () => {
     expect(decideMatch(activity(), [])).toEqual({ outcome: "none", score: null });
   });
+});
+
+/**
+ * Plan days seldom carry a duration of the athlete's, so the score is the sport
+ * alone: 1.00 for any run on a run day. The first jog to sync completed the day.
+ */
+describe("a recording too short to be the session", () => {
+  const intervals = candidate({
+    focus: "Intervals",
+    mainWorkout: "6 x 800m @ 5k pace, 90s jog",
+    durationMin: null,
+    estimatedMin: 37,
+  });
+  const warmUp = activity({
+    externalId: "warm",
+    name: "Warm-up",
+    movingTimeSec: 10 * 60,
+    distanceMeters: 1600,
+  });
+  const session = activity({
+    externalId: "session",
+    name: "Intervals",
+    movingTimeSec: 45 * 60,
+    distanceMeters: 9000,
+    localStartMinutes: 6 * 60 + 45,
+  });
+
+  it.each([
+    ["warm-up first", [warmUp, session]],
+    ["session first", [session, warmUp]],
+  ])("completes the day with the session, not the warm-up (%s)", (_order, activities) => {
+    const planned = planDeviceActivityMatches(activities, new Map([[DATE, [intervals]]]));
+    const byId = new Map(planned.map((p) => [p.activity.externalId, p.decision]));
+    expect(byId.get("session")).toMatchObject({ outcome: "link", candidate: { id: "pd-1" } });
+    expect(byId.get("warm")?.outcome).toBe("none");
+  });
+
+  it("only suggests the warm-up when it syncs on its own", () => {
+    expect(decideMatch(warmUp, [intervals]).outcome).toBe("suggest");
+  });
+
+  it("holds a short recording to 20 minutes when nothing says how long the day is", () => {
+    const untimed = { ...intervals, estimatedMin: null };
+    expect(decideMatch(warmUp, [untimed]).outcome).toBe("suggest");
+    expect(decideMatch({ ...warmUp, movingTimeSec: 20 * 60 }, [untimed]).outcome).toBe("link");
+  });
+
+  it("only suggests a commute on a long ride day", () => {
+    const ride = candidate({
+      focus: "Bike",
+      mainWorkout: "Z2 ride 90 min",
+      durationMin: null,
+      estimatedMin: 90,
+    });
+    const rideOf = (min: number) =>
+      activity({ sportType: "Ride", name: "Ride", distanceMeters: 5000, movingTimeSec: min * 60 });
+    expect(decideMatch(rideOf(15), [ride]).outcome).toBe("suggest");
+    expect(decideMatch(rideOf(85), [ride]).outcome).toBe("link");
+  });
+
+  it("does not take a warm-up for the tempo run whose only written distance it matches", () => {
+    const tempo = candidate({
+      focus: "Tempo Run",
+      mainWorkout: "2 km easy, then 20 min at threshold",
+      durationMin: null,
+      estimatedMin: 31,
+    });
+    const jog = activity({ movingTimeSec: 11 * 60, distanceMeters: 2000 });
+    expect(scoreCandidate(jog, tempo).signals.distance).toBe(1);
+    expect(decideMatch(jog, [tempo]).outcome).toBe("suggest");
+  });
+
+  it("still links a short session that is as short as planned", () => {
+    const shakeout = candidate({ mainWorkout: "3 km shakeout", durationMin: null });
+    const jog = activity({ movingTimeSec: 17 * 60, distanceMeters: 3000 });
+    expect(decideMatch(jog, [shakeout]).outcome).toBe("link");
+    expect(decideMatch(jog, [{ ...shakeout, estimatedMin: 17 }]).outcome).toBe("link");
+  });
+
+  it("holds nothing against a recording longer than the estimate", () => {
+    expect(decideMatch({ ...session, movingTimeSec: 75 * 60 }, [intervals]).outcome).toBe("link");
+  });
+
+  it("gives the day to the longer of two recordings that score the same", () => {
+    const easy = candidate({ mainWorkout: "Easy running", durationMin: null });
+    const short = activity({ externalId: "short", movingTimeSec: 22 * 60 });
+    const long = activity({ externalId: "long", movingTimeSec: 50 * 60 });
+    const planned = planDeviceActivityMatches([short, long], new Map([[DATE, [easy]]]));
+    expect(planned.map((p) => p.decision.outcome)).toEqual(["none", "link"]);
+  });
+});
+
+it("counts a shared name for a candidate, never against it", () => {
+  const day = candidate({
+    focus: "Intervals",
+    mainWorkout: "6 x 800m at 5k pace, 90s jog between reps",
+    durationMin: 60,
+  });
+  const run = activity({ name: "Lunch Run" });
+  const named = scoreCandidate({ ...run, name: "Intervals" }, day);
+  const unnamed = scoreCandidate(run, day);
+  expect(named.signals.name).toBeGreaterThan(0);
+  expect(unnamed.signals.name).toBeUndefined();
+  expect(named.score).toBeGreaterThan(unnamed.score);
+  // A perfect match stays one: the bonus used to pull it down to 0.91.
+  const alone = { ...day, durationMin: null };
+  expect(scoreCandidate({ ...run, name: "Intervals" }, alone).score).toBe(1);
 });
 
 describe("planDeviceActivityMatches", () => {

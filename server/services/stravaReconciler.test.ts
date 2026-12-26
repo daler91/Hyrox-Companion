@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { db } from "../db";
 import { storage } from "../storage";
+import { loadOwnedChildren } from "../storage/recycleBinCapture";
+import { makeExerciseSet } from "./ai/testFixtures";
 import {
   attachStravaActivityToLogInTx,
   createLogFromPlanDayWithStravaInTx,
@@ -33,6 +35,7 @@ vi.mock("../storage", () => ({
     plans: { listOpenPlanDaysForDates: vi.fn() },
   },
 }));
+vi.mock("../storage/recycleBinCapture", () => ({ loadOwnedChildren: vi.fn() }));
 vi.mock("./deviceActivityLink", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./deviceActivityLink")>();
   return {
@@ -44,6 +47,7 @@ vi.mock("./deviceActivityLink", async (importOriginal) => {
 
 const USER = "user-1";
 const DATE = "2026-09-08";
+const NO_CHILDREN = { setsByOwner: new Map(), blocksByOwner: new Map() };
 const silentLog = { info: vi.fn(), warn: vi.fn() };
 
 function stravaRun(overrides: Partial<StravaActivitySummary> = {}): StravaActivitySummary {
@@ -158,6 +162,7 @@ describe("reconcileStravaActivities", () => {
     vi.clearAllMocks();
     vi.mocked(storage.workouts.listDeviceUnlinkedLogsForDates).mockResolvedValue([]);
     vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([]);
+    vi.mocked(loadOwnedChildren).mockResolvedValue(NO_CHILDREN);
     vi.mocked(storage.workouts.createWorkoutLogs).mockImplementation(async (rows) =>
       rows.map((r, i) => ({ ...makeWorkoutLog({ id: `created-${i}` }), ...r })),
     );
@@ -219,6 +224,78 @@ describe("reconcileStravaActivities", () => {
       expect.objectContaining({ planDay: day, linkSource: "auto" }),
     );
     expect(storage.workouts.createWorkoutLogs).not.toHaveBeenCalled();
+  });
+
+  describe("judges a recording's length by the row it would complete", () => {
+    const warmUp = () => item(stravaRun({ name: "Warm-up", moving_time: 10 * 60, distance: 1600 }));
+    const outcomeOf = async (recording: ReturnType<typeof item>) =>
+      await reconcileStravaActivities(USER, [recording], silentLog, {
+        preferences: { distanceUnit: "km" },
+      });
+
+    beforeEach(() => {
+      vi.mocked(createLogFromPlanDayWithStravaInTx).mockResolvedValue(makeWorkoutLog({ id: "new" }));
+      vi.mocked(attachStravaActivityToLogInTx).mockResolvedValue(makeWorkoutLog({ id: "log-1" }));
+    });
+
+    it("reads it from the plan day's exercise table", async () => {
+      const day = planDay({
+        focus: "Intervals",
+        mainWorkout: "6 x 800m @ 5k pace",
+        expectedDurationMin: null,
+      });
+      const reps = Array.from({ length: 6 }, () =>
+        makeExerciseSet({ planDayId: day.id, exerciseName: "interval_run", distance: 800, distanceUnit: "m" }),
+      );
+      vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([day]);
+      vi.mocked(loadOwnedChildren).mockImplementation(async (_tx, owner) =>
+        owner === "planDayId" ? { ...NO_CHILDREN, setsByOwner: new Map([[day.id, reps]]) } : NO_CHILDREN,
+      );
+
+      expect(await outcomeOf(warmUp())).toMatchObject({ suggested: 1, completedPlanDays: 0 });
+      expect(await outcomeOf(item(stravaRun()))).toMatchObject({ suggested: 0, completedPlanDays: 1 });
+    });
+
+    it("reads it from the text of a day with no table", async () => {
+      vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([
+        planDay({ focus: "Long Run", mainWorkout: "90 min easy", expectedDurationMin: null }),
+      ]);
+
+      const half = item(stravaRun({ moving_time: 40 * 60 }));
+      expect(await outcomeOf(half)).toMatchObject({ suggested: 1, completedPlanDays: 0 });
+      const most = item(stravaRun({ moving_time: 80 * 60 }));
+      expect(await outcomeOf(most)).toMatchObject({ suggested: 0, completedPlanDays: 1 });
+    });
+
+    it("goes by what a log says was done, not what was planned", async () => {
+      const log = makeWorkoutLog({ id: "log-1", date: DATE, focus: "Easy Run", mainWorkout: "Run", duration: null });
+      const cutShort = makeExerciseSet({
+        workoutLogId: log.id,
+        exerciseName: "easy_run",
+        plannedDistance: 10_000,
+        distance: 4000,
+        distanceUnit: "m",
+      });
+      vi.mocked(storage.workouts.listDeviceUnlinkedLogsForDates).mockResolvedValue([log]);
+      vi.mocked(loadOwnedChildren).mockImplementation(async (_tx, owner) =>
+        owner === "workoutLogId"
+          ? { ...NO_CHILDREN, setsByOwner: new Map([[log.id, [cutShort]]]) }
+          : NO_CHILDREN,
+      );
+
+      const recording = item(stravaRun({ moving_time: 22 * 60, distance: 4000 }));
+      expect(await outcomeOf(recording)).toMatchObject({ suggested: 0, enriched: 1 });
+      expect(await outcomeOf(item(stravaRun({ moving_time: 8 * 60, distance: 1200 })))).toMatchObject({
+        suggested: 1,
+        enriched: 0,
+      });
+    });
+
+    it("asks for no table when every row has a duration of its own", async () => {
+      vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([planDay()]);
+      await outcomeOf(item(stravaRun()));
+      expect(vi.mocked(loadOwnedChildren).mock.calls.map(([, , ids]) => ids)).toEqual([[], []]);
+    });
   });
 
   it("re-checks under the lock and enriches a log the athlete confirmed meanwhile", async () => {

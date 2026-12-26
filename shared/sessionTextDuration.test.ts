@@ -36,6 +36,16 @@ describe("readWrittenMinutes", () => {
     expect(readWrittenMinutes("40 min easy + 6 x 20s strides")).toBe(42);
   });
 
+  // "60 min zone 2 including 4 x 20s strides" was read as 241 minutes.
+  it.each([
+    ["60 min zone 2 including 4 x 20s strides", 61],
+    ["60 min easy with 6 x 20 sec strides", 62],
+    ["3 x 8 min @ threshold with 4 x 30s strides", 26],
+    ["3 x 8 min with 2 min jog", 30],
+  ])("repeats only the reps, not the run they are part of: %j is %i min", (text, minutes) => {
+    expect(readWrittenMinutes(text)).toBe(minutes);
+  });
+
   it("ignores targets that are not lengths: zones, RPE, heart rate, loads, race paces", () => {
     expect(readWrittenMinutes("50 min Z2, RPE 4, under 145 bpm")).toBe(50);
     expect(readWrittenMinutes("3 x 10 min @ 10k pace, 2 min jog")).toBe(32);

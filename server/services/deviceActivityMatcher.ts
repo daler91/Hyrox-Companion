@@ -16,7 +16,8 @@
  * dragged down by a signal nobody filled in. Type compatibility is always
  * available and also acts as a hard damper: a strong duration match can never
  * push a bike ride onto a strength day. Nor can it auto-link an unclassified
- * or mismatched sport: those pairs are capped inside the suggestion band.
+ * or mismatched sport: those pairs are capped inside the suggestion band, and
+ * so is a recording too short to be the session (longEnoughToBeSession).
  */
 
 export type DeviceSportKind =
@@ -50,6 +51,12 @@ export interface MatchCandidate {
   accessory?: string | null;
   /** Logged (workout_log.duration) or expected (plan_day.expected_duration_min) minutes. */
   durationMin: number | null;
+  /**
+   * Roughly how long the row's exercise table, or its text, says the session
+   * takes; null when neither does. A guess, so it is not scored like
+   * `durationMin`: it only says which recordings are too short to be it.
+   */
+  estimatedMin: number | null;
   /** Manually entered distance on a log, when present. */
   distanceMeters: number | null;
   /** Manual log time_of_day_min or plan day planned_time_of_day_min. */
@@ -275,7 +282,10 @@ export function typeCompatibility(device: DeviceSportKind, prescription: Prescri
 
 // ── Signals ─────────────────────────────────────────────────────────────────
 
-const WEIGHTS = { type: 0.4, duration: 0.35, timeOfDay: 0.15, distance: 0.2, name: 0.05 } as const;
+const WEIGHTS = { type: 0.4, duration: 0.35, timeOfDay: 0.15, distance: 0.2 } as const;
+
+/** What a full name match adds on top of the weighted mean. */
+const NAME_BONUS = 0.05;
 
 /** Below this type score the total is damped towards zero (see scoreCandidate). */
 const TYPE_DAMPING_FLOOR = 0.2;
@@ -288,14 +298,50 @@ const TYPE_DAMPING_FLOOR = 0.2;
 const MIN_AUTO_LINK_TYPE = 0.55;
 
 /**
- * Where a pair whose sport is not confirmed is capped: inside the suggestion
- * band, just under the default auto-link threshold. Duration and time of day
- * alone carried a yoga class or a soccer match onto a Hyrox day at 0.778,
- * which auto-completed the day at 100% with its wall balls and sled pushes
- * credited. Such a pair can still be suggested for a manual link. C29
- * (CODEBASE_ANALYSIS_2026-10-03)
+ * Where a pair that may not link without asking is capped: inside the
+ * suggestion band, just under the default auto-link threshold, so it can still
+ * be suggested for a manual link. For a sport that is not confirmed, duration
+ * and time of day alone carried a yoga class or a soccer match onto a Hyrox day
+ * at 0.778, which auto-completed the day at 100% with its wall balls and sled
+ * pushes credited. C29 (CODEBASE_ANALYSIS_2026-10-03)
  */
-const SPORT_UNCONFIRMED_SCORE_CAP = DEFAULT_MATCH_THRESHOLDS.autoLink - 0.01;
+const UNCONFIRMED_SCORE_CAP = DEFAULT_MATCH_THRESHOLDS.autoLink - 0.01;
+
+/** The least of a session's estimated length a recording of it covers. */
+const MIN_SHARE_OF_SESSION = 0.5;
+
+/**
+ * The shortest recording that links to a row nothing gives a length for. A
+ * warm-up, a cool-down or a jog to the gym is over sooner; a session seldom is.
+ */
+const MIN_LINK_MIN_WITHOUT_LENGTH = 20;
+
+/**
+ * Whether the recording is long enough to be the session, rather than a part
+ * of it or a trip to it.
+ *
+ * Most plan days have no duration of the athlete's to score, and the score is
+ * then the sport alone: a perfect match for any run on a run day. A 10-minute
+ * warm-up jog completed "6 x 800 m" at 1.00 and left the 9 km session itself
+ * unlinked, and a 15-minute commute completed "Z2 ride 90 min".
+ *
+ * A distance read from the text settles it only when there is no estimate: the
+ * one distance a tempo day names can be its 2 km warm-up. And nothing here is
+ * held against a recording that is too LONG, since the estimate leaves out the
+ * warm-ups and rests nobody wrote down.
+ */
+function longEnoughToBeSession(
+  movingMin: number,
+  candidate: MatchCandidate,
+  signals: Readonly<Record<string, number>>,
+): boolean {
+  const ownDistance = candidate.distanceMeters ? signals.distance : undefined;
+  if (signals.duration !== undefined || ownDistance !== undefined) return true;
+  if (candidate.estimatedMin != null) {
+    return movingMin >= candidate.estimatedMin * MIN_SHARE_OF_SESSION;
+  }
+  return signals.distance !== undefined || movingMin >= MIN_LINK_MIN_WITHOUT_LENGTH;
+}
 
 /**
  * Whether the sport itself supports attaching without asking: never for an
@@ -444,13 +490,20 @@ export function scoreCandidate(
   const overlap = nameOverlap(activity.name, `${candidate.focus} ${candidate.mainWorkout}`);
   // Only ever a bonus: a run called "Morning Run" tells us nothing about
   // which run it was, and its absence must not count against a candidate.
-  add("name", overlap != null && overlap > 0 ? overlap : null);
+  // Added on top, not averaged in: as one more signal in the mean, sharing one
+  // word of eight with the day LOWERED the score of the run called
+  // "Intervals" below that of a warm-up that shared none.
+  if (overlap != null && overlap > 0) signals.name = overlap;
 
   let score = weightSum > 0 ? weighted / weightSum : 0;
+  score = clamp01(score + (signals.name ?? 0) * NAME_BONUS);
   // Damp incompatible types regardless of how well the numbers line up.
   if (type < TYPE_DAMPING_FLOOR) score *= type / TYPE_DAMPING_FLOOR;
-  if (!sportConfirmsLink(deviceKind, prescriptionKind, type)) {
-    score = Math.min(score, SPORT_UNCONFIRMED_SCORE_CAP);
+  if (
+    !sportConfirmsLink(deviceKind, prescriptionKind, type) ||
+    !longEnoughToBeSession(movingMin, candidate, signals)
+  ) {
+    score = Math.min(score, UNCONFIRMED_SCORE_CAP);
   }
   signals.total = score;
 
@@ -477,7 +530,8 @@ export interface PlannedMatch {
  * A row can only hold one device activity, so when two activities on the same
  * day both score against the same plan day (a warm-up run and the session
  * itself), the better-scoring pair wins the link and the other is decided
- * against what remains. Greedy by descending score across the whole batch,
+ * against what remains; when they score the same, the longer recording wins,
+ * as the likelier session. Greedy by descending score across the whole batch,
  * which is exact for the batch sizes a sync sees.
  *
  * Suggestions never claim a target — several may point at one row — but a
@@ -509,7 +563,11 @@ export function planDeviceActivityMatches(
     }
   });
 
-  pairs.sort((a, b) => b.scored.score - a.scored.score);
+  pairs.sort(
+    (a, b) =>
+      b.scored.score - a.scored.score ||
+      activities[b.index].movingTimeSec - activities[a.index].movingTimeSec,
+  );
 
   const claimed = new Set<string>();
   const decided = new Set<number>();
