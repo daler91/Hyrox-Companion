@@ -10,6 +10,7 @@ import type { TimelineEntry } from "./types";
 
 export function makeTimelineEntry(overrides: Partial<TimelineEntry> = {}): TimelineEntry {
   return {
+    type: "logged",
     status: "completed",
     date: "2026-01-01",
     focus: "Strength",

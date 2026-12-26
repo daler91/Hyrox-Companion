@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isRestLikePlanDay } from "./planDayKind";
+import { isRestDayEntry, isRestLikePlanDay } from "./planDayKind";
 
 describe("isRestLikePlanDay", () => {
   it.each([
@@ -29,5 +29,20 @@ describe("isRestLikePlanDay", () => {
     expect(isRestLikePlanDay("Complete rest.!.", "")).toBe(true);
     expect(isRestLikePlanDay("rest!?", "")).toBe(false); // a `?` is not a stop
     expect(isRestLikePlanDay("...", "")).toBe(false); // stripping cannot invent a match
+  });
+});
+
+describe("isRestDayEntry", () => {
+  it("is a planned entry the plan words as rest", () => {
+    expect(isRestDayEntry({ type: "planned", focus: "Rest", mainWorkout: "Complete rest" })).toBe(true);
+    expect(isRestDayEntry({ type: "planned", focus: "Recovery run", mainWorkout: "40 min easy" })).toBe(false);
+  });
+
+  it("is never a workout the athlete logged, whatever it is called", () => {
+    expect(isRestDayEntry({ type: "logged", focus: "Recovery", mainWorkout: "30 min easy spin" })).toBe(false);
+  });
+
+  it("reads an entry with no text as a session", () => {
+    expect(isRestDayEntry({ type: "planned", focus: null })).toBe(false);
   });
 });

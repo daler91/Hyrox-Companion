@@ -11,7 +11,7 @@ vi.mock("../../db", () => ({
 import { AnalyticsStorage } from "../analytics";
 
 // getWeeklyStats issues sequential db.select() calls: the logged-session
-// totals, the planned/missed/skipped counts by status, the excused-count
+// totals, the planned/missed/skipped counts by status and wording, the excused-count
 // query, and the let-go count — the last two each building a nested EXISTS
 // subquery (never awaited on its own — it's handed to `exists()`). Each gets its own thenable "chain" so the test
 // can hand back different rows per call without threading one shared mock
@@ -32,11 +32,21 @@ describe("AnalyticsStorage.getWeeklyStats", () => {
     selectMock.mockReset();
   });
 
+  interface DayRow {
+    status?: string;
+    count: number;
+    focus?: string;
+    mainWorkout?: string;
+  }
+
+  /** Each row as a session, unless it says what kind of day it is. */
+  const asSessions = (rows: DayRow[]) => rows.map((row) => ({ focus: "Easy run", mainWorkout: "8 km easy", ...row }));
+
   function mockQueries({
     logs = [{ completedCount: 0, totalDuration: 0 }],
-    days = [] as { status: string; count: number }[],
-    excusedRows = [] as { status: string; count: number }[],
-    letGo = [{ count: 0 }] as { count: number }[],
+    days = [] as DayRow[],
+    excusedRows = [] as DayRow[],
+    letGo = [] as DayRow[],
   } = {}) {
     // Call order: the logs query, the days-by-status query, then the
     // excusedRows query itself — whose own .where() builds a nested EXISTS
@@ -44,10 +54,10 @@ describe("AnalyticsStorage.getWeeklyStats", () => {
     // before .where() is called, but never awaited on its own).
     selectMock
       .mockReturnValueOnce(chain(logs))
-      .mockReturnValueOnce(chain(days))
-      .mockReturnValueOnce(chain(excusedRows))
+      .mockReturnValueOnce(chain(asSessions(days)))
+      .mockReturnValueOnce(chain(asSessions(excusedRows)))
       .mockReturnValueOnce(chain([])) // nested EXISTS subquery — never awaited directly
-      .mockReturnValueOnce(chain(letGo))
+      .mockReturnValueOnce(chain(asSessions(letGo)))
       .mockReturnValueOnce(chain([])); // its nested EXISTS subquery
   }
 
@@ -142,6 +152,48 @@ describe("AnalyticsStorage.getWeeklyStats", () => {
     expect(result.missedCount).toBe(1);
     expect(result.letGoCount).toBe(2);
     expect(result.planCompletedCount).toBe(2);
+  });
+
+  // A plan stores its rest days as rows, nobody ticks one off, and the sweep
+  // marks it missed: five sessions done read "5 of 7", "You missed 2".
+  it("counts no rest day, whatever its status", async () => {
+    const rest = { focus: "Rest", mainWorkout: "Complete rest or light walk" };
+    mockQueries({
+      days: [
+        { status: "completed", count: 2 },
+        { status: "completed", count: 3, focus: "Threshold intervals", mainWorkout: "6x800m" },
+        { status: "missed", count: 1, ...rest },
+        { status: "planned", count: 1, ...rest },
+        { status: "skipped", count: 1, ...rest },
+        { status: "completed", count: 1, focus: "Active recovery", mainWorkout: "Easy walk" },
+      ],
+      excusedRows: [{ status: "missed", count: 1, ...rest }],
+      letGo: [{ count: 1, ...rest }],
+    });
+
+    const result = await storage.getWeeklyStats("user-1", "2026-06-08", "2026-06-14");
+
+    expect(result).toMatchObject({
+      planCompletedCount: 5,
+      missedCount: 0,
+      plannedCount: 0,
+      skippedCount: 0,
+      excusedCount: 0,
+      letGoCount: 0,
+    });
+  });
+
+  it("adds up the days of one status that are worded differently", async () => {
+    mockQueries({
+      days: [
+        { status: "missed", count: 1 },
+        { status: "missed", count: 1, focus: "Long run", mainWorkout: "18 km" },
+      ],
+    });
+
+    const result = await storage.getWeeklyStats("user-1", "2026-06-08", "2026-06-14");
+
+    expect(result.missedCount).toBe(2);
   });
 
   it("sums excusedCount across both missed and planned excused rows", async () => {

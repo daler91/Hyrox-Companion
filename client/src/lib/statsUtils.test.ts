@@ -54,6 +54,31 @@ describe("calculateStats", () => {
     });
   });
 
+  it("counts no rest day of the plan, in any of the four numbers", () => {
+    const rest = { type: "planned" as const, focus: "Rest", mainWorkout: "Complete rest or light walk" };
+    const timeline: Partial<TimelineEntry>[] = [
+      { date: "2024-05-13", status: "completed" },
+      { date: "2024-05-14", status: "missed", ...rest }, // nobody ticks one off
+      { date: "2024-05-16", status: "planned" },
+      { date: "2024-05-17", status: "planned", ...rest },
+    ];
+
+    expect(calculateStatsFor(timeline)).toEqual({
+      workoutsThisWeek: 2,
+      completedThisWeek: 1,
+      plannedUpcoming: 1,
+      completionRate: 100,
+    });
+  });
+
+  it("counts a session the athlete logged and called recovery", () => {
+    const stats = calculateStatsFor([
+      { date: "2024-05-14", type: "logged", status: "completed", focus: "Recovery", mainWorkout: "30 min easy spin" },
+    ]);
+
+    expect(stats.completedThisWeek).toBe(1);
+  });
+
   describe("planned upcoming (plannedUpcoming)", () => {
     it("should count planned entries from today onwards", () => {
       const timeline: Partial<TimelineEntry>[] = [

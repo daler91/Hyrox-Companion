@@ -100,6 +100,17 @@ describe("Avg Adherence counts plan days, not logs (C7)", () => {
     expect(computeAdherencePct(logs, 12)).toBe(100);
   });
 
+  it("leaves work logged on a rest day out: no due session is behind it", () => {
+    // Four of five sessions done in full, and an easy spin on the rest day.
+    // Counting the spin would read 100%.
+    const session = { focus: "Easy Run", mainWorkout: "8 km easy" };
+    const logs = [
+      ...Array.from({ length: 4 }, (_, i) => ({ compliancePct: 100, planDayId: `day-${i}`, ...session })),
+      { compliancePct: 100, planDayId: "rest-day", focus: "Active recovery", mainWorkout: "30 min easy spin" },
+    ];
+    expect(computeAdherencePct(logs, 5)).toBe(80);
+  });
+
   it("feeds the overview's card the same way", () => {
     const logs = [
       makeWorkoutLog({ id: "am", date: "2026-01-13", planDayId: "day-1", compliancePct: 100 }),

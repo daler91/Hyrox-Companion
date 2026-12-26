@@ -576,7 +576,8 @@ the athlete accepts.
 and `FuellingTab` (Analytics) consume `useSessionFuelling` and `useBlockView`.
 `FuellingPlanPanel` (a planned workout's sheet) shows the fuelling target for
 the session's expected duration and RPE, seeded from its exercise table and
-`GET /planned-session-estimate/:planDayId`, and the Timeline's day chips
+`GET /planned-session-estimate/:planDayId`; on a rest day it shows nothing, as
+does the chip on the day's card, since there is no session to fuel. The Timeline's day chips
 (`FuellingDayChip`) read `useFuellingRange`.
 
 **Hooks** — 14 query hooks (`useNutritionDay`, `useSearchFoods`, `useRecentFoods`,

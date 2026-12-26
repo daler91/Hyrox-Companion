@@ -79,7 +79,7 @@ How it was checked:
 | `bodySystemLoad` | 163 | api | `GET /api/v1/training-overview`: `bodySystemLoad.divergence` | The server already builds the sentence for the AI analysis. Labels are render. **Shipped** (field 5) |
 | `coachNotes` | 149 | api | `GET /api/v1/timeline`: parsed `coachNotes` | It parses a format the server writes, and its regexes depend on JS `\s` semantics. **Shipped** (field 6) |
 | `deviceSportTypes` | 178 | api | `GET /api/v1/timeline`, `GET /api/v1/workouts/{id}`: `avgCadenceUnit` | The server owns the provider sport list, which the Health Connect import reads too (`server/services/healthConnectMapper.ts`). **Shipped** (field 7) |
-| `planDayKind` | 46 | api | `GET /api/v1/timeline`: `dayKind` | The server already runs `isRestLikePlanDay`. **Shipped** (field 8) |
+| `planDayKind` | 67 | api | `GET /api/v1/timeline`: `dayKind` | The server already runs `isRestLikePlanDay`. **Shipped** (field 8) |
 | `raceDay` | 10 | api | The same `dayKind` field | The server writes the race-day marker and already tests for it. **Shipped** (field 8) |
 | `ratio` | 76 | api | `GET /api/v1/training-overview/summary`: `completionRate` | The Coach panel's rate is computed on the client, and the server computes a different one for the coach. **Not added** (field 9): the app counts the rate from its own timeline, in `ui/coach/CoachStats.kt` |
 | `nutritionRange` | 29 | api | `GET /api/v1/nutrition/summary-range` clamps the range instead of rejecting it | The constant existed only so the client could narrow its own request. The response already echoes `from` and `to`. **Shipped** (field 10): the module now also holds `clampNutritionRange`, which the route and the web both call |
@@ -929,10 +929,13 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Importing files:** `components/timeline/timeline-workout-card/WorkoutStravaStats.tsx`,
     `components/workout-detail/shared/WorkoutSummaryHeader.tsx`.
   - **Exports used:** `cadenceUnitFor`.
-- **`planDayKind`.** 46 lines. The server uses it in 3 files.
-  - **Client use:** the rest-day card.
-  - **Importing files:** `components/timeline/timeline-workout-card/TimelineWorkoutCard.tsx`.
-  - **Exports used:** `isRestLikePlanDay`.
+- **`planDayKind`.** 67 lines. The server uses it in 8 files.
+  - **Client use:** the rest-day card, and leaving rest days out of the fuelling surfaces and the coach
+    panel's counts.
+  - **Importing files:** `components/timeline/timeline-workout-card/FuellingTargetChip.tsx`,
+    `components/timeline/timeline-workout-card/TimelineWorkoutCard.tsx`,
+    `components/workout-detail/FuellingPlanPanel.tsx`, `lib/statsUtils.ts`.
+  - **Exports used:** `isRestDayEntry`.
 - **`raceDay`.** 10 lines. The server uses it in 3 files.
   - **Client use:** the race-day card.
   - **Importing files:** `components/timeline/timeline-workout-card/utils.tsx`.

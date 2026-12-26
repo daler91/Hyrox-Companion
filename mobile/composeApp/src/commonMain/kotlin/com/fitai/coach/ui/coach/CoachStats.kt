@@ -53,9 +53,11 @@ data class TrainingStats(
  * Port of `calculateStats`: this Monday-to-Sunday week's sessions and those
  * done, the planned ones from [today] on, and the completion rate. The rate
  * counts only days that have finished: not today, not days inside a declared
- * absence (excused), and not a missed session the athlete let go.
+ * absence (excused), and not a missed session the athlete let go. A plan's
+ * rest days (the server's dayKind) are not sessions, so nothing counts them.
  */
-fun calculateStats(entries: List<TimelineEntry>, today: String): TrainingStats {
+fun calculateStats(timeline: List<TimelineEntry>, today: String): TrainingStats {
+    val entries = timeline.filter { it.dayKind != TimelineEntry.DayKind.Rest }
     val weekStart = addDaysToIsoDate(today, -(weekdayIndex(today) ?: 0))
     val weekEnd = addDaysToIsoDate(weekStart, DAYS_IN_WEEK - 1)
     val rateStart = addDaysToIsoDate(today, -COMPLETION_RATE_WINDOW_DAYS)

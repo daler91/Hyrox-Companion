@@ -1,7 +1,9 @@
+import { isRestLikePlanDay } from "@shared/planDayKind";
 import {
   type ExerciseLoadTag,
   exerciseLoadTags,
   type ExerciseSet,
+  type PlanDay,
   planDays,
   trainingPlans,
   type WorkoutLog,
@@ -113,6 +115,18 @@ async function getTrainingLoadSets(userId: string, from: string, to: string): Pr
     limit: MAX_WORKOUT_LOGS_PER_QUERY,
   });
   return logs.flatMap((log) => log.exerciseSets.map((set) => ({ ...set, workoutLogId: log.id })));
+}
+
+/**
+ * The plan days that are sessions: every row but the rest days. Tested here
+ * rather than in SQL so that there is one rule for what a rest day is.
+ */
+function sessionsOnly<T extends Pick<PlanDay, "focus" | "mainWorkout">>(days: readonly T[]): T[] {
+  return days.filter((day) => !isRestLikePlanDay(day.focus, day.mainWorkout));
+}
+
+function countDays(rows: readonly { count: number }[]): number {
+  return rows.reduce((total, row) => total + row.count, 0);
 }
 
 export class AnalyticsStorage {
@@ -360,7 +374,8 @@ export class AnalyticsStorage {
    * excludes completed/missed/skipped days (a completed day already has a log).
    * A retired plan's days from its cutoff on stay `planned` for good, so the
    * lifetime guard keeps them from fuelling a session the athlete no longer
-   * has (AI17, CODEBASE_ANALYSIS_2026-10-03).
+   * has (AI17, CODEBASE_ANALYSIS_2026-10-03). A rest day is `planned` too, and
+   * is no session to fuel: it got the pre-workout carbs of an hour's training.
    */
   async getPlannedDaysForDate(userId: string, date: string): Promise<{ focus: string; expectedDurationMin: number | null; expectedRpe: number | null; plannedTimeOfDayMin: number | null }[]> {
     // Same join-scoping as getMissedWorkoutsForDate: this one is hit on every
@@ -369,6 +384,7 @@ export class AnalyticsStorage {
     const days = await db
       .select({
         focus: planDays.focus,
+        mainWorkout: planDays.mainWorkout,
         expectedDurationMin: planDays.expectedDurationMin,
         expectedRpe: planDays.expectedRpe,
         plannedTimeOfDayMin: planDays.plannedTimeOfDayMin,
@@ -383,7 +399,7 @@ export class AnalyticsStorage {
           planDayWithinPlanLifetime(),
         ),
       );
-    return days.map((d) => ({
+    return sessionsOnly(days).map((d) => ({
       focus: d.focus,
       expectedDurationMin: d.expectedDurationMin ?? null,
       expectedRpe: d.expectedRpe ?? null,
@@ -460,10 +476,17 @@ export class AnalyticsStorage {
    * weeks they walked away from in their denominator forever — adherence fell for
    * training they had deliberately stopped doing. The stretch before the cutoff
    * still counts: they were genuinely training it.
+   *
+   * Rest days are never due ({@link sessionsOnly}): the plan stores them as
+   * rows, but there is nothing on them to adhere to.
    */
   async getDueSessionCount(userId: string, from: string, to: string, dueThrough: string): Promise<number> {
-    const [row] = await db
-      .select({ count: sql<number>`cast(count(*) as int)` })
+    const rows = await db
+      .select({
+        focus: planDays.focus,
+        mainWorkout: planDays.mainWorkout,
+        count: sql<number>`cast(count(*) as int)`,
+      })
       .from(planDays)
       .innerJoin(trainingPlans, eq(planDays.planId, trainingPlans.id))
       .where(
@@ -479,8 +502,9 @@ export class AnalyticsStorage {
           not(planDayLetGo()),
           not(absenceDeclaredForPlanDay(db, userId)),
         ),
-      );
-    return row?.count ?? 0;
+      )
+      .groupBy(planDays.focus, planDays.mainWorkout);
+    return countDays(sessionsOnly(rows));
   }
 
   /**
@@ -494,6 +518,10 @@ export class AnalyticsStorage {
    * stay `planned` for good, and after a mid-week switch the email counted
    * them as still to do beside the new plan's sessions.
    * AI17 (CODEBASE_ANALYSIS_2026-10-03)
+   *
+   * And every one leaves out rest days, whatever their status, also like the
+   * review ({@link sessionsOnly}): a week with all five sessions done was
+   * emailed as "5 of 7 planned sessions" and "You missed 2 sessions".
    */
   async getWeeklyStats(userId: string, weekStart: string, weekEnd: string): Promise<{ completedCount: number; planCompletedCount: number; plannedCount: number; missedCount: number; skippedCount: number; excusedCount: number; letGoCount: number; totalDuration: number }> {
     const [logs] = await db
@@ -516,6 +544,8 @@ export class AnalyticsStorage {
     const days = await db
       .select({
         status: planDays.status,
+        focus: planDays.focus,
+        mainWorkout: planDays.mainWorkout,
         count: sql<number>`cast(count(*) as int)`,
       })
       .from(planDays)
@@ -528,7 +558,7 @@ export class AnalyticsStorage {
           planDayWithinPlanLifetime(),
         )
       )
-      .groupBy(planDays.status);
+      .groupBy(planDays.status, planDays.focus, planDays.mainWorkout);
 
     // Days a declared absence holds out of "missed" — the same rule as the
     // weekly review's counts and the timeline's "Not counted" badge. They can
@@ -541,6 +571,8 @@ export class AnalyticsStorage {
     const excusedRows = await db
       .select({
         status: planDays.status,
+        focus: planDays.focus,
+        mainWorkout: planDays.mainWorkout,
         count: sql<number>`cast(count(*) as int)`,
       })
       .from(planDays)
@@ -555,13 +587,17 @@ export class AnalyticsStorage {
           planDayWithinPlanLifetime(),
         ),
       )
-      .groupBy(planDays.status);
+      .groupBy(planDays.status, planDays.focus, planDays.mainWorkout);
 
     // Missed days the athlete let go: out of "missed" like an excused day, and
     // out of the completion rate. One inside a declared absence is already
     // excused above, and is not taken off a second time.
-    const [letGo = { count: 0 }] = await db
-      .select({ count: sql<number>`cast(count(*) as int)` })
+    const letGoRows = await db
+      .select({
+        focus: planDays.focus,
+        mainWorkout: planDays.mainWorkout,
+        count: sql<number>`cast(count(*) as int)`,
+      })
       .from(planDays)
       .innerJoin(trainingPlans, eq(planDays.planId, trainingPlans.id))
       .where(
@@ -573,35 +609,26 @@ export class AnalyticsStorage {
           not(absenceDeclaredForPlanDay(db, userId)),
           planDayWithinPlanLifetime(),
         ),
-      );
+      )
+      .groupBy(planDays.focus, planDays.mainWorkout);
 
     const completedCount = logs?.completedCount || 0;
     const totalDuration = logs?.totalDuration || 0;
-    const letGoCount = letGo.count;
+    const letGoCount = countDays(sessionsOnly(letGoRows));
 
-    let plannedCount = 0;
-    let missedCount = 0;
-    let skippedCount = 0;
+    const sessions = sessionsOnly(days);
+    const countWithStatus = (status: string) => countDays(sessions.filter((day) => day.status === status));
+    let plannedCount = countWithStatus("planned");
+    let missedCount = countWithStatus("missed");
+    const skippedCount = countWithStatus("skipped");
     // Plan days the athlete actually completed. The group-by has always
-    // returned this status and the loop has always dropped it, which is why
-    // the email had to reach into `workout_logs` for a numerator and ended up
+    // returned this status and the loop once dropped it, which is why the
+    // email had to reach into `workout_logs` for a numerator and ended up
     // dividing one table by another (audit H6).
-    let planCompletedCount = 0;
-
-    for (const day of days) {
-      if (day.status === 'planned') {
-        plannedCount = day.count;
-      } else if (day.status === 'missed') {
-        missedCount = day.count;
-      } else if (day.status === 'skipped') {
-        skippedCount = day.count;
-      } else if (day.status === 'completed') {
-        planCompletedCount = day.count;
-      }
-    }
+    const planCompletedCount = countWithStatus("completed");
 
     let excusedCount = 0;
-    for (const row of excusedRows) {
+    for (const row of sessionsOnly(excusedRows)) {
       excusedCount += row.count;
       if (row.status === 'missed') {
         missedCount -= row.count;

@@ -1,5 +1,6 @@
 import { addDaysToISODate, dayDiff } from "@shared/dateUtils";
 import { round1 } from "@shared/numeric";
+import { isRestLikePlanDay } from "@shared/planDayKind";
 import { epley, EPLEY_MAX_REPS, EPLEY_MIN_REPS } from "@shared/progression";
 import { pooledRatio, roundOrNull } from "@shared/ratio";
 import type {
@@ -931,6 +932,9 @@ export interface TrainingOverviewOptions {
   athlete?: AthleteLoadContext;
 }
 
+/** What adherence reads of a log. */
+type AdherenceLog = Partial<Pick<WorkoutLog, "compliancePct" | "planDayId" | "focus" | "mainWorkout">>;
+
 /**
  * Mean adherence across the sessions that were due, as a percentage.
  *
@@ -939,7 +943,7 @@ export interface TrainingOverviewOptions {
  * of error as emailing them a 100% completion rate (audit H6, H10).
  */
 export function computeAdherencePct(
-  logs: readonly { compliancePct?: number | null; planDayId?: string | null }[],
+  logs: readonly AdherenceLog[],
   dueSessionCount: number | undefined,
 ): number | null {
   if (dueSessionCount == null) return null;
@@ -948,10 +952,12 @@ export function computeAdherencePct(
   // Each day contributes its best log, and the result is capped at 100 because
   // the due count also leaves out days a declared absence covers even when
   // they were completed, which the logs here cannot see — C7
-  // (CODEBASE_ANALYSIS_2026-10-03).
+  // (CODEBASE_ANALYSIS_2026-10-03). A rest day is never due either, so easy
+  // work logged on one must not make up for a session that was missed.
   const bestByPlanDay = new Map<string, number>();
   for (const log of logs) {
     if (typeof log.compliancePct !== "number" || !log.planDayId) continue;
+    if (isRestLikePlanDay(log.focus ?? "", log.mainWorkout ?? "")) continue;
     const best = bestByPlanDay.get(log.planDayId);
     if (best == null || log.compliancePct > best) bestByPlanDay.set(log.planDayId, log.compliancePct);
   }

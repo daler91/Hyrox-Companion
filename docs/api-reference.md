@@ -959,7 +959,8 @@ Carry out the athlete's choice for a missed session
   declared absence, it leaves the missed count and every completion and
   adherence rate: the weekly summary email (which notes it separately), Avg
   Adherence, the weekly review's plan tile ("N let go"), the coach's training
-  stats and the coach panel's completion rate.
+  stats and the coach panel's completion rate. (A rest day is in none of them
+  either: there is no session on it to do or miss.)
 - `reopen` takes a decision back. A let-go reopens where it is; a session that
   had already been moved once before it was let go comes back as moved
   (`recovery: "folded"`), so the planner doesn't chase it as if it had never

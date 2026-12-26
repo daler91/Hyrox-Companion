@@ -1,3 +1,4 @@
+import { isRestDayEntry } from "@shared/planDayKind";
 import type { TimelineEntry } from "@shared/schema";
 import { computeSessionFuellingTarget } from "@shared/sessionFuellingTargets";
 import { useQuery } from "@tanstack/react-query";
@@ -54,7 +55,9 @@ function planHint(opts: {
  * exercise table (`estimatePlannedSession`) and from any expected values the
  * athlete saved on the plan day, then fed to the shared `computeSessionFuellingTarget`.
  * Editing duration/effort persists to the plan day so the target is remembered.
- * The caller gates on `featureFlags.nutritionEnabled && entry.planDayId`.
+ * The caller gates on `featureFlags.nutritionEnabled && entry.planDayId`. A rest
+ * day has no session to fuel, so it gets no panel: with no duration to go on it
+ * was given the targets of an hour's training.
  *
  * Keyed by the entry: the drafts, the touched flags and a save still waiting
  * out its debounce all belong to one session. Seeded only on mount, a sheet
@@ -65,6 +68,7 @@ function planHint(opts: {
  * CL40 (CODEBASE_ANALYSIS_2026-10-03)
  */
 export function FuellingPlanPanel({ entry }: { readonly entry: TimelineEntry }) {
+  if (isRestDayEntry(entry)) return null;
   return <EntryFuellingPlanPanel key={entry.id} entry={entry} />;
 }
 

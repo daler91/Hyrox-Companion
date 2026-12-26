@@ -1,4 +1,5 @@
 import { dayDiff } from "@shared/dateUtils";
+import { isRestDayEntry } from "@shared/planDayKind";
 import { pooledRatio } from "@shared/ratio";
 import type { UnitPreferences } from "@shared/unitConversion";
 
@@ -17,9 +18,13 @@ export function calculateTrainingStats(timeline: TimelineEntry[]) {
   const completedDates = new Set<string>();
 
   for (const entry of timeline) {
+    // A plan's rest days are entries too, and nobody ticks one off: the coach
+    // was told an athlete who did every session had missed two this week.
+    // The streak's dates below are not a count of sessions, and keep any day done.
+    if (entry.status === "completed" && entry.date) completedDates.add(entry.date);
+    if (isRestDayEntry(entry)) continue;
     if (entry.status === "completed") {
       completedWorkouts++;
-      if (entry.date) completedDates.add(entry.date);
     } else if (entry.status === "planned") {
       plannedWorkouts++;
     } else if (entry.status === "missed") {

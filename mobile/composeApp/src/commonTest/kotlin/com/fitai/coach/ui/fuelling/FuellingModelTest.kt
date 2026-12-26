@@ -189,6 +189,7 @@ class FuellingModelTest {
         assertNull(FuellingTarget.of(entry(60, 6, null).copy(status = TimelineEntry.Status.Completed), null))
         assertNull(FuellingTarget.of(entry(60, 6, null).copy(status = TimelineEntry.Status.Missed), null))
         assertNull(FuellingTarget.of(entry(60, 6, null).copy(planDayId = null), null))
+        assertNull(FuellingTarget.of(entry(null, null, null).copy(dayKind = TimelineEntry.DayKind.Rest), null))
         assertNotNull(FuellingTarget.of(entry(60, 6, null), null))
     }
 

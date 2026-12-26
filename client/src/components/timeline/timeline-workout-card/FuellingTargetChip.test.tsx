@@ -54,6 +54,16 @@ describe("FuellingTargetChip", () => {
     expect(screen.getByTestId("fuelling-target-chip-entry-1")).toHaveTextContent("61g");
   });
 
+  it("shows nothing on a rest day", () => {
+    renderWithClient(
+      <FuellingTargetChip
+        entry={makeEntry({ type: "planned", focus: "Rest", mainWorkout: "Complete rest or light walk" })}
+      />,
+    );
+
+    expect(screen.queryByTestId("fuelling-target-chip-entry-1")).not.toBeInTheDocument();
+  });
+
   it("shows the post-recovery target even when no pre-fuelling is needed", () => {
     renderWithClient(
       <FuellingTargetChip entry={makeEntry({ expectedDurationMin: 30, expectedRpe: 3 })} />,

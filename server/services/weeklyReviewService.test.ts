@@ -46,6 +46,7 @@ function planDay(overrides: Record<string, unknown> = {}) {
     id: "pd-1",
     date: "2026-06-10",
     focus: "Threshold Intervals",
+    mainWorkout: "6x800m",
     status: "completed",
     skipReason: null,
     planName: "12-week build",
@@ -231,6 +232,34 @@ describe("buildWeeklyReview", () => {
       skipped: 1,
       outstanding: 1,
     });
+  });
+
+  it("reads a week with every session done as such, whatever became of its rest days", async () => {
+    const rest = { focus: "Rest", mainWorkout: "Complete rest or light walk" };
+    const week = [
+      ...Array.from({ length: 5 }, (_, i) => planDay({ id: `pd-${i}`, date: `2026-06-0${8 + (i % 2)}`, status: "completed" })),
+      planDay({ id: "rest-1", date: "2026-06-13", status: "missed", ...rest }),
+      planDay({ id: "rest-2", date: "2026-06-14", status: "planned", ...rest }),
+    ];
+    const storage = storageFor({ logs: [log()], planDays: week, priorPlanDays: week });
+
+    const review = await buildWeeklyReview(storage, "u1", { now: WEDNESDAY });
+
+    const allDone = { sessionsPlanned: 5, plannedCompleted: 5, missed: 0, outstanding: 0 };
+    expect(review.current).toMatchObject(allDone);
+    expect(review.previous).toMatchObject(allDone);
+    expect(review.plannedDays).toEqual([]);
+    expect(review.hasPlan).toBe(true);
+  });
+
+  it("frames no completion around a week the plan kept free", async () => {
+    const storage = storageFor({
+      planDays: [planDay({ status: "planned", focus: "Rest", mainWorkout: "Complete rest" })],
+    });
+
+    const review = await buildWeeklyReview(storage, "u1", { now: WEDNESDAY });
+
+    expect(review.hasPlan).toBe(false);
   });
 
   it("lists what did not happen, with the skip reason, and omits completions", async () => {

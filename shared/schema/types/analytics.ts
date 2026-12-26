@@ -579,7 +579,7 @@ export interface WeeklyReview {
   isCurrentWeek: boolean;
   /** The athlete's sessions-per-week target (`users.weeklyGoal`). */
   weeklyGoal: number;
-  /** False when the week held no plan days at all — no completion framing applies. */
+  /** False when the plan held no sessions this week (rest days are not sessions) — no completion framing applies. */
   hasPlan: boolean;
   current: WeeklyReviewCounts;
   previous: WeeklyReviewCounts;

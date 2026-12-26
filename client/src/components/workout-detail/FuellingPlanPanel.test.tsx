@@ -55,6 +55,17 @@ describe("FuellingPlanPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("shows nothing on a rest day, and asks the server for no estimate", () => {
+    const { container } = renderWithClient(
+      <FuellingPlanPanel
+        entry={makeEntry({ type: "planned", focus: "Rest", mainWorkout: "Complete rest or light walk" })}
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(api.nutrition.getPlannedSessionEstimate).not.toHaveBeenCalled();
+  });
+
   it("shows a target estimated from the planned exercise table", () => {
     const entry = makeEntry({
       structureBlocks: [

@@ -1,5 +1,5 @@
 import { useDraggable } from "@dnd-kit/core";
-import { isRestLikePlanDay } from "@shared/planDayKind";
+import { isRestDayEntry } from "@shared/planDayKind";
 import type { DistanceUnit } from "@shared/unitConversion";
 import { BookOpen, CheckCircle2, Circle, Database, FileText, Loader2, Square } from "lucide-react";
 import React, { useMemo, useState } from "react";
@@ -291,8 +291,7 @@ function getCombineRole(
 function getMissedDetail(entry: TimelineWorkoutEntry): MissedDetail {
   return {
     recovery: entry.recovery,
-    restDay:
-      entry.type === "planned" && isRestLikePlanDay(entry.focus ?? "", entry.mainWorkout ?? ""),
+    restDay: isRestDayEntry(entry),
     open: isRecoverableEntry(entry),
   };
 }

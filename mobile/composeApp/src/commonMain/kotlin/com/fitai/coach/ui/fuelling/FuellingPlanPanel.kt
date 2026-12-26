@@ -150,10 +150,11 @@ private const val DURATION_STEP = 5
  * before, carbs and protein after, from the session's expected duration and
  * effort and the athlete's bodyweight. The duration, effort and start time can
  * be adjusted, and are saved on the plan day so the targets (and that day's
- * meal targets) remember them.
+ * meal targets) remember them. A rest day has no session to fuel, so no panel.
  */
 @Composable
 fun FuellingPlanPanel(entry: TimelineEntry, fuelling: PlanFuelling) {
+    if (entry.dayKind == TimelineEntry.DayKind.Rest) return
     val planDayId = entry.planDayId ?: return
     val draft = remember(entry.id) { PlanDraft(entry) }
     var estimate by remember(entry.id) { mutableStateOf<EstimateResult?>(null) }

@@ -64,6 +64,23 @@ class CoachStatsTest {
     }
 
     @Test
+    fun aPlansRestDaysAreNotSessions() {
+        fun rest(date: String, status: TimelineEntry.Status) = entry(date, status).copy(dayKind = TimelineEntry.DayKind.Rest)
+        val stats = calculateStats(
+            listOf(
+                entry("2026-11-16", TimelineEntry.Status.Completed),
+                rest("2026-11-17", TimelineEntry.Status.Missed), // nobody ticks one off
+                rest("2026-11-20", TimelineEntry.Status.Planned),
+            ),
+            TODAY,
+        )
+
+        assertEquals(1, stats.workoutsThisWeek)
+        assertEquals(0, stats.plannedUpcoming)
+        assertEquals(100, stats.completionRate)
+    }
+
+    @Test
     fun withNothingDueThereIsNoRate() {
         assertNull(calculateStats(listOf(entry(TODAY, TimelineEntry.Status.Planned)), TODAY).completionRate)
         assertNull(calculateStats(emptyList(), TODAY).completionRate)
