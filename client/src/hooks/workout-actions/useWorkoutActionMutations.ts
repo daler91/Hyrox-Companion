@@ -9,6 +9,7 @@ import { queryClient } from "@/lib/queryClient";
 import { mapTimelineCache, type TimelineCache } from "@/lib/timelineCache";
 import {
   EXERCISE_HISTORY_QUERY_PREFIX,
+  PLANNED_SESSION_NUTRITION_QUERY_KEYS,
   WORKOUT_DERIVED_NUTRITION_QUERY_KEYS,
 } from "@/lib/workoutInvalidation";
 
@@ -271,9 +272,13 @@ export function useWorkoutActionMutations(selectedPlanId: string | null) {
   );
   const deletePlanDayMutation = useApiMutation({
     mutationFn: (dayId: string) => api.plans.deleteDay(dayId),
-    // A day with no log takes its meal targets from its planned session.
+    // A day with no log takes its fuelling from its planned session.
     // CL19 (CODEBASE_ANALYSIS_2026-10-03)
-    invalidateQueries: [QUERY_KEYS.timeline, QUERY_KEYS.plans, QUERY_KEYS.nutritionDayPrefix],
+    invalidateQueries: [
+      QUERY_KEYS.timeline,
+      QUERY_KEYS.plans,
+      ...PLANNED_SESSION_NUTRITION_QUERY_KEYS,
+    ],
     errorToast: "Failed to delete workout",
     ...deletePlanDayHandlers,
     onSuccess: (data) => {

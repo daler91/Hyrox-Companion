@@ -216,8 +216,13 @@ export interface PeriodizationConfig {
  * pass an empty window (see {@link effectiveTarget}) to get the single-day path.
  */
 export interface TrainingLoadWindow {
-  /** Today's actual training load (UTSS); 0 on a rest day. */
+  /**
+   * The day's training load (UTSS), sessions planned for it and still to be
+   * done included; 0 on a rest day.
+   */
   dayUtss: number;
+  /** The part of `dayUtss` that is only planned so far. Omitted ⇒ none. */
+  plannedUtss?: number;
   /** Trailing actual daily UTSS (excluding today), for the recovery signal. */
   recentLoads: number[];
   /** Acute fatigue (7-day EWMA of UTSS); null before the first log. */
@@ -305,9 +310,10 @@ function signed(n: number): string {
 }
 
 /** An empty window: only today's load is known (recovery/pre-load/phase off). */
-export function singleDayWindow(dayUtss: number): TrainingLoadWindow {
+export function singleDayWindow(dayUtss: number, plannedUtss: number = 0): TrainingLoadWindow {
   return {
     dayUtss,
+    plannedUtss,
     recentLoads: [],
     acuteEwma: null,
     chronicEwma: null,
@@ -538,8 +544,16 @@ export function effectiveTargetWindowed(
       proteinDeltaG,
       phase: window.phase,
       dayUtss: window.dayUtss,
+      plannedUtss: window.plannedUtss ?? 0,
     }),
   };
+}
+
+/** The day's load as the explanation names it, saying how much is still to be done. */
+function describeDayLoad(dayUtss: number, plannedUtss: number): string {
+  if (plannedUtss <= 0) return `today's load (UTSS ${round1(dayUtss)})`;
+  if (plannedUtss >= dayUtss) return `today's planned load (UTSS ${round1(dayUtss)})`;
+  return `today's load (UTSS ${round1(dayUtss)}, ${round1(plannedUtss)} still planned)`;
 }
 
 function buildEffectiveTargetExplanation(d: {
@@ -550,8 +564,11 @@ function buildEffectiveTargetExplanation(d: {
   proteinDeltaG: number;
   phase: TrainingPhase | null;
   dayUtss: number;
+  plannedUtss: number;
 }): string {
-  const parts: string[] = [`today's load (UTSS ${round1(d.dayUtss)}) ${signed(d.baseLoadDeltaG)}g`];
+  const parts: string[] = [
+    `${describeDayLoad(d.dayUtss, d.plannedUtss)} ${signed(d.baseLoadDeltaG)}g`,
+  ];
   if (d.recoveryDeltaG !== 0) parts.push(`recovery ${signed(d.recoveryDeltaG)}g`);
   if (d.preloadDeltaG !== 0) parts.push(`fuel-ahead ${signed(d.preloadDeltaG)}g`);
   if (d.proteinDeltaG !== 0) parts.push(`recovery protein ${signed(d.proteinDeltaG)}g`);

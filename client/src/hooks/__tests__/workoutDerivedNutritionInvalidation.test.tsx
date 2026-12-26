@@ -146,9 +146,10 @@ describe("workout writes refresh the nutrition reads built from the workout", ()
     expect(apiMocks.updateWorkout).toHaveBeenCalledWith("w1", { date: "2026-09-16" });
   });
 
-  // With no log on the day, its meal targets fall back to the planned session;
-  // no session fuelling, chip or block reads a plan day.
-  it("moving a planned day marks only the day summaries stale", async () => {
+  // With no log on the day, its meal targets fall back to the planned session,
+  // and a periodised target, which the chips show too, is fuelled for its load;
+  // no session fuelling or block reads a plan day.
+  it("moving a planned day marks only the day summaries and the chips stale", async () => {
     apiMocks.updateDayWithoutPlan.mockImplementation(() => Promise.resolve());
     const entry = {
       id: "plan-pd-1",
@@ -166,6 +167,7 @@ describe("workout writes refresh the nutrition reads built from the workout", ()
     await waitFor(() => {
       expect(isInvalidated(DAY)).toBe(true);
     });
-    for (const key of [SESSION, RANGE, BLOCK, ...FOOD_ONLY]) expect(isInvalidated(key)).toBe(false);
+    expect(isInvalidated(RANGE)).toBe(true);
+    for (const key of [SESSION, BLOCK, ...FOOD_ONLY]) expect(isInvalidated(key)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import { parseApiError } from "@/lib/apiError";
 import { createLocalMessage } from "@/lib/chatMessage";
 import { ignoreResult } from "@/lib/ignoreResult";
 import { AiBudgetExceededError, queryClient, RateLimitError } from "@/lib/queryClient";
+import { PLANNED_SESSION_NUTRITION_QUERY_KEYS } from "@/lib/workoutInvalidation";
 
 interface UsePlanProposalOptions {
   /** Push a local assistant message into the chat log (optional — the
@@ -27,9 +28,11 @@ function appliedChanges(proposal: PlanProposalView, planDayIds?: readonly string
 function invalidatePlanQueries(changes: PlanProposalView["changes"]): void {
   queryClient.invalidateQueries({ queryKey: QUERY_KEYS.timeline }).catch(() => {});
   queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans }).catch(() => {});
-  // The day summary falls back to a planned session's duration, RPE and start
-  // time, which a proposal can change. CL19 (CODEBASE_ANALYSIS_2026-10-03)
-  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDayPrefix }).catch(ignoreResult);
+  // A day's fuelling reads its planned session's duration, RPE and start time,
+  // which a proposal can change. CL19 (CODEBASE_ANALYSIS_2026-10-03)
+  for (const queryKey of PLANNED_SESSION_NUTRITION_QUERY_KEYS) {
+    queryClient.invalidateQueries({ queryKey }).catch(ignoreResult);
+  }
   let structuredChanged = false;
   let prescriptionChanged = false;
   for (const change of changes) {

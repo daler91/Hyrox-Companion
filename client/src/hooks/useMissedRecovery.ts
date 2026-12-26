@@ -11,6 +11,7 @@ import { api, QUERY_KEYS } from "@/lib/api";
 import { parseApiError } from "@/lib/apiError";
 import { queryClient } from "@/lib/queryClient";
 import { mapTimelineCache, type TimelineCache } from "@/lib/timelineCache";
+import { PLANNED_SESSION_NUTRITION_QUERY_KEYS } from "@/lib/workoutInvalidation";
 
 import { useApiMutation } from "./useApiMutation";
 
@@ -93,10 +94,10 @@ export function useApplyMissedRecovery() {
       QUERY_KEYS.plans,
       // Every week's review, whichever one is cached (prefix match).
       ["/api/v1/weekly-review"],
-      // The day summary falls back to a planned session's duration, RPE and
-      // start time, which a fold, shorten or move changes.
+      // A day's fuelling reads its planned session's duration, RPE and start
+      // time, which a fold, shorten or move changes.
       // CL19 (CODEBASE_ANALYSIS_2026-10-03)
-      QUERY_KEYS.nutritionDayPrefix,
+      ...PLANNED_SESSION_NUTRITION_QUERY_KEYS,
     ],
     successToast: (_data, variables) => ({ title: successTitle(variables) }),
     errorToast: "Couldn't update the session",

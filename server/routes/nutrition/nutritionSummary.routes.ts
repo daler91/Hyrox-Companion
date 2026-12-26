@@ -29,7 +29,7 @@ import { asyncHandler, rateLimiter, sendNotFound, sendValidationError, validateQ
 import { buildBlockView, type DailyUtss } from "../../services/nutrition/blockView";
 import {
   fetchDailyTraining,
-  fetchDailyUtss,
+  fetchFuelledLoads,
   fetchTrainingLoadWindow,
   fetchTrainingLoadWindows,
 } from "../../services/nutrition/dailyLoad";
@@ -62,13 +62,15 @@ import { getUserTimezone } from "./shared";
  * Resolve the effective target for one day: the user's baseline target (the
  * version effective on that date), made training-aware when periodisation is on.
  * Carbs/calories (and protein, on recovery days) flex with a window of training:
- * today's load, recent ACTUAL load (recovery after hard days), and upcoming
+ * today's load (sessions planned and not done yet included), recent ACTUAL load
+ * (recovery after hard days), and upcoming
  * PLANNED load + plan phase (carb pre-loading / taper / race week). Returns null
  * when no target is set.
  *
  * Cost-gated: a flat target pays nothing; a load-only periodised target keeps the
- * original cheap single-day query; the recent/upcoming/plan fetches run only when
- * a recovery or future-facing knob is actually enabled.
+ * original cheap single-day query beside the day's open planned sessions; the
+ * recent/upcoming/plan fetches run only when a recovery or future-facing knob is
+ * actually enabled.
  */
 async function resolveEffectiveTarget(
   userId: string,
@@ -87,13 +89,16 @@ async function resolveEffectiveTarget(
   }
 
   if (need === "day") {
-    // Load-only periodisation: today's UTSS is all that matters.
-    const dailyLoads = await fetchDailyUtss(userId, logDate, logDate, {
+    // Load-only periodisation: the day's own load is all that matters.
+    const loads = await fetchFuelledLoads(userId, logDate, logDate, {
       user,
       loadWorkoutLogs: loadDayWorkouts,
     });
-    const dayUtss = dailyLoads.find((d) => d.date === logDate)?.utss ?? 0;
-    return buildEffectiveTargetSummary(baseline, singleDayWindow(dayUtss));
+    const day = loads.find((d) => d.date === logDate);
+    return buildEffectiveTargetSummary(
+      baseline,
+      singleDayWindow(day?.utss ?? 0, day?.plannedUtss),
+    );
   }
 
   const window = await fetchTrainingLoadWindow(userId, logDate, {
@@ -509,7 +514,7 @@ export function registerNutritionSummaryRoutes(router: Router): void {
       const needs = rangeLoadNeeds(targets, { from, to });
       const [rows, dailyLoads, windows] = await Promise.all([
         storage.nutrition.listEntriesWithFoodForDateRange(userId, from, to),
-        needs.dayUtss ? fetchDailyUtss(userId, from, to, { user }) : Promise.resolve<DailyUtss[]>([]),
+        needs.dayUtss ? fetchFuelledLoads(userId, from, to, { user }) : Promise.resolve<DailyUtss[]>([]),
         // Reads nothing when no day's target is adaptive.
         fetchTrainingLoadWindows(userId, needs.windowDates, { includeFuture: needs.includeFuture, user }),
       ]);

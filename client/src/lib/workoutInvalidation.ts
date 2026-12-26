@@ -21,6 +21,17 @@ export const WORKOUT_DERIVED_NUTRITION_QUERY_KEYS = [
 ] as const;
 
 /**
+ * The nutrition reads built from a planned session still to be done: the day
+ * summaries (its meal targets, and the load a periodised target is fuelled for)
+ * and the Timeline chips, which show the same target. A plan-day write
+ * refreshed only the first, so a chip kept the target of the plan as it was.
+ */
+export const PLANNED_SESSION_NUTRITION_QUERY_KEYS = [
+  QUERY_KEYS.nutritionDayPrefix,
+  QUERY_KEYS.nutritionRangePrefix,
+] as const;
+
+/**
  * Every exercise's "Last time" history (useExerciseHistory), whatever its name
  * and session count: the root of QUERY_KEYS.exerciseHistory, which TanStack
  * matches as a prefix (workoutInvalidation.test.ts holds the two together).

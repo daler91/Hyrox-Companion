@@ -21,7 +21,7 @@ public data class NutritionEffectiveTarget(
      */
     public val carbDeltaG: Double,
     /**
-     * From the day's own training load
+     * From the day's own training load, sessions planned for it and not done yet included
      */
     public val baseLoadDeltaG: Double,
     /**
@@ -37,7 +37,7 @@ public data class NutritionEffectiveTarget(
      */
     public val proteinDeltaG: Double,
     /**
-     * The day's training load used for scaling; 0 without periodisation
+     * The day's training load used for scaling, sessions planned for it and not done yet included; 0 without periodisation
      */
     public val utss: Double,
     /**

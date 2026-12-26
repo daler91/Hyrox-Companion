@@ -8,8 +8,11 @@ interface DateRange {
   to: string;
 }
 
-/** Just the per-day UTSS read off `calculateTrainingLoad(...).dailyLoads`. */
-export type DailyUtss = { date: string; utss: number };
+/**
+ * Just the per-day UTSS read off `calculateTrainingLoad(...).dailyLoads`, and
+ * how much of it is only planned so far (fetchFuelledLoads; omitted ⇒ none).
+ */
+export type DailyUtss = { date: string; utss: number; plannedUtss?: number };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

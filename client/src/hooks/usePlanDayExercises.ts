@@ -18,6 +18,7 @@ import type { ReparseResponse } from "@/lib/api/constants";
 import { extractErrorObjectCode, parseApiError } from "@/lib/apiError";
 import { queryClient } from "@/lib/queryClient";
 import { photoParseErrorToast } from "@/lib/sharedToasts";
+import { PLANNED_SESSION_NUTRITION_QUERY_KEYS } from "@/lib/workoutInvalidation";
 
 // Tag every plan-day set mutation with this key family so useIsMutating
 // can count ALL in-flight writes for the current plan day — not just
@@ -263,7 +264,12 @@ export function usePlanDayExercises(planDayId: string | null) {
       if (!planDayId) return Promise.resolve(null);
       return api.plans.updateDayWithoutPlan(planDayId, patch);
     },
-    invalidateQueries: [QUERY_KEYS.timeline, QUERY_KEYS.plans],
+    // The day is fuelled for the load its text and table add up to.
+    invalidateQueries: [
+      QUERY_KEYS.timeline,
+      QUERY_KEYS.plans,
+      ...PLANNED_SESSION_NUTRITION_QUERY_KEYS,
+    ],
     onSuccess: () => {
       exerciseSetOps.markSaved();
     },
@@ -314,7 +320,11 @@ export function usePlanDayExercises(planDayId: string | null) {
         };
       });
     },
-    invalidateQueries: [QUERY_KEYS.timeline, QUERY_KEYS.plans],
+    invalidateQueries: [
+      QUERY_KEYS.timeline,
+      QUERY_KEYS.plans,
+      ...PLANNED_SESSION_NUTRITION_QUERY_KEYS,
+    ],
     errorToast: "Couldn't save workout blocks",
   });
 

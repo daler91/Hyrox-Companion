@@ -74,18 +74,20 @@ export function targetReadsFuture(target: NutritionTarget): boolean {
 
 /**
  * The window a day's effective target is built from, given its baseline, the
- * day's own UTSS and, for an adaptive target, the day's full window (fetched
+ * day's own load and, for an adaptive target, the day's full window (fetched
  * with the upcoming plan when any day in the batch reads it, so it is dropped
  * here for a target that does not).
  */
 function targetWindowFor(
   baseline: NutritionTarget,
-  dayUtss: number,
+  dayLoad: DailyUtss | undefined,
   fullWindow: TrainingLoadWindow | undefined,
 ): TrainingLoadWindow {
   const need = targetLoadNeed(baseline);
   if (need === "none") return singleDayWindow(0);
-  if (need === "day" || !fullWindow) return singleDayWindow(dayUtss);
+  if (need === "day" || !fullWindow) {
+    return singleDayWindow(dayLoad?.utss ?? 0, dayLoad?.plannedUtss);
+  }
   if (targetReadsFuture(baseline)) return fullWindow;
   return { ...fullWindow, upcoming: [], phase: null, daysUntilRace: null };
 }
@@ -239,7 +241,7 @@ export function buildFuellingRange(
   windows: ReadonlyMap<string, TrainingLoadWindow> = new Map(),
 ): FuellingDayPoint[] {
   const rowsByDate = groupByLogDate(rows);
-  const utssByDate = toUtssByDate(dailyLoads);
+  const loadByDate = new Map(dailyLoads.map((day) => [day.date, day]));
   const resolveBaseline = makeBaselineResolver(targets);
 
   const points: FuellingDayPoint[] = [];
@@ -252,7 +254,7 @@ export function buildFuellingRange(
       effectiveTarget: baseline
         ? buildEffectiveTargetSummary(
             baseline,
-            targetWindowFor(baseline, utssByDate.get(date) ?? 0, windows.get(date)),
+            targetWindowFor(baseline, loadByDate.get(date), windows.get(date)),
           )
         : null,
       hasPostWorkoutFuel: dayRows.some((r) => r.mealType === "post_workout"),

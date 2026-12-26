@@ -75,11 +75,11 @@ describe("usePlanProposal", () => {
     expect(saveMessage).toHaveBeenCalledWith({ role: "assistant", content: lastMessage(addLocalMessage) });
     // Nothing is pending any more; the applied proposal trails the chat instead.
     expect(result.current.proposal?.id).toBe("proposal-1");
-    // The day summary falls back to the planned session the proposal moved.
-    // CL19 (CODEBASE_ANALYSIS_2026-10-03)
-    expect(queryClientMocks.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: QUERY_KEYS.nutritionDayPrefix,
-    });
+    // The day summary and the Timeline chips read the planned session the
+    // proposal moved. CL19 (CODEBASE_ANALYSIS_2026-10-03)
+    for (const queryKey of [QUERY_KEYS.nutritionDayPrefix, QUERY_KEYS.nutritionRangePrefix]) {
+      expect(queryClientMocks.invalidateQueries).toHaveBeenCalledWith({ queryKey });
+    }
   });
 
   // A conflict is read by parseApiError (CL34, CODEBASE_ANALYSIS_2026-10-03).

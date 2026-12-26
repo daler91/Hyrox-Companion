@@ -13,6 +13,7 @@ import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { api, QUERY_KEYS, type UserPreferences } from "@/lib/api";
 import { plannedSessionSeed } from "@/lib/plannedSessionSeed";
 import { hhmmToMinutes, minutesToHhmm } from "@/lib/timeOfDay";
+import { PLANNED_SESSION_NUTRITION_QUERY_KEYS } from "@/lib/workoutInvalidation";
 
 import { PostTargetLine, PreCarbTargetLine } from "./fuelling/targetLines";
 import { FuellingGuidanceNote } from "./FuellingGuidanceNote";
@@ -128,10 +129,9 @@ function EntryFuellingPlanPanel({ entry }: { readonly entry: TimelineEntry }) {
     mutationFn: (updates: ExpectedSessionUpdate) =>
       api.plans.updateDayWithoutPlan(entry.planDayId ?? "", updates as Record<string, unknown>),
     // The day summary's meal targets read a still-planned day's expected
-    // duration, RPE and start time, and its periodised target the next days'
-    // planned load. No other fuelling read looks at a plan day.
+    // duration, RPE and start time, and a periodised target its planned load.
     // CL19 (CODEBASE_ANALYSIS_2026-10-03)
-    invalidateQueries: [QUERY_KEYS.timeline, QUERY_KEYS.nutritionDayPrefix],
+    invalidateQueries: [QUERY_KEYS.timeline, ...PLANNED_SESSION_NUTRITION_QUERY_KEYS],
     errorToast: "Couldn't save your expected session details",
   });
 
