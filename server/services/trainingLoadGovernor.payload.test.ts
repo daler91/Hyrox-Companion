@@ -1,6 +1,7 @@
+import type { UnitPreferences } from "@shared/unitConversion";
 import { describe, expect, it } from "vitest";
 
-import { exercise, restriction, runGovernor, workout } from "./trainingLoadGovernor.testHelpers";
+import { CURRENT_DATE, exercise, restriction, runGovernor, workout } from "./trainingLoadGovernor.testHelpers";
 
 // These tests cover the SHAPE of the suggestion payload (focus override,
 // targetField/action, recommendation text formatting, structured row
@@ -40,7 +41,7 @@ describe("buildLoadGovernorSuggestions — suggestion construction", () => {
     });
   });
 
-  it("composes the recommendation with minutes and distance from the first running exercise", () => {
+  it("writes the run's length once, as the distance its row carries", () => {
     const result = downshiftOf({
       id: "w1",
       date: "2026-05-23",
@@ -50,21 +51,23 @@ describe("buildLoadGovernorSuggestions — suggestion construction", () => {
         exercise({ exerciseName: "easy_run", time: 10, distance: 1000 }),
       ],
     });
-    // 6000.4 should round DOWN to 6000.
+    // It read "45 min - 6000 m": the original session's pace, in words, beside
+    // a row that had dropped the time to avoid prescribing it.
     expect(result[0].suggestion.recommendation).toBe(
-      "Flat low-intensity aerobic run - 45 min - 6000 m. Keep effort conversational and avoid hills, sprints, track work, and downhill braking.",
+      "Flat low-intensity aerobic run - 7 km. Keep effort conversational and avoid hills, sprints, track work, and downhill braking.",
     );
   });
 
-  it("omits the time/distance details when no running exercise is present", () => {
+  it("says how long the run is when the day had none to take a length from", () => {
     const result = downshiftOf({
       id: "w1",
       date: "2026-05-23",
       mainWorkout: "Hill repeats",
       exerciseDetails: [exercise({ exerciseName: "back_squat", category: "strength" })],
     });
+    expect(result[0].structuredSetRows?.[0]).toMatchObject({ distance: null, time: 30 });
     expect(result[0].suggestion.recommendation).toBe(
-      "Flat low-intensity aerobic run. Keep effort conversational and avoid hills, sprints, track work, and downhill braking.",
+      "Flat low-intensity aerobic run - 30 min. Keep effort conversational and avoid hills, sprints, track work, and downhill braking.",
     );
   });
 
@@ -111,20 +114,96 @@ describe("buildLoadGovernorSuggestions — suggestion construction", () => {
     expect(result[0].structuredSetRows).toBeUndefined();
   });
 
-  it("structured row reflects the FIRST running exercise's distance/time, ignoring later runs", () => {
-    const result = downshiftOf({
-      id: "plan-day-1",
-      date: "2026-05-23",
-      mainWorkout: "Hill repeats",
-      exerciseDetails: [
-        exercise({ exerciseName: "back_squat", category: "strength" }),
-        exercise({ exerciseName: "hill_repeats", time: 25, distance: 4000 }),
-        exercise({ exerciseName: "easy_run", time: 99, distance: 99999 }),
-      ],
+  describe("the recovery run's length", () => {
+    const recoveryOf = (
+      details: Parameters<typeof exercise>[0][],
+      preferences: UnitPreferences = {},
+      text: Partial<Parameters<typeof workout>[0]> = {},
+    ) => {
+      const [result] = runGovernor(
+        [restriction("acwr_danger_lock")],
+        [
+          workout({
+            id: "w1",
+            date: "2026-05-23",
+            focus: "Intervals",
+            mainWorkout: "Track session",
+            exerciseDetails: details.map(exercise),
+            ...text,
+          }),
+        ],
+        {},
+        CURRENT_DATE,
+        preferences,
+      );
+      return { row: result.structuredSetRows?.[0], text: result.suggestion.recommendation };
+    };
+    const reps = (n: number, row: Parameters<typeof exercise>[0]) =>
+      Array.from({ length: n }, (_, i) => ({ ...row, setNumber: i + 1 }));
+
+    it("is every running row of the day, not the first rep", () => {
+      const { row, text } = recoveryOf([
+        { exerciseName: "back_squat", category: "strength", reps: 5, weight: 100 },
+        ...reps(6, { exerciseName: "interval_run", distance: 800, time: 3 }),
+      ]);
+      expect(row).toMatchObject({ distance: 4800, time: null });
+      expect(text).toContain("aerobic run - 4.8 km.");
     });
-    expect(result[0].structuredSetRows?.[0]).toEqual(
-      expect.objectContaining({ distance: 4000, time: null }),
-    );
+
+    it("is a time when the day's run was one: a time alone sets no pace", () => {
+      // The row kept a distance or nothing, so a 40-minute tempo came back blank.
+      const { row, text } = recoveryOf([{ exerciseName: "tempo_run", time: 40 }]);
+      expect(row).toMatchObject({ distance: null, time: 40 });
+      expect(text).toContain("aerobic run - 40 min.");
+    });
+
+    it("is a time when only some rows have a distance, those counted at recovery pace", () => {
+      const { row } = recoveryOf([
+        { exerciseName: "easy_run", time: 10 },
+        ...reps(6, { exerciseName: "interval_run", distance: 800 }),
+        { exerciseName: "easy_run", time: 10 },
+      ]);
+      // 10 + 10 min, and 4.8 km at 6:00/km.
+      expect(row).toMatchObject({ distance: null, time: 49 });
+    });
+
+    it("reads each row through its own unit, and writes the athlete's", () => {
+      const tempo = { exerciseName: "tempo_run", distance: 16_404, distanceUnit: "ft", time: 25 };
+      const miles = recoveryOf([tempo], { distanceUnit: "miles", weightUnit: "lbs" });
+      // 5 km was read as 16,404 m, and shown to a miles athlete as 10.19 mi.
+      expect(miles.row).toMatchObject({ distance: 16_404, distanceUnit: "ft", time: null });
+      expect(miles.text).toContain("aerobic run - 3.1 miles.");
+
+      const km = recoveryOf([tempo], { distanceUnit: "km", weightUnit: "kg" });
+      expect(km.row).toMatchObject({ distance: 5000, distanceUnit: "m", time: null });
+      expect(km.text).toContain("aerobic run - 5 km.");
+    });
+
+    it("reads a row with no unit of its own in the athlete's", () => {
+      const { row, text } = recoveryOf([{ exerciseName: "tempo_run", distance: 16_404 }], {
+        distanceUnit: "miles",
+      });
+      expect(row).toMatchObject({ distance: 16_404, distanceUnit: "ft" });
+      expect(text).toContain("3.1 miles");
+    });
+
+    it("is the standard half hour when the running was only an extra", () => {
+      const { row } = recoveryOf([
+        { exerciseName: "back_squat", category: "strength", reps: 5, weight: 100 },
+        ...reps(8, { exerciseName: "sprints", distance: 100 }),
+      ]);
+      expect(row).toMatchObject({ distance: null, time: 30 });
+    });
+
+    it.each([
+      ["a run's written minutes", { focus: "Tempo Run", mainWorkout: "50 min tempo" }, "50 min"],
+      ["half an hour for a run with none", { focus: "Run", mainWorkout: "Hill repeats" }, "30 min"],
+      ["half an hour for strength", { focus: "Strength", mainWorkout: "Squats, 60 min" }, "30 min"],
+    ])("takes a text-only day from its text: %s", (_case, day, expected) => {
+      const { row, text } = recoveryOf([], {}, day);
+      expect(row).toBeUndefined();
+      expect(text).toContain(`aerobic run - ${expected}.`);
+    });
   });
 });
 
@@ -154,6 +233,15 @@ describe("buildLoadGovernorSuggestions — graduated (reduce/cap) downshifts", (
     expect(rows).toHaveLength(3);
     expect(rows?.every((r) => r.exerciseName === "deadlift")).toBe(true);
     expect(rows?.map((r) => r.setNumber)).toEqual([1, 2, 3]);
+  });
+
+  it("keeps the unit each trimmed row was written in", () => {
+    const rows = strengthRows("deadlift", 5).map((row) => ({ ...row, weightUnit: "lbs" }));
+    const [result] = runGovernor(
+      [restriction("acwr_yellow_guard")],
+      [workout({ id: "w1", date: "2026-05-23", focus: "Strength", mainWorkout: "Sets", exerciseDetails: rows })],
+    );
+    expect(result.structuredSetRows?.map((row) => row.weightUnit)).toEqual(["lbs", "lbs", "lbs"]);
   });
 
   it("on-ramp keeps more volume than caution (round(5 * 4/5) = 4 sets)", () => {
@@ -297,8 +385,11 @@ describe("buildLoadGovernorSuggestions — repeat passes over the governor's own
     expect(second.structuredSetRows).toBeUndefined();
   });
 
-  it("holds a free-text day already converted to the recovery run", () => {
-    const day = { id: "w1", date: "2026-05-23", focus: "Run", mainWorkout: "Hill repeats 8x60s" };
+  it.each([
+    "Hill repeats 8x60s",
+    "50 min tempo",
+  ])("holds a free-text day already converted to the recovery run (%s)", (mainWorkout) => {
+    const day = { id: "w1", date: "2026-05-23", focus: "Run", mainWorkout };
     const posterior = [restriction("posterior_chain_velocity_lock")];
 
     const [first] = runGovernor(posterior, [workout(day)]);

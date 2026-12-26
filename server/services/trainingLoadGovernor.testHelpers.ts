@@ -1,4 +1,5 @@
 import type { TrainingLoadOverview, TrainingLoadRestriction } from "@shared/schema";
+import type { UnitPreferences } from "@shared/unitConversion";
 
 import { buildLoadGovernorSuggestions } from "./trainingLoadGovernor";
 import type {
@@ -92,6 +93,12 @@ export function runGovernor(
   workouts: UpcomingWorkoutForLoad[],
   overrides: Partial<TrainingLoadOverview> = {},
   currentDate: string = CURRENT_DATE,
+  preferences: UnitPreferences = {},
 ): LoadGovernorSuggestion[] {
-  return buildLoadGovernorSuggestions(summary(restrictions, overrides), workouts, currentDate);
+  return buildLoadGovernorSuggestions(
+    summary(restrictions, overrides),
+    workouts,
+    currentDate,
+    preferences,
+  );
 }

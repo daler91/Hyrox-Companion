@@ -222,7 +222,7 @@ flowchart TD
     S --> T{"Upcoming session conflicts<br/>with active restriction?"}
     T -- "No" --> U["No deterministic edit"]
     T -- "Yes" --> V{"Downshift mode of the rule"}
-    V -- "recovery: velocity lock,<br/>speed guard, danger lock" --> W1["Replace with a flat, low-intensity run<br/>keep the distance of the planned run, drop its time<br/>30 min when the day had no run"]
+    V -- "recovery: velocity lock,<br/>speed guard, danger lock" --> W1["Replace with a flat, low-intensity run<br/>as far, or as long, as all the day's running<br/>30 min when the day had no run to speak of"]
     V -- "reduce: braking guard,<br/>yellow guard" --> W2["Keep the session, drop about a third<br/>of the sets of each exercise<br/>(a notes cue when no row can be trimmed)"]
     V -- "cap: on-ramp" --> W3["Keep the session, drop about a fifth<br/>of the sets, on at most 3 sessions"]
     W1 --> X["aiSource = load_governor<br/>aiRationale explains why"]
@@ -370,6 +370,7 @@ flowchart TD
 - The visible timeline note keeps the rationale and input audit metadata on `plan_days.aiRationale` and `plan_days.aiInputsUsed`.
 - Users can still manually edit any downshifted workout afterward.
 - A day the governor already downshifted is held on later passes, not downshifted again: the cut is measured once, from the athlete's prescription, never from the governor's own output. A reduced day can still escalate to a recovery run (AI14).
+- The recovery run is as long as all the running rows of the day together (6 x 800 m is 4.8 km), each read through its own unit stamp and written in the athlete's unit. It carries a distance or a time, never both (that would prescribe the pace) and never neither: a distance when every running row has one, otherwise a time, with any distances counted at recovery pace. A text-only run day takes the minutes its text states. A day with less than 10 minutes of easy running gets 30 minutes. The day's text states the same length as its row.
 - Every structured `replace` keeps what it swapped out as the day's "Originally planned" record (the first one only, unless a conversion retitles the day). On a table-backed day an accessory-only `replace` is refused, because the table's rows carry no main/accessory section; the day gets a review note instead, and the manual Apply returns `structured_partial_replace` (AI13).
 - Review notes and non-fatigue edits carry the day's `lastFatigueReduction`, `lastModification` and `replacedPrescription` forward, so the repeat-fatigue guard keeps its record (AI15).
 - The pass writes from a snapshot taken before its model calls, so inside the write transaction it locks the target days and skips any day the athlete (or another pass) changed in the meantime; the adaptation is dropped whole if one of its days or the plan's `engine_state` moved, leaving its logs for the next pass (AI16).

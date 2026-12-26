@@ -80,6 +80,9 @@ export interface PromptExerciseForLoad {
   weight?: number | null;
   distance?: number | null;
   time?: number | null;
+  /** The units `weight` and `distance` are in; absent on a row from before the stamp (audit L4). */
+  weightUnit?: string | null;
+  distanceUnit?: string | null;
   notes?: string | null;
   sortOrder?: number | null;
 }
