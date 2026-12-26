@@ -68,7 +68,7 @@ How it was checked:
 | `mealFuelling` | 757 | port | `mergeMealOverride` only | The meal-target editor previews the merged figures as the athlete types. The server's `applyMealTargetOverrides` uses the same function |
 | `sessionFuellingTargets` | 126 | port | `computeSessionFuellingTarget` | The fuelling panel recomputes on every duration or RPE stepper tap. The server returns the same calculation from `/session-fuelling/{workoutId}` |
 | `nutritionTargets` | 756 | port | `calculateNutritionTarget`, `defaultPeriodizationConfig`, `nextPeriodizationSettings`, `carryPeriodizationForward` | The targets editor fills its goals from the profile and saves the periodisation columns the web saves; onboarding's fuelling step suggests targets from the same function. The server stores whatever it is sent, so both clients must compute the same version; a port pinned by fixtures does that without a server change |
-| `progression` | 304 | port | `suggestNextTarget`, `unmetPrescription`, `epley` | The "Next" chip appears while logging, often offline at the gym. It must equal the target the workout engine writes into the plan |
+| `progression` | 357 | port | `suggestNextTarget`, `previousAtThisLoad`, `unmetPrescription`, `epley` | The "Next" chip appears while logging, often offline at the gym. It must equal the target the workout engine writes into the plan |
 | `exerciseEquipment` | 176 | port (dependency) | `implementFor`, `loadIncrement` | The client imports it only in a test, but `progression` needs it at runtime |
 | `planPhase` | 141 | port | `computeCurrentWeek`, `computePlanPhase`, `PLAN_PHASE_ORDER` | "Week 6 of 12 · Build" depends on the device's today, so it must work offline. The coach's prompts use the same function |
 | `notifyHours` | 75 | port | `resolveNotifyHour`, `fallbackNotifyHour`, `isValidNotifyHour`, `DEFAULT_NOTIFY_HOUR`, `BRIEF_TOMORROW_FROM_HOUR`, `NOTIFY_HOUR_FIELD` | Settings copy changes as the athlete picks an hour, and it must agree with the email scheduler |
@@ -112,7 +112,7 @@ All in `mobile/core/src/commonMain/kotlin/com/fitai/coach/core/`, pure common Ko
 | `notifyHours` | `notifications` | `notifyHours.*` (222) |
 | `nutritionScaling`, `mealFuelling.mergeMealOverride`, `sessionFuellingTargets` | `nutrition` | 8 suites (1,035) |
 | `nutritionTargets` (4 functions) | `nutrition` | `nutritionTargets.*` (501), three suites; `carryPeriodizationForward` has no suite, `CarryPeriodizationTest` covers it |
-| `progression`, `exerciseEquipment`, `schema/exercises` | `exercises` | 8 suites (5,158) |
+| `progression`, `exerciseEquipment`, `schema/exercises` | `exercises` | 9 suites (5,170) |
 | `schema/structureLint` | `structure` | `structureLint.lintWorkoutStructure` (184) |
 | `schema/micros` | `nutrition` | `micros.constants` (1) |
 | JS number and string semantics the ports share | `js` | `js.*` |
@@ -459,7 +459,7 @@ Boolean, `referenceMeasured`, in Kotlin; the fixture test maps it back.
 
 **Functions:**
 
-- From `progression`: `suggestNextTarget`, `unmetPrescription` and `epley`, with the private
+- From `progression`: `suggestNextTarget`, `previousAtThisLoad`, `unmetPrescription` and `epley`, with the private
   `weightSteps`, `stepsToTry`, `uniformValue`, `roundWeight`, `deloadFrom`, `progressFrom` and their
   constants. `EPLEY_MIN_REPS` and `EPLEY_MAX_REPS` (2 and 10) are exported too, for the web's
   Personal Records note. `epleyLoad` serves only the server's workout engine.
@@ -501,6 +501,8 @@ Boolean, `referenceMeasured`, in Kotlin; the fixture test maps it back.
   - Planned 5 @ 100 ×3, actual `[5,5,4]`: repeat.
   - The same, with `previousSets` also missed at 5 @ 100: deload to 90, amount 10.
   - `previousSets` missed at 5 @ 97.5: repeat.
+  - A light day between two missed heavy ones: `previousAtThisLoad` looks past it, at most two
+    sessions back, so the second miss still deloads.
   - A 20 kg kettlebell missed twice: 16.
   - A 1 kg dumbbell missed twice: no step above 0, so repeat.
   - A prescription that varies set to set: falls through to the uniform check.
@@ -808,7 +810,7 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Importing files:** `components/timeline/timeline-workout-card/FuellingTargetChip.tsx`,
     `components/workout-detail/FuellingPlanPanel.tsx`.
   - **Exports used:** `computeSessionFuellingTarget`.
-- **`progression`.** 304 lines. The server uses it in
+- **`progression`.** 357 lines. The server uses it in
   `server/services/workoutEngine/adaptation.ts`, `server/services/workoutEngine/adaptationWorking.ts`
   and `server/services/workoutEngine/loadMath.ts`.
   - **Client use:** the "Next" chip.

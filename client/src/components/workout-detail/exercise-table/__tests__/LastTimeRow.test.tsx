@@ -104,6 +104,29 @@ describe("LastTimeRow", () => {
     expect(props.onUpdateSet).toHaveBeenCalledWith("c2", { reps: 6, weight: 85 });
   });
 
+  it("backs off from a load missed on two heavy days, with a light day done in between", async () => {
+    const day = (log: string, date: string, reps: number, weight: number) =>
+      set({
+        id: log,
+        workoutLogId: log,
+        date,
+        reps,
+        weight,
+        plannedReps: 5,
+        plannedWeight: weight,
+      });
+    vi.mocked(api.exercises.getHistory).mockResolvedValue([
+      day("heavy-2", "2026-06-15", 3, 100),
+      day("light", "2026-06-11", 5, 90),
+      day("heavy-1", "2026-06-08", 4, 100),
+    ]);
+
+    row();
+
+    // It compared with the light day, saw a first miss, and said 100 kg again.
+    expect(await screen.findByTestId("next-target-back_squat")).toHaveTextContent("5 reps · 90 kg");
+  });
+
   it("offers the fill only when the row is open to receive it", async () => {
     vi.mocked(api.exercises.getHistory).mockResolvedValue([set({ date: "2026-06-10" })]);
 

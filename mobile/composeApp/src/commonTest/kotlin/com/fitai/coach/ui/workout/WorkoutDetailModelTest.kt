@@ -108,6 +108,20 @@ class WorkoutDetailModelTest {
     }
 
     @Test
+    fun aLightDayBetweenTwoMissedHeavyOnesDoesNotHideTheSecondMiss() {
+        val history = listOf(
+            historySet("w3", "2026-11-02", 1, 4, 100.0, 5, 100.0),
+            historySet("w2", "2026-10-29", 1, 5, 90.0, 5, 90.0),
+            historySet("w1", "2026-10-26", 1, 3, 100.0, 5, 100.0),
+        )
+
+        val next = exerciseHistory(history, "w9", "strength", "back_squat", "kg").next!!
+
+        assertIs<NextTargetStep.Deload>(next.step)
+        assertEquals(90.0, next.weight)
+    }
+
+    @Test
     fun aFirstTimeOrNonStrengthExerciseHasNoTarget() {
         val first = exerciseHistory(emptyList(), "w1", "strength", "back_squat", "kg")
         assertTrue(first.lastSets.isEmpty())

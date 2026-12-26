@@ -5,7 +5,12 @@ import type { PatchExerciseSetPayload } from "@/lib/api";
 
 // The progression rules live in shared/ so the workout engine's auto-progression
 // writes the same target into the plan that this chip suggests while logging.
-export { type NextTarget, suggestNextTarget } from "@shared/progression";
+export {
+  type NextTarget,
+  previousAtThisLoad,
+  SESSIONS_LOOKED_BACK,
+  suggestNextTarget,
+} from "@shared/progression";
 
 /**
  * Patches that write the suggested target onto every current set.

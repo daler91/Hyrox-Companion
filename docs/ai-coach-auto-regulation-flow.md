@@ -290,7 +290,11 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     A["New training logs from the last 10 days<br/>not in engine_state.adaptedLogIds"] --> B["Per lift in each log:<br/>compare with plannedReps / plannedWeight"]
-    B --> C{"Outcome"}
+    B --> K{"Which kind of session?<br/>(exposures.ts)"}
+    K -- "Working session" --> C{"Outcome"}
+    K -- "Light day, went badly" --> HL["Hold the light days only"]
+    K -- "Deload, went badly" --> HD["Back to the load it<br/>eased off from"]
+    K -- "Light day or deload,<br/>went well" --> R3
     C -- "Beat it" --> R1["Raise upcoming loads<br/>by the surplus, ≤ 5%"]
     C -- "Met, RPE ≤ 6" --> R2["Raise one step, +2.5%"]
     C -- "Met, RPE ≥ 9" --> H1["Hold next session at the load"]
@@ -300,9 +304,9 @@ flowchart TD
     R1 & R2 & R3 --> G{"Fatigued, taper<br/>or race week?"}
     G -- "Yes" --> N1["No raise"]
     G -- "No" --> W["Rewrite loads in exercise_sets<br/>and the lift's text line<br/>(sessions in the next 21 days)"]
-    H1 & H2 & D1 --> W2["Cap next session; later ones resume +2.5%/week"]
+    H1 & H2 & D1 & HL & HD --> W2["Cap next session; later ones resume +2.5%/week"]
     W2 --> W
-    A --> BR["Lifts not trained for 2+ weeks:<br/>return at the last load, less 2.5%<br/>per further week off, 10% at most"]
+    A --> BR["Lifts not trained for 2+ weeks:<br/>return at the last working load, less 2.5%<br/>per further week off, 10% at most"]
     BR --> W2
     MS["Key or supporting sessions that never happened<br/>(missed, skipped) in the last 14 days,<br/>not in engine_state.adaptedMisses"] --> MH["Per lift: hold the next session that climbs<br/>past the missed load at that load;<br/>later ones follow at 2.5%/week"]
     MH --> W
@@ -361,7 +365,7 @@ flowchart TD
 - Each session that never happened is followed once too (`engine_state.adaptedMisses`), so a load the athlete puts back after a hold is not lowered again. One with a step no session in range answers yet stays uncounted and is asked again on later passes, without holding a second time what it already holds. A hold only lowers loads, so it applies while fatigued and inside a taper; it is taken back when the session returns to the plan ahead of the sessions held for it, and only on sets that still read what it wrote (`engine_state.missHolds`).
 - A held day says so on its card for as long as the hold is the engine's last word on it: `aiInputsUsed.missedSessionHold` survives the review notes and model edits written on the day afterwards, the same way `lastModification` does.
 - A missed session never adds work. The model may repeat a step or convert one nearby session into a shorter version of a lost key session, replacing that session's work; it may not put the missed session back or grow a week past what was planned (`SUGGESTIONS_PROMPT` hard constraints).
-- The adaptation never raises a load while the governor reports yellow/danger load or the RPE trend flags fatigue, nor inside a taper or race week, and one session moves loads by at most +5% / -10%. A pass that adapts several logs together still raises a load by at most +5%, and each custom lift is matched by its label, never by the shared name "custom".
+- The adaptation never raises a load while the governor reports yellow/danger load or the RPE trend flags fatigue, nor inside a taper or race week, and one session moves loads by at most +5% / -10% of what it was prescribed. A light day never moves the heavy days, and neither a light day nor a deload raises the plan for feeling as easy as it was meant to. A pass that adapts several logs together still raises a load by at most +5%, and each custom lift is matched by its label, never by the shared name "custom".
 - ACWR yellow now creates a medium-priority, short-window soft downshift for high-intensity sessions instead of only surfacing passive metadata.
 - The visible timeline note keeps the rationale and input audit metadata on `plan_days.aiRationale` and `plan_days.aiInputsUsed`.
 - Users can still manually edit any downshifted workout afterward.

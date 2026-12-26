@@ -29,6 +29,14 @@ class ProgressionFixtureTest {
     }
 
     @Test
+    fun previousAtThisLoad() = assertFixtureSuite("progression.previousAtThisLoad") { input ->
+        val earlier = input.jsonObject.getValue("earlier").jsonArray.map { it.toSets() }
+        val found = previousAtThisLoad(input.jsonObject.getValue("lastSets").toSets(), earlier)
+            ?: return@assertFixtureSuite JsonNull
+        JsonPrimitive(earlier.indexOf(found))
+    }
+
+    @Test
     fun unmetPrescription() = assertFixtureSuite("progression.unmetPrescription") { input ->
         val prescription = unmetPrescription(input.toSets()) ?: return@assertFixtureSuite JsonNull
         buildJsonObject {

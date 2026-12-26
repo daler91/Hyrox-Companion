@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { epley, type ProgressionSet, unmetPrescription } from "./progression";
+import {
+  epley,
+  previousAtThisLoad,
+  type ProgressionSet,
+  suggestNextTarget,
+  unmetPrescription,
+} from "./progression";
 
 describe("epley", () => {
   it("estimates 1RM from weight and reps", () => {
@@ -67,4 +73,47 @@ describe("unmetPrescription", () => {
   // missed rep target, so this reads as an oversight rather than intended
   // behavior. Flagged in the PR instead of pinned as correct: see "Suspected
   // bugs".
+});
+
+describe("previousAtThisLoad", () => {
+  const session = (planned: number, reps = [5, 5, 5]): ProgressionSet[] =>
+    reps.map((done) => ({ reps: done, weight: planned, plannedReps: 5, plannedWeight: planned }));
+  const heavy = session(100, [5, 4, 3]);
+
+  it("looks past a light day to the last session at this load", () => {
+    const before = session(100, [5, 5, 4]);
+    expect(previousAtThisLoad(heavy, [session(90), before])).toBe(before);
+  });
+
+  it("looks past a heavy day too, for a light one", () => {
+    const before = session(90);
+    expect(previousAtThisLoad(session(90, [5, 4, 4]), [session(100), before])).toBe(before);
+  });
+
+  it("takes the session just before when it was at about this load", () => {
+    const lighterByAPlate = session(97.5);
+    expect(previousAtThisLoad(heavy, [lighterByAPlate, session(100)])).toBe(lighterByAPlate);
+  });
+
+  it("looks no further back than two sessions", () => {
+    expect(previousAtThisLoad(heavy, [session(90), session(90), session(100)])).toBeUndefined();
+    expect(previousAtThisLoad(heavy, [])).toBeUndefined();
+  });
+
+  it("reads a session nothing was prescribed for by what was lifted", () => {
+    const own: ProgressionSet[] = [
+      { reps: 5, weight: 60 },
+      { reps: 5, weight: 100 },
+    ];
+    expect(previousAtThisLoad(heavy, [own])).toBe(own);
+  });
+
+  it("gives the deload its second miss with a light day in between", () => {
+    const earlier = [session(90), session(100, [5, 5, 4])];
+    const args = { category: "strength", weightUnit: "kg", exerciseName: "back_squat" } as const;
+
+    expect(
+      suggestNextTarget(heavy, { ...args, previousSets: previousAtThisLoad(heavy, earlier) }),
+    ).toMatchObject({ weight: 90, step: { field: "deload" } });
+  });
 });

@@ -53,6 +53,11 @@ const MAX_ADAPT_REPS = 12;
  * not pull it down.
  */
 export const MAX_STEP_ABOVE_MISS = 0.1;
+/**
+ * A session from this share of a cap up to the cap itself already repeats its
+ * load; one below it is a lighter exposure, which the cap says nothing to.
+ */
+export const REPEATS_STEP_FROM = 0.95;
 /** What a progression change's exercise name may hold (progressionChangeSchema). */
 const MAX_CHANGE_NAME = 100;
 /** What a coach note's list of changes may hold (coachMissedSessionHoldSchema). */
@@ -164,7 +169,10 @@ export function markHeld(
   const record = day.missedSessionHold ?? { kind: miss.kind, date: miss.date, changes: [] };
   day.missedSessionHold = {
     ...record,
-    changes: [...record.changes, ...held.map((change) => ({ ...change }))].slice(0, MAX_NOTE_CHANGES),
+    changes: [...record.changes, ...held.map((change) => ({ ...change }))].slice(
+      0,
+      MAX_NOTE_CHANGES,
+    ),
   };
 }
 
@@ -188,7 +196,10 @@ export function plannedRunMeters(set: AdaptablePlanSet, athleteUnit: string): nu
   const stored = positive(set.plannedDistance) ? set.plannedDistance : set.distance;
   if (!positive(stored)) return null;
   // storedDistanceToMeters reads feet for a miles athlete and metres otherwise.
-  return storedDistanceToMeters(stored, rowDistanceUnit(set, athleteUnit) === "ft" ? "miles" : "km");
+  return storedDistanceToMeters(
+    stored,
+    rowDistanceUnit(set, athleteUnit) === "ft" ? "miles" : "km",
+  );
 }
 
 /** `meters` as the update to a row's distance, in the unit and the column(s) the row already uses. */
@@ -236,7 +247,11 @@ function isLetter(char: string | undefined): boolean {
 }
 
 /** Where `value unit` is written in `text` as a whole distance ("9 km", "9km"), every occurrence. */
-function distanceMentions(text: string, value: string, unit: string): { start: number; end: number }[] {
+function distanceMentions(
+  text: string,
+  value: string,
+  unit: string,
+): { start: number; end: number }[] {
   const mentions: { start: number; end: number }[] = [];
   let from = text.indexOf(value);
   while (from >= 0) {
@@ -259,7 +274,12 @@ function distanceMentions(text: string, value: string, unit: string): { start: n
  * than once, the text is left alone: the exercise table is what the card
  * shows, and a guess at which number to change is worse than a stale line.
  */
-export function rewriteRunDistance(text: string, from: number, to: number, unit: "km" | "mi"): string {
+export function rewriteRunDistance(
+  text: string,
+  from: number,
+  to: number,
+  unit: "km" | "mi",
+): string {
   const mentions = distanceMentions(text, String(from), unit);
   const only = mentions.length === 1 ? mentions.at(0) : undefined;
   if (!only) return text;
@@ -327,7 +347,6 @@ export function isAdaptableSet(set: Pick<AdaptationSet, "category" | "reps" | "w
   const reps = set.reps ?? 0;
   return (set.weight ?? 0) > 0 && reps >= 1 && reps <= MAX_ADAPT_REPS;
 }
-
 
 // ---------------------------------------------------------------------------
 // Applying a decision to the upcoming sessions of the lift
@@ -401,29 +420,39 @@ function applyRaise(
 }
 
 /**
- * Hold or deload: the first upcoming session is capped at the decided load
- * (converted to its own reps), and each later one at that cap grown 2.5% a
- * week — progression resumes from the new level instead of jumping back to
- * the old plan. Caps only lower weights; a set already under its cap stays.
+ * Hold or deload: the first upcoming session at about the decided load or
+ * above it is capped there (converted to its own reps), and each later one at
+ * that cap grown 2.5% a week — progression resumes from the new level instead
+ * of jumping back to the old plan. A light day or a deload week on the way
+ * there is not the repeat: the working session comes back first, then climbs.
+ * Caps only lower weights; a set already under its cap stays.
  */
 function applyCap(
   days: readonly WorkingDay[],
   exercise: string,
   decision: Extract<Decision, { kind: "cap" }>,
-  unit: WeightUnit,
+  { unit, isEased }: ApplyContext,
 ): WorkingDay[] {
-  const first = days.at(0);
+  const capFor = (day: WorkingDay): number =>
+    equivalentLoad(decision.load, decision.reps, repsOf(day, exercise));
+  const reaching = days.filter(
+    (day) => topWeight(day, exercise) >= capFor(day) * REPEATS_STEP_FROM,
+  );
+  // Light days alone (the cap of a light day) repeat among themselves.
+  const first = reaching.find((day) => !isEased?.(exercise, day.day.id)) ?? reaching.at(0);
   if (!first) return [];
   const changed: WorkingDay[] = [];
   for (const day of days) {
     const weeks = Math.max(0, dayDiff(first.day.date, day.day.date)) / 7;
-    const target =
-      equivalentLoad(decision.load, decision.reps, repsOf(day, exercise)) *
-      (1 + RESUME_RATE_PER_WEEK) ** weeks;
+    const target = capFor(day) * (1 + RESUME_RATE_PER_WEEK) ** weeks;
     const before = topWeight(day, exercise);
     // Well above a step that was only missed: another exposure of the lift.
     if (decision.missedStep && before > target * (1 + MAX_STEP_ABOVE_MISS)) continue;
-    lowerToCap(day, exercise, roundLoad(target, exercise, unit, decision.missedStep ? "nearest" : "down"));
+    lowerToCap(
+      day,
+      exercise,
+      roundLoad(target, exercise, unit, decision.missedStep ? "nearest" : "down"),
+    );
     recordChange(day, exercise, decision.deload ? "deload" : "hold", before, unit);
     if (topWeight(day, exercise) !== before) changed.push(day);
   }
@@ -456,6 +485,12 @@ function catchUpFactor(
 export interface ApplyContext {
   readonly unit: WeightUnit;
   readonly fatigued: boolean;
+  /**
+   * Whether the plan means a day's session of the lift to be easier than its
+   * working ones (./exposures.ts). Work ahead of a light day or a deload is
+   * not work ahead of the plan. Left out, every day counts.
+   */
+  readonly isEased?: (exercise: string, planDayId: string) => boolean;
 }
 
 export function applyDecision(
@@ -468,13 +503,14 @@ export function applyDecision(
   let changed: WorkingDay[] = [];
   let reason = "";
   if (decision.kind === "cap") {
-    changed = applyCap(targets, session.exercise, decision, ctx.unit);
+    changed = applyCap(targets, session.exercise, decision, ctx);
     reason = decision.reason;
   } else if ((decision.kind === "raise" || decision.kind === "catch_up") && !ctx.fatigued) {
+    const next = targets.find((day) => !ctx.isEased?.(session.exercise, day.day.id));
     const factor =
       decision.kind === "raise"
         ? decision.factor
-        : catchUpFactor(decision, targets[0], session.exercise);
+        : next && catchUpFactor(decision, next, session.exercise);
     if (factor == null) return;
     changed = applyRaise(targets, session.exercise, factor, ctx.unit);
     reason =

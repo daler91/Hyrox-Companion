@@ -15,6 +15,11 @@
  *   - Fell short of the SAME prescription twice     → deload 10% and rebuild —
  *     the rule the workout detail's "Next" chip applies (shared/progression.ts),
  *     so the chip and the plan never disagree.
+ *   - A light day or a deload week's session        → read as what it is
+ *     (./exposures.ts). Feeling easy or going past its prescription is what an
+ *     easier session does, so neither raises the plan. A light day that went
+ *     badly holds the light days, not the heavy ones; a deload that did sends
+ *     the lift back to the load it eased off from.
  *   - A run that is a new best effort               → every written pace in the
  *     plan moves to the new fitness (paceRewrite.ts).
  *   - A session that never happened (missed, skipped) → each lift in it picks
@@ -38,7 +43,7 @@
  * outputs are ./adaptationTypes.ts (re-exported below).
  */
 import { addDaysToISODate, dayDiff } from "@shared/dateUtils";
-import { epley, unmetPrescription } from "@shared/progression";
+import { epley, previousAtThisLoad, unmetPrescription } from "@shared/progression";
 import type { CoachNoteInputs, PlanEngineState } from "@shared/schema";
 import type { WeightUnit } from "@shared/unitConversion";
 
@@ -68,6 +73,7 @@ import {
   weekdayName,
   type WorkingDay,
 } from "./adaptationWorking";
+import { type LiftExposure, type LiftExposures, readExposures } from "./exposures";
 import { ASSUMED_RIR, implementFor, liftKey } from "./loadMath";
 import { holdMissedSessions, openMissRecord } from "./missedSessions";
 import { rescalePaces } from "./paceRewrite";
@@ -163,66 +169,103 @@ function bestE1rm(sets: readonly AdaptationSet[], unit: WeightUnit): number {
   );
 }
 
-function decideMissed(
-  session: LoggedSession,
-  previous: readonly AdaptationSet[] | null,
-  unit: WeightUnit,
-): Decision | null {
+/** A logged session of a lift, and what it is read against. */
+interface ReadSession {
+  readonly session: LoggedSession;
+  /** The last session before it at about the same load (previousAtThisLoad). */
+  readonly previous: readonly AdaptationSet[] | null;
+  /** What the plan meant it to be; undefined for a session the plan can't place. */
+  readonly exposure: LiftExposure | undefined;
+}
+
+/** The lift a decision speaks of: a light day only speaks for the light days. */
+function subjectOf({ session, exposure }: ReadSession): string {
+  const label = exerciseLabel(session.exercise);
+  return exposure?.light ? `${label}'s lighter day` : label;
+}
+
+/**
+ * A deload that went badly. Its load says nothing about the weeks after it,
+ * which return to the working load: holding them at the deload's would take
+ * 12% off them. They repeat the load the deload eased off from instead of
+ * climbing past it. With no such load on record there is nothing to hold at.
+ */
+function holdAfterDeload(read: ReadSession, what: string, unit: WeightUnit): Decision {
+  const step = read.exposure?.step;
+  if (!step) return { kind: "none" };
+  return {
+    kind: "cap",
+    load: step.load,
+    reps: step.reps,
+    deload: false,
+    reason: `${what} in a deload week, so ${subjectOf(read)} goes back to ${step.load} ${unit} before it climbs`,
+  };
+}
+
+function decideMissed(read: ReadSession, unit: WeightUnit): Decision | null {
+  const { session, previous, exposure } = read;
   const unmet = unmetPrescription(session.sets);
   if (!unmet) return null;
   const first = session.sets[0];
   const load = inUnit(unmet.weight, first, unit);
   const planned = `${session.sets.length}x${unmet.reps} @ ${load} ${unit}`;
-  const previousUnmet = previous ? unmetPrescription(previous) : null;
   const day = weekdayName(session.log.date);
+  const reps = session.sets.map((set) => set.reps ?? 0).join(", ");
+  if (exposure?.deload) {
+    return holdAfterDeload(read, `${day}'s ${planned} fell short (${reps})`, unit);
+  }
+  const previousUnmet = previous ? unmetPrescription(previous) : null;
   if (previousUnmet?.reps === unmet.reps && previousUnmet.weight === unmet.weight) {
     return {
       kind: "cap",
       load: load * (1 - DELOAD_FRACTION),
       reps: unmet.reps,
       deload: true,
-      reason: `${planned} was missed twice in a row, so ${exerciseLabel(session.exercise)} steps back 10% to rebuild`,
+      reason: `${planned} was missed twice in a row, so ${subjectOf(read)} steps back 10% to rebuild`,
     };
   }
-  const reps = session.sets.map((set) => set.reps ?? 0).join(", ");
   return {
     kind: "cap",
     load,
     reps: unmet.reps,
     deload: false,
-    reason: `${day}'s ${planned} fell short (${reps}), so ${exerciseLabel(session.exercise)} repeats that load before it climbs again`,
+    reason: `${day}'s ${planned} fell short (${reps}), so ${subjectOf(read)} repeats that load before it climbs again`,
   };
 }
 
 /**
  * What one logged session says about the lift's upcoming sessions. Ad-hoc
  * work (nothing prescribed) can only pull the plan UP to what it showed — a
- * light session the athlete chose is not evidence of weakness.
+ * light session the athlete chose is not evidence of weakness. Nor is one the
+ * plan made easier evidence of strength: it counts for as much as ad-hoc work
+ * would, and only once it is ahead of the working sessions.
  */
-function decide(
-  session: LoggedSession,
-  previous: readonly AdaptationSet[] | null,
-  unit: WeightUnit,
-): Decision {
-  const missed = decideMissed(session, previous, unit);
+function decide(read: ReadSession, unit: WeightUnit): Decision {
+  const { session, exposure } = read;
+  const missed = decideMissed(read, unit);
   if (missed) return missed;
 
   const performed = describePerformed(session.sets, unit);
   const prescription = prescriptionOf(session.sets, unit);
-  if (!prescription) return { kind: "catch_up", e1rm: bestE1rm(session.sets, unit), performed };
+  const catchUp: Decision = { kind: "catch_up", e1rm: bestE1rm(session.sets, unit), performed };
+  if (!prescription) return catchUp;
 
   const day = weekdayName(session.log.date);
   const label = exerciseLabel(session.exercise);
   const rpe = session.log.rpe ?? null;
   if (rpe != null && rpe >= HARD_SESSION_RPE) {
+    const what = `${day}'s ${prescription.text} felt very hard (RPE ${rpe})`;
+    if (exposure?.deload) return holdAfterDeload(read, what, unit);
     return {
       kind: "cap",
       load: prescription.weight,
       reps: prescription.reps,
       deload: false,
-      reason: `${day}'s ${prescription.text} felt very hard (RPE ${rpe}), so ${label} repeats that load before it climbs`,
+      reason: `${what}, so ${subjectOf(read)} repeats that load before it climbs`,
     };
   }
+  // Prescribed at about RPE 6, so an easy session is one that went to plan.
+  if (exposure?.light || exposure?.deload) return catchUp;
   const surplus =
     bestE1rm(session.sets, unit) / epley(prescription.weight, prescription.reps + ASSUMED_RIR);
   if (surplus >= 1 + MIN_SURPLUS) {
@@ -249,9 +292,11 @@ function decide(
 interface LiftHistory {
   /** Session dates, oldest first. */
   readonly dates: string[];
-  /** The most recent session's top set, in the athlete's unit. */
-  lastLoad: number;
-  lastReps: number;
+  /** The last working session's top set, in the athlete's unit. */
+  readonly lastLoad: number;
+  readonly lastReps: number;
+  /** An easier session (a light day, a deload) came after that one. */
+  readonly easedSince: boolean;
 }
 
 /** A session's heaviest set, the first of equals; undefined for no sets. */
@@ -265,7 +310,16 @@ function heaviestSet(sets: readonly AdaptationSet[], unit: WeightUnit): Adaptati
   );
 }
 
-function liftHistories(sets: readonly AdaptationSet[], unit: WeightUnit): Map<string, LiftHistory> {
+/**
+ * Each lift's sessions, and where the athlete left it: the last session that
+ * was not a light day or a deload, which would otherwise bring the heavy day
+ * back at the light one's load. All of them easier, it is the last one.
+ */
+function liftHistories(
+  sets: readonly AdaptationSet[],
+  exposures: LiftExposures,
+  unit: WeightUnit,
+): Map<string, LiftHistory> {
   const byExercise = new Map<string, Map<string, AdaptationSet[]>>();
   for (const set of sets) {
     const lift = loggedLift(set);
@@ -280,13 +334,20 @@ function liftHistories(sets: readonly AdaptationSet[], unit: WeightUnit): Map<st
   const histories = new Map<string, LiftHistory>();
   for (const [exercise, sessions] of byExercise) {
     const keys = [...sessions.keys()].sort((a, b) => a.localeCompare(b));
+    const logIdOf = (key: string): string => key.slice("YYYY-MM-DD|".length);
     const lastKey = keys.at(-1);
-    const top = heaviestSet((lastKey == null ? undefined : sessions.get(lastKey)) ?? [], unit);
+    const workingKey =
+      keys.findLast((key) => !exposures.isEased(exercise, logIdOf(key))) ?? lastKey;
+    const top = heaviestSet(
+      (workingKey == null ? undefined : sessions.get(workingKey)) ?? [],
+      unit,
+    );
     if (!top) continue;
     histories.set(exercise, {
       dates: keys.map((key) => key.slice(0, 10)),
       lastLoad: inUnit(top.weight ?? 0, top, unit),
       lastReps: top.reps ?? 5,
+      easedSince: workingKey !== lastKey,
     });
   }
   return histories;
@@ -312,9 +373,10 @@ function usualSpacing(dates: readonly string[]): number {
 function applyReturnFromBreak(
   working: readonly WorkingDay[],
   input: AdaptationInput,
+  exposures: LiftExposures,
   horizonEnd: string,
 ): void {
-  for (const [exercise, history] of liftHistories(input.sets, input.weightUnit)) {
+  for (const [exercise, history] of liftHistories(input.sets, exposures, input.weightUnit)) {
     if (history.dates.length < MIN_SESSIONS_FOR_BREAK) continue;
     const targets = working.filter(
       (day) => day.day.date <= horizonEnd && setsOf(day, exercise).length > 0,
@@ -327,6 +389,10 @@ function applyReturnFromBreak(
     const weeksOff = Math.floor(gap / 7);
     const drop = Math.min(MAX_DETRAINING, DETRAINING_PER_WEEK * Math.max(0, weeksOff - 2));
     const label = exerciseLabel(exercise);
+    const top = `${history.lastLoad} ${input.weightUnit} x ${history.lastReps}`;
+    const left = history.easedSince
+      ? `your last ${label}, and your last full session of it was ${top}`
+      : `your last ${label} (${top})`;
     applyDecision(
       { log: { id: "break", date: lastDate }, exercise, sets: [] },
       {
@@ -334,7 +400,7 @@ function applyReturnFromBreak(
         load: history.lastLoad * (1 - drop),
         reps: history.lastReps,
         deload: false,
-        reason: `it has been ${weeksOff} weeks since your last ${label} (${history.lastLoad} ${input.weightUnit} x ${history.lastReps}), so it eases back in below that and builds again`,
+        reason: `it has been ${weeksOff} weeks since ${left}, so it eases back in below that and builds again`,
         followUp: `${label} keeps building from its return load`,
       },
       targets,
@@ -459,11 +525,27 @@ function logsToAdapt(input: AdaptationInput, state: PlanEngineState): Adaptation
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
 
-/** Each weighted exercise the log trained, with the session before it. */
+/** A lift's sessions before a date, newest first; several on one day in the order they were read. */
+function sessionsBefore(
+  sets: readonly AdaptationSet[],
+  exercise: string,
+  log: AdaptationLog,
+): AdaptationSet[][] {
+  const byLog = new Map<string, AdaptationSet[]>();
+  for (const set of sets) {
+    if (liftKey(set) !== exercise || set.workoutLogId === log.id) continue;
+    if (set.date >= log.date || !isAdaptableSet(set)) continue;
+    byLog.set(set.workoutLogId, [...(byLog.get(set.workoutLogId) ?? []), set]);
+  }
+  return [...byLog.values()].sort((a, b) => b[0].date.localeCompare(a[0].date));
+}
+
+/** Each weighted exercise the log trained, and what each is read against. */
 function sessionsOf(
   log: AdaptationLog,
   sets: readonly AdaptationSet[],
-): { session: LoggedSession; previous: AdaptationSet[] | null }[] {
+  exposures: LiftExposures,
+): ReadSession[] {
   const byExercise = new Map<string, AdaptationSet[]>();
   for (const set of sets) {
     const lift = loggedLift(set);
@@ -474,21 +556,12 @@ function sessionsOf(
     byExercise.set(lift, list);
   }
   return [...byExercise].map(([exercise, logged]) => {
-    const earlier = sets.filter(
-      (set) =>
-        liftKey(set) === exercise &&
-        set.workoutLogId !== log.id &&
-        set.date < log.date &&
-        isAdaptableSet(set),
-    );
-    const lastDate = earlier
-      .map((set) => set.date)
-      .sort((a, b) => a.localeCompare(b))
-      .at(-1);
-    const lastLog = earlier.find((set) => set.date === lastDate)?.workoutLogId;
-    const previous = lastLog ? earlier.filter((set) => set.workoutLogId === lastLog) : null;
     const ordered = [...logged].sort((a, b) => (a.setNumber ?? 0) - (b.setNumber ?? 0));
-    return { session: { log, exercise, sets: ordered }, previous };
+    return {
+      session: { log, exercise, sets: ordered },
+      previous: previousAtThisLoad(ordered, sessionsBefore(sets, exercise, log)) ?? null,
+      exposure: exposures.find(exercise, log.id),
+    };
   });
 }
 
@@ -551,19 +624,29 @@ export function adaptPlan(input: AdaptationInput): AdaptationResult {
     .filter((day) => !excluded.has(day.id) && day.date >= input.today)
     .map((day) => toWorkingDay(day, input));
   const horizonEnd = addDaysToISODate(input.today, LOAD_HORIZON_DAYS);
-  const ctx: ApplyContext = { unit: input.weightUnit, fatigued: input.fatigued };
+  const exposures = readExposures(input);
+  const ctx: ApplyContext = {
+    unit: input.weightUnit,
+    fatigued: input.fatigued,
+    isEased: (exercise, planDayId) => exposures.isEased(exercise, planDayId),
+  };
   const missRecord = openMissRecord(working, input, state);
 
   for (const log of newLogs) {
-    for (const { session, previous } of sessionsOf(log, input.sets)) {
+    for (const read of sessionsOf(log, input.sets, exposures)) {
+      const { session, exposure } = read;
+      const decision = decide(read, input.weightUnit);
+      // A light day that went badly says nothing about the heavy ones.
+      const lightOnly = decision.kind === "cap" && exposure?.light === true;
       const targets = working.filter(
         (day) =>
           day.day.date > log.date &&
           day.day.date <= horizonEnd &&
-          setsOf(day, session.exercise).length > 0,
+          setsOf(day, session.exercise).length > 0 &&
+          (!lightOnly || exposures.find(session.exercise, day.day.id)?.light === true),
       );
       if (targets.length === 0) continue;
-      applyDecision(session, decide(session, previous, input.weightUnit), targets, ctx);
+      applyDecision(session, decision, targets, ctx);
     }
   }
 
@@ -571,7 +654,7 @@ export function adaptPlan(input: AdaptationInput): AdaptationResult {
     state = { ...state, ...holdMissedSessions(working, input, missRecord, horizonEnd) };
   }
 
-  applyReturnFromBreak(working, input, horizonEnd);
+  applyReturnFromBreak(working, input, exposures, horizonEnd);
 
   const newLogIds = new Set(newLogs.map((log) => log.id));
   const run = decideRunUpdate(input, newLogIds, state);

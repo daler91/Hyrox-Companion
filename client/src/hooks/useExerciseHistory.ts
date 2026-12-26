@@ -1,11 +1,16 @@
+import { SESSIONS_LOOKED_BACK } from "@shared/progression";
 import { normalizeExerciseName } from "@shared/schema/exercises";
 import { useQuery } from "@tanstack/react-query";
 
 import { api, QUERY_KEYS } from "@/lib/api";
 import type { ExerciseSetWithDate } from "@/lib/api/exercises";
 
-/** Enough sessions to show the last one and to survive a mis-logged entry. */
-const SESSION_LIMIT = 3;
+/**
+ * Enough sessions to show the last one and to judge a second miss of its load:
+ * the ones looked back through (previousAtThisLoad), and the workout being
+ * viewed, which is in the history once it is logged.
+ */
+const SESSION_LIMIT = 2 + SESSIONS_LOOKED_BACK;
 
 // History only changes when a session is saved, so it can sit in cache for a
 // long while. Opening a workout fires one query per distinct exercise; a long
