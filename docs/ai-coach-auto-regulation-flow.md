@@ -179,7 +179,7 @@ The mechanical governor converts completed training history into a unified load 
 flowchart TD
     A["70-day workout_logs + exercise_sets"] --> B["Normalize exercise tags<br/>exercise_load_tags + defaults"]
 
-    B --> C["Calculate strength stress score<br/>SSS = tonnage * RPE factor * exercise modifiers"]
+    B --> C["Calculate strength stress score<br/>SSS = tonnage * RPE factor * exercise modifiers<br/>a weight on a pull-up, lunge or wall ball<br/>is added to the body's share"]
     B --> D["Calculate cardio stress score<br/>CSS = minutes * inferred intensity<br/>logged duration, else estimated from the sets"]
 
     C --> E["Daily UTSS<br/>SSS + CSS"]

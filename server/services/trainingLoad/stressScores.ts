@@ -12,7 +12,7 @@
 // is pinned to the same 0.6 to 2.6 band as the RPE curve here. Do not retune
 // either curve, the HR model or a downstream threshold in isolation.
 
-import type { WorkoutLog } from "@shared/schema";
+import type { ExerciseName, WorkoutLog } from "@shared/schema";
 import { storedDistanceToMetersStamped, storedWeightToKg } from "@shared/unitConversion";
 
 import { hasUsableHeartRate } from "./heartRateRpe";
@@ -68,7 +68,7 @@ export function calculateStrengthStressScore(
     | "plannedDistance"
     | "weightUnit"
     | "distanceUnit"
-  >,
+  > & { readonly exerciseName?: string },
   tag: ExerciseLoadTagInput,
   rpe?: number | null,
   weightUnit: string = "kg",
@@ -102,10 +102,8 @@ export function calculateStrengthStressScore(
     { distanceUnit: distanceUnit ?? undefined },
   );
   let weightedTonnage = 0;
-  if (weight > 0 && reps > 0) {
-    weightedTonnage = weight * Math.max(reps, 1);
-  } else if (reps > 0) {
-    weightedTonnage = reps * bodyweightRepLoadKg(athleteBodyweightKg);
+  if (reps > 0) {
+    weightedTonnage = reps * repLoadKg(set.exerciseName, weight, athleteBodyweightKg);
   } else if (distance > 0) {
     weightedTonnage = distance * DISTANCE_LOAD_PER_METRE * distanceLoadMultiplier(weight);
   }
@@ -114,7 +112,8 @@ export function calculateStrengthStressScore(
   return round((weightedTonnage / 100) * rpeFactor(rpe) * modifier, 2);
 }
 
-// Per-rep tonnage for an UNWEIGHTED rep, in kg.
+// Per-rep tonnage of moving the body, in kg: an unweighted rep, and the body's
+// share of a weighted pull-up, lunge or wall ball (repLoadKg).
 //
 // This was a flat 20 for everyone, so a burpee, a pull-up and a wall ball were
 // identical load and a 100 kg athlete's set scored exactly the same as a 55 kg
@@ -136,6 +135,89 @@ export function calculateStrengthStressScore(
 // work and is not invented here.
 const BODYWEIGHT_REP_LOAD_KG = 20;
 const BODYWEIGHT_REP_REFERENCE_KG = 75;
+
+/**
+ * Exercises where the athlete moves their own body, so a logged weight is added
+ * to it. Everything else is loaded by its weight alone; with none logged it is
+ * priced as a bodyweight rep because nothing better is known.
+ */
+const BODY_IS_THE_LOAD: ReadonlySet<string> = new Set<ExerciseName>([
+  // Pulling, pressing and hanging.
+  "pull_up",
+  "chin_up",
+  "inverted_row",
+  "rope_climb",
+  "push_up",
+  "handstand_push_up",
+  "pike_push_up",
+  "dip",
+  "ring_dip",
+  "bench_dip",
+  "toes_to_bar",
+  "hanging_leg_raise",
+  // Legs.
+  "air_squat",
+  "pistol_squat",
+  "cossack_squat",
+  "sissy_squat",
+  "lunges",
+  "reverse_lunge",
+  "walking_lunges",
+  "sandbag_lunges",
+  "split_squat",
+  "bulgarian_split_squat",
+  "step_ups",
+  "box_step_over",
+  "calf_raise",
+  "standing_calf_raise",
+  "tibialis_raise",
+  "glute_bridge",
+  "nordic_hamstring_curl",
+  "glute_ham_raise",
+  "back_extension",
+  // Whole body.
+  "wall_balls",
+  "burpees",
+  "burpee_broad_jump",
+  "devil_press",
+  "box_jumps",
+  // Trunk.
+  "sit_up",
+  "crunch",
+  "v_up",
+  "russian_twist",
+  "lying_leg_raise",
+]);
+
+/** Exercises whose weight is help: what the machine takes off the body. */
+const ASSISTED: ReadonlySet<string> = new Set<ExerciseName>(["assisted_pull_up", "assisted_dip"]);
+
+/**
+ * The load of one rep, in kg.
+ *
+ * The weight alone used to replace the body's share, so a light one made the
+ * work read easier: 100 wall balls scored 23.4 with no weight and 7.0 with a
+ * 6 kg ball, and pull-ups with 10 kg added scored half of plain ones. Barbell
+ * and machine lifts are priced as before, which is what the thresholds
+ * downstream are calibrated on.
+ */
+function repLoadKg(
+  exerciseName: string | undefined,
+  weightKg: number,
+  athleteBodyweightKg: number | null | undefined,
+): number {
+  const body = bodyweightRepLoadKg(athleteBodyweightKg);
+  if (weightKg <= 0 || exerciseName == null) return weightKg > 0 ? weightKg : body;
+  if (BODY_IS_THE_LOAD.has(exerciseName)) return body + weightKg;
+  if (ASSISTED.has(exerciseName)) {
+    const bodyweight =
+      athleteBodyweightKg != null && athleteBodyweightKg > 0
+        ? athleteBodyweightKg
+        : BODYWEIGHT_REP_REFERENCE_KG;
+    return body * Math.max(0, 1 - weightKg / bodyweight);
+  }
+  return weightKg;
+}
 
 // How much more a metre costs with a load in hand than without one.
 //
