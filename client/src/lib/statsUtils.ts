@@ -40,6 +40,12 @@ export interface TrainingStats {
   completionRate: number | null;
 }
 
+/** Neither a rest day nor a workout beside the plan that is not training. */
+function isCountedEntry(entry: TimelineEntry): boolean {
+  if (isRestDayEntry(entry)) return false;
+  return !(isUnplannedLog(entry) && entry.countsAsTraining === false);
+}
+
 /**
  * Counts over the entries passed in, and nothing else. The Coach panel passes
  * the timeline as loaded, under its plan filter, so these are that view's
@@ -49,6 +55,8 @@ export interface TrainingStats {
  *
  * A plan's rest days are entries on the timeline but not sessions, so none of
  * these counts them: a week of five sessions reads 5, and doing all five 100%.
+ * Nor does a workout beside the plan that does not count as training (a synced
+ * dog walk), which is in no count on the home card or in the coach's either.
  */
 export function calculateStats(timeline: TimelineEntry[]): TrainingStats {
   const todayStr = getTodayString();
@@ -69,7 +77,7 @@ export function calculateStats(timeline: TimelineEntry[]): TrainingStats {
   let totalElapsed = 0;
   let completedElapsedCount = 0;
 
-  for (const entry of timeline.filter((candidate) => !isRestDayEntry(candidate))) {
+  for (const entry of timeline.filter(isCountedEntry)) {
     // Check if in current week
     if (isDateInRange(entry.date, startOfWeekStr, endOfWeekStr)) {
       totalThisWeek++;

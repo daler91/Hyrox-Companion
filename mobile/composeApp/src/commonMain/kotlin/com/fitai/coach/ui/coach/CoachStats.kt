@@ -55,10 +55,13 @@ data class TrainingStats(
  * counts only the plan's sessions, on days that have finished: not today, not
  * days inside a declared absence (excused), not a missed session the athlete
  * let go, and not a workout done beside the plan. A plan's rest days (the
- * server's dayKind) are not sessions, so nothing counts them.
+ * server's dayKind) are not sessions, so nothing counts them, nor a workout
+ * beside the plan that is not training (a synced dog walk).
  */
 fun calculateStats(timeline: List<TimelineEntry>, today: String): TrainingStats {
-    val entries = timeline.filter { it.dayKind != TimelineEntry.DayKind.Rest }
+    val entries = timeline.filter {
+        it.dayKind != TimelineEntry.DayKind.Rest && !(isUnplannedLog(it) && it.countsAsTraining == false)
+    }
     val weekStart = addDaysToIsoDate(today, -(weekdayIndex(today) ?: 0))
     val weekEnd = addDaysToIsoDate(weekStart, DAYS_IN_WEEK - 1)
     val rateStart = addDaysToIsoDate(today, -COMPLETION_RATE_WINDOW_DAYS)

@@ -50,6 +50,7 @@ import {
   collectRecentSkips,
   collectRecentWorkouts,
   countCompletedThrough,
+  countsAsTraining,
   getExerciseBreakdown,
   getStructuredExerciseStats,
 } from "./trainingStats";
@@ -593,11 +594,16 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     completionRate,
     completedDates,
   } = calculateTrainingStats(timeline);
-  const exerciseBreakdown = getExerciseBreakdown(timeline);
+  // What the athlete trained: synced walks and stretches out, for everything
+  // below that reads a completed entry as a workout. Twelve dog walks filled the
+  // week's volume, the recent workouts and the experience level. The load
+  // governor keeps them (see the load reads below).
+  const trainingTimeline = timeline.filter(countsAsTraining);
+  const exerciseBreakdown = getExerciseBreakdown(trainingTimeline);
   const currentStreak = calculateStreak(completedDates, userTimezone);
   const { weightUnit, distanceUnit } = resolveUnitPreferences(user);
-  const recentWorkouts = collectRecentWorkouts(timeline);
-  const structuredExerciseStats = getStructuredExerciseStats(timeline, { weightUnit, distanceUnit });
+  const recentWorkouts = collectRecentWorkouts(trainingTimeline);
+  const structuredExerciseStats = getStructuredExerciseStats(trainingTimeline, { weightUnit, distanceUnit });
 
   let activePlan: TrainingContext["activePlan"];
   if (activePlanRecord) {
@@ -611,14 +617,14 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   }
 
   const rpeTrend = computeRpeTrend(recentWorkouts);
-  const stationGaps = computeExerciseGaps(timeline, today, standingConstraints);
+  const stationGaps = computeExerciseGaps(trainingTimeline, today, standingConstraints);
   const weeklyGoal = user?.weeklyGoal ?? 0;
   const planPhase = activePlan
     ? computePlanPhase(activePlan.totalWeeks, activePlan.currentWeek ?? 1)
     : undefined;
   const weeklyVolume =
-    weeklyGoal > 0 ? computeWeeklyVolume(timeline, weeklyGoal, userTimezone) : undefined;
-  const progressionFlags = computeProgressionFlags(timeline, weightUnit, distanceUnit);
+    weeklyGoal > 0 ? computeWeeklyVolume(trainingTimeline, weeklyGoal, userTimezone) : undefined;
+  const progressionFlags = computeProgressionFlags(trainingTimeline, weightUnit, distanceUnit);
   const athlete = trainingLoadAthlete(user);
   const loadGovernor = calculateTrainingLoad(loadWorkoutLogs, loadExerciseSets, loadTags, {
     currentDate: today,
@@ -627,7 +633,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     athlete,
   }).overview;
   const completedLast7d = countCompletedInLastSevenDays(recentWorkouts, today);
-  const sessionsDone = countCompletedThrough(timeline, today);
+  const sessionsDone = countCompletedThrough(trainingTimeline, today);
   const experienceLevel = classifyExperienceLevel(sessionsDone);
 
   const raceContext = resolveRaceContext(activePlanRecord?.raceDate ?? null, today);
@@ -679,7 +685,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // the field (a narrower projection, a partial fixture) and, for sets, when a
   // set's parent log is missing from the logs fetch. Losing an athlete's entire
   // PR map to a shape mismatch is a much worse failure than leaving one walk in.
-  const trainingLogs = loadWorkoutLogs.filter((log) => log.countsAsTraining !== false);
+  const trainingLogs = loadWorkoutLogs.filter(countsAsTraining);
   const nonTrainingLogIds = new Set(
     loadWorkoutLogs.filter((log) => log.countsAsTraining === false).map((log) => log.id),
   );

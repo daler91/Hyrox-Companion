@@ -98,6 +98,26 @@ describe("calculateStats", () => {
     });
   });
 
+  it("counts no walk beside the plan, and still counts one the plan asked for", () => {
+    const walk = {
+      date: "2024-05-14",
+      type: "logged" as const,
+      status: "completed" as const,
+      countsAsTraining: false,
+    };
+
+    expect(calculateStatsFor([walk, walk])).toMatchObject({
+      workoutsThisWeek: 0,
+      completedThisWeek: 0,
+      completionRate: null,
+    });
+    expect(calculateStatsFor([walk, { ...walk, priority: "optional" }])).toMatchObject({
+      workoutsThisWeek: 1,
+      completedThisWeek: 1,
+      completionRate: 100,
+    });
+  });
+
   describe("completion rate (completionRate)", () => {
     it("scores only days that have finished, excluding today", () => {
       const timeline: Partial<TimelineEntry>[] = [

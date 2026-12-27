@@ -46,6 +46,7 @@ vi.mock("./trainingDecisionEngine", () => ({ decideTrainingState: vi.fn() }));
 // The counts the experience level and the coverage-history gate read are real:
 // with them mocked, future plan days counting as history went unnoticed (AI11).
 vi.mock("./trainingStats", async (importOriginal) => ({
+  countsAsTraining: (await importOriginal<typeof import("./trainingStats")>()).countsAsTraining,
   calculateTrainingStats: vi.fn(),
   collectRecentMisses: vi.fn(),
   collectRecentSkips: vi.fn(),

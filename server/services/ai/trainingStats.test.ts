@@ -145,6 +145,24 @@ describe("calculateTrainingStats", () => {
     expect(calculateTrainingStats(extra).completionRate).toBeNull();
   });
 
+  it("counts no walk: neither a workout nor a day of the streak", () => {
+    const walk = (day: number, overrides: Partial<TimelineEntry> = {}) =>
+      makeEntry({ date: `2026-01-0${day}`, countsAsTraining: false, ...overrides });
+
+    const walksOnly = calculateTrainingStats([walk(1), walk(2), walk(3)]);
+    expect(walksOnly).toMatchObject({ completedWorkouts: 0, totalWorkouts: 0, completionRate: null });
+    expect(walksOnly.completedDates).toEqual(new Set());
+
+    // One that did a session the plan asked for: the session is done, as the
+    // weekly email counts it, and it is still no training.
+    const forThePlan = calculateTrainingStats([
+      walk(1, PLANNED_SESSION),
+      makeEntry({ type: "planned", status: MISSED }),
+    ]);
+    expect(forThePlan).toMatchObject({ completedWorkouts: 0, completionRate: 50 });
+    expect(forThePlan.completedDates).toEqual(new Set());
+  });
+
   it("collects de-duplicated completed dates", () => {
     const stats = calculateTrainingStats([
       makeEntry({ status: COMPLETED, date: "2026-01-01" }),
