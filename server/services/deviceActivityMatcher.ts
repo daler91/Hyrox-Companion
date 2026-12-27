@@ -20,6 +20,8 @@
  * so is a recording too short to be the session (longEnoughToBeSession).
  */
 
+import type { WorkoutLog } from "@shared/schema";
+
 export type DeviceSportKind =
   "run" | "ride" | "row" | "swim" | "walk" | "strength" | "conditioning" | "other";
 
@@ -166,20 +168,26 @@ export function classifyPrescription(
   return "unknown";
 }
 
-function matchesAny(text: string, patterns: readonly RegExp[]): boolean {
-  return patterns.some((pattern) => pattern.test(text));
+/** The words of each kind, in the order they decide a text that names several. */
+const KIND_WORDS: readonly (readonly [PrescriptionKind, readonly RegExp[]])[] = [
+  ["conditioning", CONDITIONING_RES],
+  ["swim", [SWIM_RE]],
+  ["row", [ROW_RE]],
+  ["ride", [RIDE_RE]],
+  ["run", [RUN_RE]],
+  ["walk", [WALK_RE]],
+  ["strength", STRENGTH_RES],
+];
+
+/** Every kind of session `text` names, the deciding one first. */
+function kindsNamedIn(text: string): PrescriptionKind[] {
+  return KIND_WORDS.filter(([, words]) => words.some((word) => word.test(text))).map(
+    ([kind]) => kind,
+  );
 }
 
 function kindFromText(text: string): PrescriptionKind {
-  if (!text.trim()) return "unknown";
-  if (matchesAny(text, CONDITIONING_RES)) return "conditioning";
-  if (SWIM_RE.test(text)) return "swim";
-  if (ROW_RE.test(text)) return "row";
-  if (RIDE_RE.test(text)) return "ride";
-  if (RUN_RE.test(text)) return "run";
-  if (WALK_RE.test(text)) return "walk";
-  if (matchesAny(text, STRENGTH_RES)) return "strength";
-  return "unknown";
+  return kindsNamedIn(text).at(0) ?? "unknown";
 }
 
 /**
@@ -281,6 +289,47 @@ const COMPATIBILITY: Record<DeviceSportKind, Record<PrescriptionKind, number>> =
 
 export function typeCompatibility(device: DeviceSportKind, prescription: PrescriptionKind): number {
   return COMPATIBILITY[device][prescription];
+}
+
+/** What a session's text says, on a log or on a plan day. */
+type SessionText = Pick<WorkoutLog, "focus" | "mainWorkout" | "accessory">;
+
+/** A log no plan day is behind, as couldBeSameSession reads it. */
+type UnlinkedLog = SessionText &
+  Pick<WorkoutLog, "source" | "deviceActivity" | "suggestedPlanDayId">;
+
+/** The kind of session a log is: its recording's sport, or what the athlete wrote. */
+function loggedKind(log: UnlinkedLog): DeviceSportKind {
+  if (log.source !== "manual") {
+    return classifyDeviceSport(log.deviceActivity?.raw.sport_type ?? log.focus);
+  }
+  const written = classifyPrescription(log.focus, log.mainWorkout, log.accessory);
+  return written === "unknown" || written === "rest" ? "other" : written;
+}
+
+/**
+ * Whether an unlinked log could be the planned session, done but not linked, as
+ * opposed to another session of the same day: a run is not the evening's lifting.
+ *
+ * Anything that leaves it open answers yes: a kind neither side makes clear, a
+ * link the matcher suggested, or a session that has some of the other kind in it
+ * ("5x5 squat, then 15 min easy run").
+ */
+export function couldBeSameSession(
+  log: UnlinkedLog,
+  day: SessionText & { readonly planDayId: string },
+): boolean {
+  const logged = loggedKind(log);
+  const planned = classifyPrescription(day.focus, day.mainWorkout, day.accessory);
+  if (logged === "other" || planned === "unknown") return true;
+  if (log.suggestedPlanDayId === day.planDayId) return true;
+  const textOf = ({ focus, mainWorkout, accessory }: SessionText) =>
+    [focus, mainWorkout, accessory ?? ""].join("\n");
+  return (
+    typeCompatibility(logged, planned) >= DEFAULT_MATCH_THRESHOLDS.suggest ||
+    kindsNamedIn(textOf(day)).includes(logged) ||
+    kindsNamedIn(textOf(log)).includes(planned)
+  );
 }
 
 // ── Signals ─────────────────────────────────────────────────────────────────

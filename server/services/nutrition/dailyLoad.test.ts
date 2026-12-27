@@ -82,10 +82,11 @@ describe("fetchTrainingLoadWindow", () => {
   });
 
   it("estimates upcoming planned load within the horizon and drops far-off sessions", async () => {
+    const session = { focus: "Tempo run", mainWorkout: "Tempo", accessory: null };
     vi.mocked(calculateTrainingLoad).mockReturnValue({ dailyLoads: [load(DATE, 50)] } as never);
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([
-      { date: "2026-06-23", expectedDurationMin: 60, expectedRpe: 8, structureBlocks: [], exerciseSets: [] },
-      { date: "2026-06-26", expectedDurationMin: 90, expectedRpe: 9, structureBlocks: [], exerciseSets: [] },
+      { ...session, date: "2026-06-23", expectedDurationMin: 60, expectedRpe: 8, structureBlocks: [], exerciseSets: [] },
+      { ...session, date: "2026-06-26", expectedDurationMin: 90, expectedRpe: 9, structureBlocks: [], exerciseSets: [] },
     ] as never);
 
     const w = await fetchTrainingLoadWindow("u1", DATE, { includeFuture: true });
@@ -117,6 +118,7 @@ describe("a session planned for the day and not done yet", () => {
   const NEXT = "2026-06-23";
   // 60 x (0.6 + 0.8² x 2) = 112.8.
   const planned = (overrides: Record<string, unknown> = {}) => ({
+    planDayId: "pd-1",
     date: DATE,
     focus: "Intervals",
     mainWorkout: "6 x 800 m",
@@ -127,6 +129,15 @@ describe("a session planned for the day and not done yet", () => {
     exerciseSets: [],
     ...overrides,
   });
+  const run = {
+    id: "strava",
+    date: DATE,
+    planDayId: null,
+    source: "strava",
+    focus: "Run",
+    mainWorkout: "Morning Run",
+    accessory: null,
+  };
   const setUp = (
     days: Record<string, unknown>[],
     logs: Record<string, unknown>[] = [],
@@ -174,12 +185,21 @@ describe("a session planned for the day and not done yet", () => {
   });
 
   it("is not counted twice beside a recording that may be it", async () => {
-    const unlinked = [{ id: "strava", date: DATE, planDayId: null }];
+    const unlinked = [{ ...run, suggestedPlanDayId: null }];
     setUp([planned()], unlinked, 110);
     expect(await loadOf(DATE)).toEqual({ dayUtss: 112.8, plannedUtss: 2.8 });
 
     setUp([planned()], unlinked, 130);
     expect(await loadOf(DATE)).toEqual({ dayUtss: 130, plannedUtss: 0 });
+  });
+
+  it("adds to an unlinked recording that cannot be it", async () => {
+    const lifting = planned({ focus: "Strength", mainWorkout: "5x5 squat, farmers carry 4 x 40 m" });
+    setUp([lifting], [run], 40);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 152.8, plannedUtss: 112.8 });
+    // Beside a run it could be, only that run's load is held against the recording.
+    setUp([lifting, planned({ expectedDurationMin: 30 })], [run], 40);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 169.2, plannedUtss: 129.2 });
   });
 
   it("sums the day's sessions, and leaves the other days' out", async () => {
@@ -195,6 +215,15 @@ describe("a session planned for the day and not done yet", () => {
 
     setUp([planned({ ...text, focus: "Rest", mainWorkout: "Rest day. Optional 30 min walk" })]);
     expect((await loadOf(DATE)).dayUtss).toBe(0);
+  });
+
+  it("counts nothing for a day turned into a rest day, whatever is left on it", async () => {
+    const rest = { focus: "Rest", mainWorkout: "Rest day" };
+    setUp([planned(rest), planned({ ...rest, date: NEXT })]);
+    expect((await loadOf(DATE)).dayUtss).toBe(0);
+    // Nor is there anything to bring carbs forward for.
+    const window = await fetchTrainingLoadWindow("u1", DATE, { includeFuture: true });
+    expect(window.upcoming).toEqual([{ daysAhead: 1, plannedUtss: 0 }]);
   });
 
   it("asks for every open session up to the last day, and the days it pre-loads for", async () => {

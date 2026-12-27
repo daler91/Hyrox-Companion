@@ -396,10 +396,13 @@ to resolve against real food data.
       on, a day's UTSS is what was logged plus the estimated load of the sessions
       planned for it and still open (`fuelledLoad` in `dailyLoad.ts`), so the day of
       an evening session is fuelled from the morning rather than once it is over.
-      A log replaces its plan day's estimate. On a day with a log no plan day is
-      behind (it may be the planned session, not linked yet) the larger of the two
-      loads counts, not their sum. The estimate comes from the saved duration and
-      RPE, the exercise table, or else the minutes the day's text states;
+      A log replaces its plan day's estimate. Where a log with no plan day behind it
+      could be the planned session, not linked yet, the larger of the two loads
+      counts, not their sum; one of another sport (a morning run on a day of evening
+      lifting, `couldBeSameSession` in `deviceActivityMatcher.ts`) is a session of
+      its own and both count. The estimate comes from the saved duration and RPE, the
+      exercise table, or else the minutes the day's text states; a rest day adds
+      nothing, whatever it still holds of the session it was;
     - **recovery (PAST)** — after hard recent days (high acute load / negative TSB),
       keep carbs up for glycogen resynthesis and bump protein for repair, so a light
       day inside a hard block doesn't snap to baseline. The carbs are half the gap

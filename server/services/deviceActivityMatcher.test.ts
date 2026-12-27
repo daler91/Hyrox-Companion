@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyDeviceSport,
   classifyPrescription,
+  couldBeSameSession,
   DEFAULT_MATCH_THRESHOLDS,
   type DeviceActivityInput,
   type MatchCandidate,
@@ -430,6 +431,49 @@ it("counts a shared name for a candidate, never against it", () => {
   // A perfect match stays one: the bonus used to pull it down to 0.91.
   const alone = { ...day, durationMin: null };
   expect(scoreCandidate({ ...run, name: "Intervals" }, alone).score).toBe(1);
+});
+
+describe("couldBeSameSession", () => {
+  const day = (focus: string, mainWorkout = "") => ({
+    planDayId: "pd-1",
+    focus,
+    mainWorkout,
+    accessory: null,
+  });
+  const recording = (focus: string, suggestedPlanDayId: string | null = null) => ({
+    source: "strava",
+    focus,
+    mainWorkout: "Lunch session",
+    accessory: null,
+    deviceActivity: null,
+    suggestedPlanDayId,
+  });
+  const written = (focus: string, mainWorkout = "") => ({
+    ...recording(focus),
+    source: "manual",
+    mainWorkout,
+  });
+
+  it.each([
+    ["a run", recording("Run"), day("Strength", "5x5 squat, farmers carry")],
+    ["a ride", recording("Ride"), day("Tempo run", "8 km")],
+    ["lifting", recording("WeightTraining"), day("Easy Run")],
+    ["a run the athlete typed in", written("Easy run", "5 km"), day("Strength", "5x5 squat")],
+  ])("tells %s from a session of another kind", (_name, log, planned) => {
+    expect(couldBeSameSession(log, planned)).toBe(false);
+  });
+
+  it.each([
+    ["the same sport", recording("Run"), day("Intervals", "6 x 800 m")],
+    ["a sim recorded as a run", recording("Run"), day("Hyrox Sim", "8 x 1 km + stations")],
+    ["a sport nobody classified", recording("Yoga"), day("Strength")],
+    ["a day that does not say", recording("Run"), day("Week 3", "As discussed")],
+    ["a link already suggested", recording("Ride", "pd-1"), day("Easy Run")],
+    ["a run that is part of the day", recording("Run"), day("Strength", "5x5, then 15 min run")],
+    ["a log of both", written("Strength and easy run"), day("Strength", "5x5 squat")],
+  ])("leaves it open for %s", (_name, log, planned) => {
+    expect(couldBeSameSession(log, planned)).toBe(true);
+  });
 });
 
 describe("planDeviceActivityMatches", () => {

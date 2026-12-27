@@ -115,6 +115,9 @@ describe("a day's effective target is the same on /summary and /summary-range (C
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([
       {
         date: addDaysToISODate(DAY, 1),
+        focus: "Long run",
+        mainWorkout: "Long run",
+        accessory: null,
         expectedDurationMin: 120,
         expectedRpe: 8,
         structureBlocks: [],

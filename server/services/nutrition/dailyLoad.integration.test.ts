@@ -88,6 +88,26 @@ describe("the load a day is fuelled for (integration)", () => {
     expect(loads.get(IN_TEN_DAYS) ?? 0).toBe(0);
   });
 
+  // The day holds 60 min of intervals (112.8). Only the run could be them, so the
+  // lifting is not held against them, though all three are on the same day.
+  it("holds an unlinked recording against the session it could be, and no other", async () => {
+    const recording = (focus: string, min: number) => ({
+      userId: ATHLETE,
+      date: TODAY,
+      source: "strava",
+      focus,
+      mainWorkout: "Recorded",
+      duration: minutes(min),
+      rpe: 5,
+    });
+    await db.insert(workoutLogs).values(recording("WeightTraining", 40));
+    const lifted = (await loadsByDate()).get(TODAY) ?? 0;
+    expect(lifted).toBeGreaterThan(112.8);
+
+    await db.insert(workoutLogs).values(recording("Run", 20));
+    expect((await loadsByDate()).get(TODAY)).toBeCloseTo(lifted, 1);
+  });
+
   it("reads the plan only up to the day asked for", async () => {
     const days = await storage.timeline.getUpcomingPlannedDays(ATHLETE, undefined, TODAY);
     expect(days.map((day) => day.date)).toEqual([TODAY]);
