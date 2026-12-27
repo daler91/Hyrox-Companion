@@ -68,8 +68,14 @@ fun TargetsSheet(state: TargetsSheetState, vm: TargetsViewModel) {
             if (state.referenceAssumed) {
                 Muted(
                     "You have no logged training yet, so this starts from a typical daily load rather than your own. " +
-                        "It will read as a normal training day until you have some history; log a few sessions and " +
-                        "open this again to calibrate it.",
+                        "It will read as a normal training day until you have some history; log a few sessions, " +
+                        "then save your targets here again to calibrate it.",
+                )
+            }
+            if (state.willCalibrate) {
+                Muted(
+                    "Your carbs still scale from an assumed typical day. You have training logged now, so " +
+                        "saving bases them on your own.",
                 )
             }
             if (state.periodize) {

@@ -149,15 +149,16 @@ describe("Timeline and device-sync writes refresh the nutrition reads built from
     expectOnlyWorkoutDerivedStale();
   });
 
-  // Logs keep their data when their plan day goes; only the day summary's
-  // planned-session fallback reads a plan day.
-  it("deleting a planned day marks only the day summaries stale", async () => {
+  // Logs keep their data when their plan day goes; only the day summary and the
+  // chips read a planned session.
+  it("deleting a planned day marks only the day summaries and the chips stale", async () => {
     apiMocks.deleteDay.mockResolvedValue({ success: true, recycleBinItemId: "bin-2" });
 
     await runAction((m) => m.deletePlanDayMutation.mutateAsync("pd-1"));
 
     expect(isInvalidated(DAY)).toBe(true);
-    for (const key of [SESSION, RANGE, BLOCK, ...FOOD_ONLY]) expect(isInvalidated(key)).toBe(false);
+    expect(isInvalidated(RANGE)).toBe(true);
+    for (const key of [SESSION, BLOCK, ...FOOD_ONLY]) expect(isInvalidated(key)).toBe(false);
   });
 
   // A Strava sync imports activities and adds a recording's start time,

@@ -8,6 +8,7 @@ import { queryClient } from "@/lib/queryClient";
 import type { TimelineCache } from "@/lib/timelineCache";
 import {
   EXERCISE_HISTORY_QUERY_PREFIX,
+  PLANNED_SESSION_NUTRITION_QUERY_KEYS,
   WORKOUT_DERIVED_NUTRITION_QUERY_KEYS,
 } from "@/lib/workoutInvalidation";
 
@@ -61,8 +62,8 @@ function moveEntryDate(entries: TimelineEntry[], entryId: string, newDate: strin
  * The derived reads a move changes. Moving a logged workout changes its
  * session fuelling (the day whose tagged meals it reads) and, on both days,
  * the meal targets, energy balance and training load. A plan day with no log
- * changes only the day summaries' meal targets, which fall back to the planned
- * session; no other fuelling read looks at a plan day.
+ * changes the day summaries' meal targets, which fall back to the planned
+ * session, and the periodised target there and on the Timeline chips.
  * CL19 (CODEBASE_ANALYSIS_2026-10-03)
  *
  * A logged workout's date also orders the "Last time" history, so the move can
@@ -72,7 +73,7 @@ function moveEntryDate(entries: TimelineEntry[], entryId: string, newDate: strin
 function invalidateMovedReads(entry: TimelineEntry): Promise<unknown> {
   const keys: readonly (readonly unknown[])[] = entry.workoutLogId
     ? [...WORKOUT_DERIVED_NUTRITION_QUERY_KEYS, EXERCISE_HISTORY_QUERY_PREFIX]
-    : [QUERY_KEYS.nutritionDayPrefix];
+    : PLANNED_SESSION_NUTRITION_QUERY_KEYS;
   return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 

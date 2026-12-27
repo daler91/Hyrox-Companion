@@ -27,7 +27,8 @@
  *     the log from `getWorkoutsWithoutExerciseSets`.
  *   - an import the athlete MANUALLY linked to a plan day. They said the
  *     recording was that session, so the link copies the day's prescribed
- *     sets across, as "Log as planned" does.
+ *     sets across, as "Log as planned" does, unless they typed the session's
+ *     sets on the import: then those go with it (deviceLinkSession.ts).
  *   - a sport we cannot describe as a set. "WeightTraining" and "Workout" say
  *     an hour happened and nothing about what was in it; inventing a set for
  *     those would put fiction into the PR table. Those logs keep the behaviour

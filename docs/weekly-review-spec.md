@@ -165,7 +165,9 @@ four bounded queries.
   they would otherwise be listed as still to do beside the new plan's sessions and inflate
   `sessionsPlanned`. The retired plan's days before the cutoff are the week the athlete trained
   it, and stay (AI17, CODEBASE_ANALYSIS_2026-10-03). The weekly summary email's counts
-  (`getWeeklyStats`) apply the same guard.
+  (`getWeeklyStats`) apply the same guard. Rest days are then left out (`isRestLikePlanDay`), in
+  both weeks: they are plan rows nobody ticks off, so the nightly sweep marks them missed and a
+  week with every session done read "5 of 7". `hasPlan` means the plan had a *session* that week.
 - `storage.analytics.getExerciseSetsForPersonalRecords(userId)` — full history, because a PR
   means an all-time best; a week-scoped fetch would call every heaviest lift of the week a record
 - `storage.timelineAnnotations.list` — filtered by overlap, not containment

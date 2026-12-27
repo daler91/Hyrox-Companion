@@ -32,6 +32,7 @@ vi.mock("../../storage", () => ({
       // Denominator for "Avg Adherence" (audit H10). Defaults to 0 so the
       // existing cases, which have no plan, keep exercising the no-plan path.
       getDueSessionCount: vi.fn(async () => 0),
+      getLoggedRestDayIds: vi.fn(async () => []),
     },
     users: {
       getUser: vi.fn(),
@@ -605,7 +606,7 @@ describe("Analytics Routes", () => {
         { id: "wl-1", date: "2026-06-16", focus: "Run", duration: 45, rpe: 6, source: "strava", planDayId: null },
       ]);
       vi.mocked(storage.analytics.getPlanDaysByDateRange).mockResolvedValue([
-        { id: "pd-1", date: "2026-06-16", focus: "Run", status: "missed", skipReason: null, planName: "Plan" },
+        { id: "pd-1", date: "2026-06-16", focus: "Run", mainWorkout: "5 km easy", status: "missed", skipReason: null, planName: "Plan" },
       ]);
 
       const response = await request(app).get("/api/v1/weekly-review?week=2026-06-15");

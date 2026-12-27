@@ -40,7 +40,8 @@ export function pickLastSession(
  * repeated, and a repeat that is missed again looks identical to the first miss
  * when only the last session is visible — which is how a stalled athlete gets
  * the same failed target forever. The deload rule in `suggestNextTarget` needs
- * the session before last to tell those apart.
+ * the session before last at about that load to tell those apart
+ * (`previousAtThisLoad`).
  */
 export function pickRecentSessions(
   history: readonly ExerciseSetWithDate[],

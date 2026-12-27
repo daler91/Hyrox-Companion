@@ -22,6 +22,7 @@ vi.mock("@/lib/api", () => ({
     preferences: ["/api/v1/preferences"],
     timeline: ["/api/v1/timeline"],
     nutritionDayPrefix: ["/api/v1/nutrition/summary"],
+    nutritionRangePrefix: ["/api/v1/nutrition/summary-range"],
     nutritionPlannedSessionEstimate: (planDayId: string) => [
       "/api/v1/nutrition/planned-session-estimate",
       planDayId,
@@ -53,6 +54,17 @@ function RetargetedPanel({ first, second }: { readonly first: TimelineEntry; rea
 describe("FuellingPlanPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("shows nothing on a rest day, and asks the server for no estimate", () => {
+    const { container } = renderWithClient(
+      <FuellingPlanPanel
+        entry={makeEntry({ type: "planned", focus: "Rest", mainWorkout: "Complete rest or light walk" })}
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(api.nutrition.getPlannedSessionEstimate).not.toHaveBeenCalled();
   });
 
   it("shows a target estimated from the planned exercise table", () => {
@@ -243,18 +255,19 @@ describe("FuellingPlanPanel", () => {
 
   // CL19 (CODEBASE_ANALYSIS_2026-10-03): a day with no log takes its meal
   // targets from the planned session's expected duration, RPE and start time,
-  // so the day summary showed the old targets for its staleTime. Session
-  // fuelling, the chips and the Fuelling block read logged workouts only.
-  it("refreshes the day summaries, and no other fuelling read, when it saves", async () => {
+  // so the day summary showed the old targets for its staleTime. The Timeline
+  // chips show the same periodised target. Session fuelling and the Fuelling
+  // block read logged workouts only.
+  it("refreshes the day summaries and the chips, and no other fuelling read, when it saves", async () => {
     const user = userEvent.setup();
     const day = ["/api/v1/nutrition/summary", "2026-09-15"];
+    const chips = ["/api/v1/nutrition/summary-range", "2026-09-09", "2026-09-15"];
     const others = [
       ["/api/v1/nutrition/session-fuelling", "w1"],
-      ["/api/v1/nutrition/summary-range", "2026-09-09", "2026-09-15"],
       ["/api/v1/nutrition/block", "2026-08-17", "2026-09-15"],
     ];
     queryClient.clear();
-    for (const key of [day, ...others]) queryClient.setQueryData(key, {});
+    for (const key of [day, chips, ...others]) queryClient.setQueryData(key, {});
     renderWithClient(<FuellingPlanPanel entry={makeEntry({ expectedDurationMin: 60 })} />);
 
     await user.click(screen.getByTestId("fuelling-plan-adjust"));
@@ -263,6 +276,7 @@ describe("FuellingPlanPanel", () => {
     await waitFor(() => {
       expect(queryClient.getQueryState(day)?.isInvalidated).toBe(true);
     });
+    expect(queryClient.getQueryState(chips)?.isInvalidated).toBe(true);
     for (const key of others) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
   });
 });

@@ -56,6 +56,15 @@ public data class Prescription(val reps: Int, val weight: Double)
 private const val EPLEY_MIN_REPS = 2
 private const val EPLEY_MAX_REPS = 10
 
+/**
+ * `SAME_KIND_OF_LOAD`: sessions of a lift at loads within this fraction of
+ * each other are the same kind of session. A light day or a deload is below it.
+ */
+private const val SAME_KIND_OF_LOAD = 0.95
+
+/** `SESSIONS_LOOKED_BACK`: how many earlier sessions [previousAtThisLoad] looks through. */
+public const val SESSIONS_LOOKED_BACK: Int = 2
+
 // Past this fraction of the estimated 1RM a jump is a programme change, not an overload.
 private const val MAX_E1RM_GAIN_FRACTION = 0.1
 
@@ -96,7 +105,8 @@ private inline fun uniformValue(sets: List<ProgressionSet>, read: (ProgressionSe
  * progressed from its last session, or null when the maths has no footing.
  *
  * - A prescription missed in [lastSets] is repeated, or deloaded ~10% when
- *   [previousSets] (the session before last) missed the same one.
+ *   [previousSets] (the session before last at about this load, see
+ *   [previousAtThisLoad]) missed the same one.
  * - Otherwise uniform sets of 2–10 reps progress by +1 rep or one implement
  *   step, whichever raises the Epley estimate less, within a 10% gain cap.
  *
@@ -140,6 +150,29 @@ public fun suggestNextTarget(
     if (weight <= 0 || reps < EPLEY_MIN_REPS || reps > EPLEY_MAX_REPS) return null
 
     return progressFrom(lastSets.size, weight, reps.toInt(), steps)
+}
+
+/** Port of `sessionLoad`: the heaviest prescribed set, or the heaviest set when nothing was prescribed. */
+private fun sessionLoad(sets: List<ProgressionSet>): Double {
+    val loads = sets.mapNotNull { it.plannedWeight }.ifEmpty { sets.mapNotNull { it.weight } }
+    return maxOf(0.0, loads.maxOrNull() ?: 0.0)
+}
+
+/**
+ * Port of `previousAtThisLoad`: the last session of the lift at about the load
+ * of [lastSets], out of [earlier] (newest first), looking past the light day
+ * between two heavy ones. Null when there is none in the last
+ * [SESSIONS_LOOKED_BACK].
+ */
+public fun previousAtThisLoad(
+    lastSets: List<ProgressionSet>,
+    earlier: List<List<ProgressionSet>>,
+): List<ProgressionSet>? {
+    val load = sessionLoad(lastSets)
+    return earlier.take(SESSIONS_LOOKED_BACK).firstOrNull { sets ->
+        val other = sessionLoad(sets)
+        minOf(load, other) >= maxOf(load, other) * SAME_KIND_OF_LOAD
+    }
 }
 
 /**

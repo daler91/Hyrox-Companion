@@ -12,6 +12,7 @@
 import { loadIncrement } from "@shared/exerciseEquipment";
 import {
   epley,
+  previousAtThisLoad,
   type ProgressionSet,
   suggestNextTarget,
   unmetPrescription,
@@ -376,6 +377,35 @@ const UNMET_CASES: ProgressionSet[][] = [
   prescribed(5, 100.005, [5, 4]),
 ];
 
+interface PreviousInput {
+  readonly lastSets: readonly ProgressionSet[];
+  /** Newest first. */
+  readonly earlier: readonly (readonly ProgressionSet[])[];
+}
+
+const missedAt100 = prescribed(5, 100, [5, 4, 3]);
+/** The session a second miss is judged against: past a light day, never past two sessions. */
+const PREVIOUS_CASES: PreviousInput[] = [
+  { lastSets: missedAt100, earlier: [] },
+  { lastSets: missedAt100, earlier: [prescribed(5, 100, [5, 4])] },
+  { lastSets: missedAt100, earlier: [prescribed(5, 90, [5, 5]), prescribed(5, 100, [4, 4])] },
+  { lastSets: prescribed(5, 90, [4]), earlier: [prescribed(5, 100, [5]), prescribed(5, 90, [4])] },
+  // Either side of 95%.
+  { lastSets: missedAt100, earlier: [prescribed(5, 95, [5])] },
+  { lastSets: missedAt100, earlier: [prescribed(5, 94.9, [5])] },
+  { lastSets: prescribed(5, 95, [5]), earlier: [prescribed(5, 100, [5])] },
+  {
+    lastSets: missedAt100,
+    earlier: [prescribed(5, 90, [5]), prescribed(5, 90, [5]), prescribed(5, 100, [4])],
+  },
+  // Nothing prescribed: what was lifted, at its heaviest.
+  { lastSets: missedAt100, earlier: [[{ reps: 5, weight: 60 }, { reps: 5, weight: 100 }]] },
+  // What was prescribed, not the lighter load it was done at.
+  { lastSets: missedAt100, earlier: [prescribed(5, 100, [5], 80)] },
+  { lastSets: [], earlier: [[]] },
+  { lastSets: sets(2, { reps: 10 }), earlier: [sets(2, { reps: 8, weight: null })] },
+];
+
 const EPLEY_CASES: [number, number][] = [
   [100, 5],
   [0, 10],
@@ -410,6 +440,16 @@ export const progressionSuites = [
       "unmetPrescription: the prescription when every set carried the same one and a set fell short of it.",
     run: (input: ProgressionSet[]) => unmetPrescription(input),
     cases: UNMET_CASES,
+  }),
+  suite({
+    name: "progression.previousAtThisLoad",
+    description:
+      "previousAtThisLoad: which of the earlier sessions (its index, newest first) the last one is compared with; null for none.",
+    run: ({ lastSets, earlier }: PreviousInput) => {
+      const found = previousAtThisLoad(lastSets, earlier);
+      return found === undefined ? null : earlier.indexOf(found);
+    },
+    cases: PREVIOUS_CASES,
   }),
   suite({
     name: "progression.epley",

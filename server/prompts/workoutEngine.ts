@@ -13,12 +13,13 @@ import { formatPhaseName } from "@shared/planPhase";
 import type { WeightUnit } from "@shared/unitConversion";
 
 import { selectionExerciseLabel } from "../services/ai/exerciseSelection";
-import type { WorkoutEnginePlan } from "../services/workoutEngine/enginePlan";
+import { isRaceRehearsalWeek, type WorkoutEnginePlan } from "../services/workoutEngine/enginePlan";
 import { roundLoad } from "../services/workoutEngine/loadMath";
 import {
   describePaceZones,
   describeSession,
   distanceText,
+  RUN_FINISHER_TEXT,
   type SessionContext,
 } from "../services/workoutEngine/sessions";
 import type { StationDose, StationPhasePlan } from "../services/workoutEngine/stations";
@@ -72,7 +73,7 @@ function strengthLine(
     const target = programs.get(lift.exercise)?.weeks.at(week - 1);
     return target ? [liftTarget(lift, target, unit)] : [];
   });
-  const finisher = session.runFinisher ? "; then a 15-20 min easy run" : "";
+  const finisher = session.runFinisher ? `; then ${RUN_FINISHER_TEXT}` : "";
   const body = lifts.length > 0 ? lifts.join(" · ") : "accessory strength for the brief's needs";
   return `${body}${finisher}`;
 }
@@ -98,18 +99,6 @@ function weekHeader(engine: WorkoutEnginePlan, week: number): string {
   const phase =
     isFinal && !engine.hasRace ? "FINAL WEEK" : formatPhaseName(entry.phase).toUpperCase();
   return `Week ${week} — ${phase}${entry.deload ? ", DELOAD" : ""} (block ${entry.block}):`;
-}
-
-/**
- * The peak's last loading week carries the full race rehearsal; earlier peak
- * weeks run half a simulation, so the full one lands two to three weeks out.
- */
-function isLastPeakWeek(engine: WorkoutEnginePlan, week: number): boolean {
-  const entry = engine.outline.at(week - 1);
-  if (entry?.phase !== "peak" || entry.deload) return false;
-  return !engine.outline.some(
-    (later) => later.week > week && later.phase === "peak" && !later.deload,
-  );
 }
 
 /** Race week holds no programme of its own: primers early, then the race. */
@@ -152,7 +141,7 @@ function weekLines(
     volume,
     distanceUnit: engine.distanceUnit,
     weekSessions: skeleton.sessions,
-    fullSimulation: isLastPeakWeek(engine, week),
+    fullSimulation: isRaceRehearsalWeek(engine.outline, week),
   };
   const skipped = new Set(week === 1 ? (chunk.daysBeforeStart ?? []) : []);
   const lines = [weekHeader(engine, week)];
@@ -168,7 +157,7 @@ function rhythmLine(engine: WorkoutEnginePlan, week: number): string | null {
   if (!skeleton) return null;
   const days = skeleton.sessions.map((session) => `${session.day} = ${session.label}`);
   const rest = skeleton.restDays.length > 0 ? ` · rest: ${skeleton.restDays.join(", ")}` : "";
-  return `- Weekly rhythm (the same days every week, deloads included): ${days.join(" · ")}${rest}. A declared absence or the plan start overrides a session day; the week's other sessions stay where they are.`;
+  return `- Weekly rhythm (the same days every week, deloads included): ${days.join(" · ")}${rest}. A declared absence or the plan start overrides a session day; the week's other sessions stay where they are. Where a week below lists a different session for a day, that week's own line wins.`;
 }
 
 function evidenceLine(engine: WorkoutEnginePlan): string | null {

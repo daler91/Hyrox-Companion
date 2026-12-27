@@ -201,6 +201,127 @@ describe("buildLoadGovernorSuggestions — rule matching", () => {
   });
 });
 
+describe("buildLoadGovernorSuggestions — days described in text alone", () => {
+  const matches = (rid: string, spec: WorkoutSpec) =>
+    runGovernor([restriction(rid)], [nextDay(spec)]).length > 0;
+  const RUN_RULES = [
+    "posterior_chain_velocity_lock",
+    "elastic_tendon_speed_guard",
+    "anterior_chain_braking_guard",
+  ];
+
+  // Only the singular was matched: "Interval" was held back and "Intervals" was not.
+  it.each([
+    "Interval",
+    "Intervals",
+    "Sprints",
+    "Hills",
+    "VO2 max run",
+    "VO2max",
+    "Full race simulation",
+    "3 x 8 min at threshold",
+    "10 km, last 3 at tempo",
+    "Strength + sprints",
+  ])("%s is a hard run", (focus) => {
+    for (const rid of [...RUN_RULES, "acwr_danger_lock", "acwr_yellow_guard"]) {
+      expect(matches(rid, { focus }), rid).toBe(true);
+    }
+  });
+
+  it.each(["Back squat", "Back squats", "Deadlifts", "Walking lunges", "Sled pushes"])(
+    "%s is a strength day",
+    (focus) => {
+      expect(matches("acwr_danger_lock", { focus })).toBe(true);
+      for (const rid of RUN_RULES) expect(matches(rid, { focus }), rid).toBe(false);
+    },
+  );
+
+  it.each([
+    { focus: "SkiErg Threshold" },
+    { focus: "Tempo back squat" },
+    { focus: "Bike", mainWorkout: "5 x 4 min intervals on the bike" },
+    { focus: "Uphill sled push" },
+    // A run elsewhere in the day does not make the hard part of it one.
+    { focus: "Tempo back squat", accessory: "10 min easy run" },
+    {
+      focus: "SkiErg Threshold",
+      exerciseDetails: [exercise({ exerciseName: "skierg", category: "functional", time: 20 })],
+    },
+  ])("does not swap $focus for a run to protect the legs", (spec) => {
+    for (const rid of RUN_RULES) expect(matches(rid, spec), rid).toBe(false);
+  });
+
+  it("still counts hard work in another sport against the overall load", () => {
+    for (const rid of ["acwr_danger_lock", "acwr_yellow_guard", "acwr_onramp"]) {
+      expect(matches(rid, { focus: "SkiErg Threshold" }), rid).toBe(true);
+    }
+  });
+
+  it.each([
+    "Easy 5 km run, avoid hills",
+    "Easy run. No sprints today",
+    "Recovery run, keep track of your heart rate",
+  ])("reads %s as easy", (mainWorkout) => {
+    for (const rid of ["posterior_chain_velocity_lock", "acwr_danger_lock"]) {
+      expect(matches(rid, { mainWorkout }), rid).toBe(false);
+    }
+  });
+
+  it("reads 90% as heavy", () => {
+    expect(
+      matches("acwr_yellow_guard", { focus: "Strength", mainWorkout: "Bench 5 x 2 at 90% 1RM" }),
+    ).toBe(true);
+    expect(matches("acwr_yellow_guard", { focus: "Strength", mainWorkout: "Bench at 90 %" })).toBe(
+      true,
+    );
+  });
+});
+
+describe("buildLoadGovernorSuggestions — a run written beside a table that has none", () => {
+  const RUN_RULES = [
+    "posterior_chain_velocity_lock",
+    "elastic_tendon_speed_guard",
+    "anterior_chain_braking_guard",
+  ];
+  const squatDay = (spec: WorkoutSpec) =>
+    nextDay({
+      focus: "Strength",
+      exerciseDetails: [
+        exercise({ exerciseName: "back_squat", category: "strength", reps: 5, weight: 80 }),
+      ],
+      ...spec,
+    });
+  const rulesHit = (spec: WorkoutSpec) =>
+    RUN_RULES.filter((rid) => runGovernor([restriction(rid)], [squatDay(spec)]).length > 0);
+
+  it.each<WorkoutSpec>([
+    { mainWorkout: "Back squat 5 x 5, then a 4 km tempo run" },
+    { mainWorkout: "Back squat 5 x 5\nHill run 8 x 60 s" },
+    { mainWorkout: "Back squat 5 x 5", accessory: "6 x 400 m interval run" },
+  ])("protects the legs from the hard run in %o", (spec) => {
+    expect(rulesHit(spec)).toEqual(RUN_RULES);
+  });
+
+  it("protects the knees, and only the knees, from a long run", () => {
+    expect(rulesHit({ mainWorkout: "Back squat 5 x 5, then a long run" })).toEqual([
+      "anterior_chain_braking_guard",
+    ]);
+  });
+
+  // The swap is a whole recovery run in place of the squats, so a warm-up, a
+  // lifting tempo or a word about another day must not be enough for one.
+  it.each<WorkoutSpec>([
+    { mainWorkout: "Warm up with a 5 min easy jog. Back squat 5 x 5, tempo 3-1-1" },
+    { mainWorkout: "Back squat 5 x 5", notes: "Keep the legs fresh for tomorrow's interval run" },
+    { mainWorkout: "Easy jog, back squat 5 x 5", notes: "The long run is on Saturday" },
+    { mainWorkout: "Back squat 5 x 5. Track your RPE" },
+    { mainWorkout: "Back squat 5 x 5, avoid the tempo run" },
+    { mainWorkout: "Back squat 5 x 5, then 10 min SkiErg at threshold" },
+  ])("leaves the squats alone for %o", (spec) => {
+    expect(rulesHit(spec)).toEqual([]);
+  });
+});
+
 describe("buildLoadGovernorSuggestions — date windows", () => {
   // Each rule has a `maxDaysAhead`; the last in-window day must produce a
   // suggestion and the next day must not.

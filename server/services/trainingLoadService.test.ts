@@ -925,3 +925,88 @@ describe("weighted distance sets reach the strength load (M-NEW-1)", () => {
     expect(sledDay(null)?.strengthStressScore).toBe(0);
   });
 });
+
+// "Mark complete" posts no duration, so a planned run ticked off as done has
+// its distance on the set and NULL on the log. The cardio score multiplied by
+// that NULL: every such run was worth nothing.
+describe("cardio stress for a log with no duration", () => {
+  const DATE = "2026-05-22";
+  const dayFor = (
+    overrides: Partial<WorkoutLog>,
+    sets: TrainingLoadSet[],
+    options: Partial<Parameters<typeof calculateTrainingLoad>[3]> = {},
+  ) =>
+    calculateTrainingLoad(
+      [log({ id: "log-1", date: DATE, focus: "Easy Run", mainWorkout: "8 km easy", rpe: 4, ...overrides })],
+      sets,
+      DEFAULT_EXERCISE_LOAD_TAGS,
+      { currentDate: DATE, ...options },
+    ).dailyLoads.find((d) => d.date === DATE);
+  const run = (overrides: Partial<TrainingLoadSet> = {}) =>
+    set({ exerciseName: "easy_run", category: "running", ...overrides });
+
+  it("scores the run the same as with the minutes its set holds typed on the log", () => {
+    const ticked = dayFor({ duration: null }, [run({ distance: 8000, time: 44 })]);
+    const typed = dayFor({ duration: 44 }, [run({ distance: 8000, time: 44 })]);
+
+    expect(ticked?.cardioStressScore).toBeGreaterThan(0);
+    expect(ticked?.utss).toBe(typed?.utss);
+    expect(ticked?.vectorLoads).toEqual(typed?.vectorLoads);
+  });
+
+  it("works the minutes out from the distance when the set holds no time", () => {
+    // Easy-run pace 5:30/km (PACE_SEC_PER_M): 8 km is 44 minutes.
+    const ticked = dayFor({ duration: null }, [run({ distance: 8000 })]);
+    const typed = dayFor({ duration: 44 }, [run({ distance: 8000 })]);
+
+    expect(ticked?.utss).toBe(typed?.utss);
+  });
+
+  it("reads a distance in the unit its row was written in", () => {
+    const feet = 8000 / 0.3048;
+    const metric = dayFor({ duration: null }, [run({ distance: 8000 })]);
+
+    expect(dayFor({ duration: null }, [run({ distance: feet, distanceUnit: "ft" })])?.utss).toBe(metric?.utss);
+    // A row from before units were stamped is in the athlete's own unit.
+    expect(dayFor({ duration: null }, [run({ distance: feet })], { distanceUnit: "miles" })?.utss).toBe(metric?.utss);
+  });
+
+  it("leaves a logged duration in charge, and a log with nothing to time at zero", () => {
+    expect(dayFor({ duration: 30 }, [run({ distance: 8000, time: 44 })])?.utss).toBe(
+      dayFor({ duration: 30 }, [run()])?.utss,
+    );
+    expect(dayFor({ duration: null }, [])?.utss).toBe(0);
+  });
+
+  it("still scores a strength session on its tonnage alone", () => {
+    const squats = Array.from({ length: 5 }, (_, i) => set({ setNumber: i + 1, reps: 5, weight: 100 }));
+    const day = dayFor({ duration: null, focus: "Legs", mainWorkout: "Back squat 5x5" }, squats);
+
+    expect(day?.cardioStressScore).toBe(0);
+    expect(day?.strengthStressScore).toBeGreaterThan(0);
+  });
+
+  it("does not show an estimated duration as a heart-rate or power measurement", () => {
+    const athlete = { age: 35, restingHr: 55, ftp: 250 };
+    const day = dayFor({ duration: null, avgHeartrate: 150, avgWatts: 200 }, [run({ distance: 8000 })], { athlete });
+
+    expect(day?.cardioStressScore).toBeGreaterThan(0);
+    expect(day?.hrTss ?? null).toBeNull();
+    expect(day?.tss ?? null).toBeNull();
+  });
+
+  it("does not call steady training a spike because one session was timed", () => {
+    // Nine weeks of three 6 km runs, the same again this week. Only the last
+    // run has a duration on it.
+    const offsets = Array.from({ length: 10 }, (_, week) => [0, 2, 4].map((day) => week * 7 + day)).flat();
+    const logs = offsets.map((offset) =>
+      log({ id: `run-${offset}`, date: daysBefore(DATE, offset), focus: "Easy Run", rpe: 4, duration: offset === 0 ? 33 : null }),
+    );
+    const sets = offsets.map((offset) => run({ workoutLogId: `run-${offset}`, distance: 6000 }));
+    const { overview } = calculateTrainingLoad(logs, sets, DEFAULT_EXERCISE_LOAD_TAGS, { currentDate: DATE });
+
+    expect(overview.acwr).toBeGreaterThan(0.8);
+    expect(overview.acwr).toBeLessThan(1.3);
+    expect(overview.activeRestrictions.map((r) => r.id)).not.toContain("acwr_danger_lock");
+  });
+});

@@ -245,11 +245,13 @@ Where fuelling meets the rest of the app.
   Seeding a workout from its plan, re-parsing its text or parsing a photo
   replaces the sets its training load is computed from, so those refresh the
   day summaries, the chips and the block (not session fuelling, which reads no
-  sets). Writes that only the day summary reads refresh only the day
-  summaries: moving or deleting a planned day, saving its expected duration,
-  RPE or start time (`FuellingPlanPanel`), a missed-session recovery and an
-  applied coach plan proposal, since a day with no log takes its meal targets
-  from the planned session, and a manual log's session time, which sets the
+  sets). Writes to a planned session refresh the day
+  summaries and the Timeline chips (`PLANNED_SESSION_NUTRITION_QUERY_KEYS`):
+  moving or deleting a planned day, editing its text or structure, saving its
+  expected duration, RPE or start time (`FuellingPlanPanel`), a missed-session
+  recovery and an applied coach plan proposal, since a day with no log takes its
+  meal targets, and the load it is fuelled for, from the planned session. A
+  manual log's session time refreshes only the day summaries: it sets the
   day's meal timing (session fuelling windows only by a device start time). A new
   write path that changes a workout should do the same. A food-log write
   refreshes session fuelling too.
@@ -389,8 +391,18 @@ to resolve against real food data.
     just today's load, broken into transparent components on `EffectiveTargetSummary`
     (`baseLoadDeltaG` / `recoveryDeltaG` / `preloadDeltaG` / `proteinDeltaG` +
     `reasonCodes` + `explanation`):
-    - **base load** — today's UTSS vs the reference (the original behaviour):
-      (UTSS − `reference_utss`) × `carb_grams_per_utss`;
+    - **base load** — the day's UTSS vs the reference (the original behaviour):
+      (UTSS − `reference_utss`) × `carb_grams_per_utss`. From the athlete's today
+      on, a day's UTSS is what was logged plus the estimated load of the sessions
+      planned for it and still open (`fuelledLoad` in `dailyLoad.ts`), so the day of
+      an evening session is fuelled from the morning rather than once it is over.
+      A log replaces its plan day's estimate. Where a log with no plan day behind it
+      could be the planned session, not linked yet, the larger of the two loads
+      counts, not their sum; one of another sport (a morning run on a day of evening
+      lifting, `couldBeSameSession` in `deviceActivityMatcher.ts`) is a session of
+      its own and both count. The estimate comes from the saved duration and RPE, the
+      exercise table, or else the minutes the day's text states; a rest day adds
+      nothing, whatever it still holds of the session it was;
     - **recovery (PAST)** — after hard recent days (high acute load / negative TSB),
       keep carbs up for glycogen resynthesis and bump protein for repair, so a light
       day inside a hard block doesn't snap to baseline. The carbs are half the gap
@@ -398,7 +410,7 @@ to resolve against real food data.
       the slope; the protein bump is up to `recovery_protein_bump_frac` of the
       baseline protein (15% by default), scaled by that gap and by a negative TSB;
     - **pre-load (FUTURE)** — bring carbs forward ahead of a big upcoming planned
-      session (estimated via `estimatePlannedDayUtss` over `getUpcomingPlannedDays`;
+      session (the same estimate, `estimatePlannedDayUtss` over `getUpcomingPlannedDays`;
       sessions up to `preload_days_ahead` days out count, weighted by 1/days-ahead,
       and the server looks at most 2 days ahead) and carb-load through **race week**
       (+25% of the baseline carbs, and a light race-week day is not cut). In
@@ -427,7 +439,12 @@ to resolve against real food data.
     (never under 25 UTSS; 50 UTSS, with a note in the dialog, when there is no
     history), the slope is half the baseline carbs over the reference, the
     pre-load rate half the slope one day ahead, and the cap 75% of the baseline
-    carbs.
+    carbs. A later save carries these forward, except the 50 UTSS placeholder:
+    once there is history, the next save from the dialog replaces it, the slope
+    and the pre-load rate with the athlete's own, and the dialog says so first.
+    The placeholder is told by its values (`usesAssumedReference`), as neither
+    editor lets them be typed; other rates on a reference of 50 were chosen
+    through the API and stay.
 - **Micronutrients** (`GET /micros`, FR-5.1) — the day's totals for a curated set
   of **14 micros** (sodium, potassium, calcium, iron, magnesium, zinc, vitamins C,
   A, D, E, K, B6, B12, folate) against FDA reference daily intakes, shown as
@@ -576,7 +593,8 @@ the athlete accepts.
 and `FuellingTab` (Analytics) consume `useSessionFuelling` and `useBlockView`.
 `FuellingPlanPanel` (a planned workout's sheet) shows the fuelling target for
 the session's expected duration and RPE, seeded from its exercise table and
-`GET /planned-session-estimate/:planDayId`, and the Timeline's day chips
+`GET /planned-session-estimate/:planDayId`; on a rest day it shows nothing, as
+does the chip on the day's card, since there is no session to fuel. The Timeline's day chips
 (`FuellingDayChip`) read `useFuellingRange`.
 
 **Hooks** — 14 query hooks (`useNutritionDay`, `useSearchFoods`, `useRecentFoods`,

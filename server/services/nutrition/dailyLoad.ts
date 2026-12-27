@@ -1,10 +1,13 @@
 import { addDaysToISODate, dayDiff } from "@shared/dateUtils";
 import { singleDayWindow, type TrainingLoadWindow, type TrainingPhase } from "@shared/nutritionTargets";
+import { isRestLikePlanDay } from "@shared/planDayKind";
 import { estimatePlannedDayUtss } from "@shared/plannedSessionEstimate";
 import type { User, WorkoutLog } from "@shared/schema";
+import { readWrittenSessionMinutes } from "@shared/sessionTextDuration";
 
 import { storage } from "../../storage";
 import { computePlanPhase } from "../ai/coachingInsights";
+import { couldBeSameSession } from "../deviceActivityMatcher";
 import { trainingLoadAthleteOptions } from "../trainingLoad/types";
 import { calculateTrainingLoad, type DailyTrainingLoad, EWMA_WARMUP_DAYS } from "../trainingLoadService";
 import type { DailyUtss } from "./blockView";
@@ -78,22 +81,134 @@ export async function fetchDailyTraining(
   return { dailyLoads: scoreDailyLoads(history, to), workoutLogs: history.workoutLogs };
 }
 
-/** Per-day UTSS only — see fetchDailyTraining. */
-export async function fetchDailyUtss(
+type UpcomingPlannedDay = Awaited<
+  ReturnType<typeof storage.timeline.getUpcomingPlannedDays>
+>[number];
+
+/** A planned session not done yet, and the load it is expected to be. */
+interface PlannedSession {
+  readonly date: string;
+  readonly utss: number;
+  readonly day: UpcomingPlannedDay;
+}
+
+/**
+ * The athlete's open planned sessions dated from their today up to `through`.
+ * A session leaves the list when its log completes it, or when it is skipped
+ * or missed.
+ */
+async function fetchPlannedSessions(
+  userId: string,
+  through: string,
+  distanceUnit: Promise<string | null>,
+): Promise<PlannedSession[]> {
+  const [days, unit] = await Promise.all([
+    storage.timeline.getUpcomingPlannedDays(userId, undefined, through),
+    distanceUnit,
+  ]);
+  return days.map((day) => ({ date: day.date, utss: plannedUtss(day, unit), day }));
+}
+
+function plannedUtss(day: UpcomingPlannedDay, distanceUnit: string | null): number {
+  // Before anything else: a day turned into a rest day can keep the duration and
+  // the exercises of the session it was, and its text can name minutes too
+  // ("optional 30 min walk").
+  if (isRestLikePlanDay(day.focus, day.mainWorkout)) return 0;
+  const prescription = {
+    expectedDurationMin: day.expectedDurationMin,
+    expectedRpe: day.expectedRpe,
+    structureBlocks: day.structureBlocks,
+    exerciseSets: day.exerciseSets,
+    distanceUnit,
+  };
+  const utss = estimatePlannedDayUtss(prescription);
+  if (utss > 0) return utss;
+  // A day with no exercise table says how long it is in its text, or not at all.
+  const written = readWrittenSessionMinutes(day);
+  return written == null
+    ? 0
+    : estimatePlannedDayUtss({ ...prescription, expectedDurationMin: written });
+}
+
+const totalUtss = (loads: readonly { readonly utss: number }[]): number =>
+  loads.reduce((sum, { utss }) => sum + utss, 0);
+
+/**
+ * What the planned sessions still open add to each day's logged load.
+ *
+ * A log with no plan day behind it can be a planned session itself (a synced run
+ * the athlete has not linked yet). What such logs and the sessions they could be
+ * have in common is counted once, so the larger of the two stands. A log that
+ * can be none of the day's sessions (couldBeSameSession) takes nothing off them.
+ */
+function openPlanLoads(
+  planned: readonly PlannedSession[],
+  history: LoadHistory,
+): ReadonlyMap<string, number> {
+  const open = new Map<string, number>();
+  for (const date of new Set(planned.map((session) => session.date))) {
+    const sessions = planned.filter((session) => session.date === date);
+    const unlinked = history.workoutLogs.filter((log) => log.date === date && !log.planDayId);
+    const maybeDone = sessions.filter(({ day }) =>
+      unlinked.some((log) => couldBeSameSession(log, day)),
+    );
+    const maybeThem = unlinked.filter((log) =>
+      maybeDone.some(({ day }) => couldBeSameSession(log, day)),
+    );
+    const logged =
+      maybeThem.length > 0 ? totalUtss(scoreDailyLoads(historyOf(history, maybeThem), date)) : 0;
+    open.set(date, totalUtss(sessions) - Math.min(totalUtss(maybeDone), logged));
+  }
+  return open;
+}
+
+/** To one decimal, as each load in the sum already is. */
+const roundLoad = (utss: number): number => Math.round(utss * 10) / 10;
+
+/**
+ * The load a day's target is fuelled for: what was logged, plus the sessions
+ * planned for it and not done yet (openPlanLoads).
+ *
+ * Logged load alone kept the day of a hard evening session at a rest-day
+ * target until the session was over: 384 g of carbs the day before, 175 g on
+ * the day, and 613 g at 19:30 with no time left to eat them.
+ */
+function fuelledLoad(
+  date: string,
+  loggedUtss: number,
+  open: ReadonlyMap<string, number>,
+): { utss: number; plannedUtss: number } {
+  const plannedUtss = open.get(date) ?? 0;
+  return { utss: roundLoad(loggedUtss + plannedUtss), plannedUtss: roundLoad(plannedUtss) };
+}
+
+/**
+ * The load each day of `[from, to]` is fuelled for (see fuelledLoad), for
+ * targets that scale by the day alone. A day with no load has no entry.
+ */
+export async function fetchFuelledLoads(
   userId: string,
   from: string,
   to: string,
   loaded?: LoadedForRequest,
 ): Promise<DailyUtss[]> {
-  return (await fetchDailyTraining(userId, from, to, loaded)).dailyLoads;
+  const reading = fetchLoadHistory(userId, from, to, loaded);
+  const [history, planned] = await Promise.all([
+    reading,
+    fetchPlannedSessions(userId, to, reading.then(({ user }) => user?.distanceUnit ?? null)),
+  ]);
+  const open = openPlanLoads(planned, history);
+  const loggedByDate = new Map(scoreDailyLoads(history, to).map((day) => [day.date, day.utss]));
+  const dates = new Set([...loggedByDate.keys(), ...open.keys()]);
+  return [...dates]
+    .filter((date) => date >= from && date <= to)
+    .map((date) => ({ date, ...fuelledLoad(date, loggedByDate.get(date) ?? 0, open) }));
 }
 
 // Trailing actual-load window (days) feeding the recovery signal, and how far
 // ahead we look for a big planned session to pre-load for.
 const RECOVERY_WINDOW_DAYS = 7;
 const PRELOAD_HORIZON_DAYS = 2;
-// A few upcoming planned days is plenty to cover the pre-load horizon.
-const UPCOMING_FETCH_LIMIT = 5;
 // The grid a window's load history starts on (see windowHistoryStart). Any
 // fixed day serves as its origin; it only has to be the same for every request.
 const HISTORY_GRID_DAYS = 28;
@@ -133,7 +248,14 @@ function groupByHistoryStart(sortedDates: readonly string[]): Map<string, string
 
 /** `history` cut down to the logs (and their sets) dated within `[from, to]`. */
 function historyBetween(history: LoadHistory, from: string, to: string): LoadHistory {
-  const workoutLogs = history.workoutLogs.filter((log) => log.date >= from && log.date <= to);
+  return historyOf(
+    history,
+    history.workoutLogs.filter((log) => log.date >= from && log.date <= to),
+  );
+}
+
+/** `history` cut down to `workoutLogs` and their sets. */
+function historyOf(history: LoadHistory, workoutLogs: WorkoutLog[]): LoadHistory {
   const logIds = new Set(workoutLogs.map((log) => log.id));
   const exerciseSets = history.exerciseSets.filter((set) => logIds.has(set.workoutLogId));
   return { ...history, workoutLogs, exerciseSets };
@@ -164,47 +286,30 @@ function resolvePhase(
 
 /** The plan context a window's pre-load and phase read; the same for every day. */
 interface FutureContext {
-  plannedDays: Awaited<ReturnType<typeof storage.timeline.getUpcomingPlannedDays>>;
+  planned: readonly PlannedSession[];
   activePlan: Awaited<ReturnType<typeof storage.plans.getActivePlan>>;
 }
 
-const NO_FUTURE: FutureContext = { plannedDays: [], activePlan: undefined };
-
-async function fetchFutureContext(userId: string): Promise<FutureContext> {
-  const [plannedDays, activePlan] = await Promise.all([
-    storage.timeline.getUpcomingPlannedDays(userId, UPCOMING_FETCH_LIMIT),
-    storage.plans.getActivePlan(userId),
-  ]);
-  return { plannedDays, activePlan };
-}
+const NO_FUTURE: FutureContext = { planned: [], activePlan: undefined };
 
 /** Planned sessions inside `date`'s pre-load horizon, with their estimated load. */
 function upcomingFrom(
   date: string,
-  plannedDays: FutureContext["plannedDays"],
-  distanceUnit: string | null,
+  planned: readonly PlannedSession[],
 ): TrainingLoadWindow["upcoming"] {
-  return plannedDays
-    .map((d) => ({
-      daysAhead: dayDiff(date, d.date),
-      plannedUtss: estimatePlannedDayUtss({
-        expectedDurationMin: d.expectedDurationMin,
-        expectedRpe: d.expectedRpe,
-        structureBlocks: d.structureBlocks,
-        exerciseSets: d.exerciseSets,
-        distanceUnit,
-      }),
-    }))
+  return planned
+    .map((session) => ({ daysAhead: dayDiff(date, session.date), plannedUtss: session.utss }))
     .filter((u) => u.daysAhead >= 1 && u.daysAhead <= PRELOAD_HORIZON_DAYS);
 }
 
 function buildWindow(
   date: string,
   loadsByDate: ReadonlyMap<string, DailyTrainingLoad>,
+  open: ReadonlyMap<string, number>,
   future: FutureContext,
-  distanceUnit: string | null,
 ): TrainingLoadWindow {
   const today = loadsByDate.get(date);
+  const { utss, plannedUtss } = fuelledLoad(date, today?.utss ?? 0, open);
 
   // Trailing calendar window INCLUDING rest days (0) so the recovery average
   // isn't biased upward by skipping non-training days.
@@ -216,12 +321,13 @@ function buildWindow(
   const { phase, daysUntilRace } = resolvePhase(future.activePlan, date);
 
   return {
-    dayUtss: today?.utss ?? 0,
+    dayUtss: utss,
+    plannedUtss,
     recentLoads,
     acuteEwma: today?.acuteEwma ?? null,
     chronicEwma: today?.chronicEwma ?? null,
     tsb: today?.tsb ?? null,
-    upcoming: upcomingFrom(date, future.plannedDays, distanceUnit),
+    upcoming: upcomingFrom(date, future.planned),
     phase,
     daysUntilRace,
   };
@@ -229,7 +335,8 @@ function buildWindow(
 
 /**
  * The training-load WINDOW each of `dates` reads for its effective target:
- * the day's own load + recent ACTUAL load (for recovery after hard days) +
+ * the day's own load, sessions still to be done included (fuelledLoad), +
+ * recent ACTUAL load (for recovery after hard days) +
  * upcoming PLANNED load and plan phase (for carb pre-loading / taper / race
  * week), so the target reflects PAST and FUTURE training, not just today.
  *
@@ -238,8 +345,8 @@ function buildWindow(
  * out the same either way: its history starts where windowHistoryStart puts
  * it, not where the requested range does (C31).
  *
- * `includeFuture` is skipped when no future-facing knob is enabled, so the plan
- * and upcoming-day queries cost nothing for recovery-only users. Missing data
+ * Without `includeFuture`, for a target with no future-facing knob on, the plan
+ * is not read and the window carries no upcoming load or phase. Missing data
  * (no plan, no history) degrades gracefully to a near-empty window — i.e. the
  * original single-day behaviour.
  */
@@ -259,11 +366,18 @@ export async function fetchTrainingLoadWindows(
   // reads only the trailing RECOVERY_WINDOW_DAYS, but fetching 7 days handed
   // the effective target a "28-day chronic baseline" built from one week: a
   // taper after eight heavy weeks reported 26.1 against a true 107.2 (audit H21).
-  const [history, future] = await Promise.all([
-    fetchLoadHistory(userId, windowHistoryStart(first), last, { user: opts.user }),
-    opts.includeFuture ? fetchFutureContext(userId) : Promise.resolve(NO_FUTURE),
+  const reading = fetchLoadHistory(userId, windowHistoryStart(first), last, { user: opts.user });
+  const [history, planned, activePlan] = await Promise.all([
+    reading,
+    fetchPlannedSessions(
+      userId,
+      addDaysToISODate(last, PRELOAD_HORIZON_DAYS),
+      reading.then(({ user }) => user?.distanceUnit ?? null),
+    ),
+    opts.includeFuture ? storage.plans.getActivePlan(userId) : undefined,
   ]);
-  const distanceUnit = history.user?.distanceUnit ?? null;
+  const open = openPlanLoads(planned, history);
+  const future = opts.includeFuture ? { planned, activePlan } : NO_FUTURE;
 
   for (const [start, group] of groupByHistoryStart(sorted)) {
     const end = group.at(-1) ?? start;
@@ -273,7 +387,7 @@ export async function fetchTrainingLoadWindows(
       loadsByDate.set(load.date, load);
     }
     for (const date of group) {
-      windows.set(date, buildWindow(date, loadsByDate, future, distanceUnit));
+      windows.set(date, buildWindow(date, loadsByDate, open, future));
     }
   }
   return windows;

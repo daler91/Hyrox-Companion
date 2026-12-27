@@ -537,11 +537,14 @@ describe("linking a released recording again (item 3)", () => {
 
   /**
    * Queue the reads linkStandaloneDeviceLog makes before it writes: the
-   * released row (FOR UPDATE), then its sets' notes.
+   * released row (FOR UPDATE), then its sets: the recording's own, with the
+   * note the athlete wrote on it.
    */
   function givenReleasedRow(row: WorkoutLog, setNotes: (string | null)[]) {
     tx.for.mockResolvedValueOnce([row]);
-    tx.orderBy.mockResolvedValueOnce(setNotes.map((notes) => ({ notes })));
+    tx.orderBy.mockResolvedValueOnce(
+      setNotes.map((notes, i) => ({ ...RECORDING_SET, id: `set-${i}`, workoutLogId: row.id, notes })),
+    );
   }
 
   it("puts the note from the run's set, and a line typed on the row, onto the athlete's log", async () => {

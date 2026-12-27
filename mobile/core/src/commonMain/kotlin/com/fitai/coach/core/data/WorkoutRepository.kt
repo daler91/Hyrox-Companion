@@ -17,6 +17,7 @@ import com.fitai.coach.core.api.generated.UpdateWorkoutRequest
 import com.fitai.coach.core.api.generated.WorkoutLatest
 import com.fitai.coach.core.api.generated.WorkoutLogDetail
 import com.fitai.coach.core.api.generated.WorkoutLogWithSets
+import com.fitai.coach.core.exercises.SESSIONS_LOOKED_BACK
 import com.fitai.coach.core.structure.requireValidStructure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -396,8 +397,11 @@ public class WorkoutRepository(
         const val SET_TARGET_PREFIX = "set:"
         const val NOT_FOUND = 404
 
-        /** Three sessions: the last one, the one before it (for the missed-twice deload) and this one. */
-        const val HISTORY_SESSIONS = 3
+        /**
+         * The last session, the ones before it that a missed-twice deload
+         * looks through, and this one once it is logged (useExerciseHistory.ts).
+         */
+        const val HISTORY_SESSIONS = 2 + SESSIONS_LOOKED_BACK
 
         fun setTarget(setId: String): String = SET_TARGET_PREFIX + setId
 

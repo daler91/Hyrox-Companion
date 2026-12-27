@@ -5,7 +5,12 @@
  * this is a wording test, and a deliberately narrow one: exact matches after
  * trimming and lower-casing, never a substring search. "Recovery run" and
  * "Rest-pause sets" are sessions; "Rest", "Active recovery" and "Complete rest
- * or light walk" are not. Used to keep the session brief quiet on rest days.
+ * or light walk" are not.
+ *
+ * Every count of sessions uses it too: a plan stores its rest days as rows like
+ * any other, nobody ticks one off, and the nightly sweep marks it missed. A
+ * week with all five sessions done read "5 of 7", "You missed 2 sessions" and
+ * 71%, and a rest day was given pre-workout carbs for a session of an hour.
  *
  * A leaf module (no `@shared/schema` import) — see `shared/weeklyReview.ts`.
  */
@@ -43,4 +48,20 @@ function normalise(text: string): string {
 
 export function isRestLikePlanDay(focus: string, mainWorkout: string): boolean {
   return REST_FOCUS.has(normalise(focus)) || REST_WORKOUT.has(normalise(mainWorkout));
+}
+
+/** The fields of a timeline entry the rest-day test reads. */
+interface RestEntryFields {
+  readonly type?: string;
+  readonly focus?: string | null;
+  readonly mainWorkout?: string | null;
+}
+
+/**
+ * Whether a timeline entry is a plan's rest day, so not a session to do, miss
+ * or fuel. A workout the athlete logged is never one, whatever it is called:
+ * they did it.
+ */
+export function isRestDayEntry(entry: RestEntryFields): boolean {
+  return entry.type === "planned" && isRestLikePlanDay(entry.focus ?? "", entry.mainWorkout ?? "");
 }

@@ -37,6 +37,7 @@ import {
   MAX_STEP_ABOVE_MISS,
   nearDayName,
   recordChange,
+  REPEATS_STEP_FROM,
   repsOf,
   runUnitLabel,
   setsOf,
@@ -59,11 +60,6 @@ import {
 
 /** Sessions missed longer ago than this are the return-from-break rule's to handle. */
 export const MISSED_SESSION_WINDOW_DAYS = 14;
-/**
- * A session from this share of the missed load up to the load itself already
- * repeats the missed step; one below it is the week's lighter exposure.
- */
-const REPEATS_STEP_FROM = 0.95;
 /** A hold older than this has been trained past: it can no longer be taken back. */
 const MISS_HOLD_MAX_AGE_DAYS = 28;
 const MAX_ADAPTED_MISSES = 200;
@@ -361,7 +357,11 @@ function settleHold(hold: PlanMissHold, ctx: SettleContext): HoldFate {
     const backOn = ctx.returned.get(hold.planDayId);
     if (backOn === undefined) return { kind: "drop" };
     if (firstHeld === null || backOn >= firstHeld) return { kind: "drop", sessionBack: true };
-    return { kind: "release", reason: releaseReason(hold, input.today, "returned"), sessionBack: true };
+    return {
+      kind: "release",
+      reason: releaseReason(hold, input.today, "returned"),
+      sessionBack: true,
+    };
   }
   if (dayDiff(hold.missedOn, input.today) > MISS_HOLD_MAX_AGE_DAYS) return { kind: "drop" };
   if (!doneSince(input, hold)) return { kind: "keep" };

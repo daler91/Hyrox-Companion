@@ -434,6 +434,32 @@ describe("buildTrainingContext", () => {
     expect(ctx.nutrition?.nextSessionFuelling).toEqual(fuelling);
   });
 
+  it("fuels the next session, not the rest day before it", async () => {
+    const restDay = { planDayId: "pd-1", date: "2026-06-16", focus: "Rest", mainWorkout: "Complete rest" };
+    const session = { planDayId: "pd-2", date: "2026-06-17", focus: "Legs", mainWorkout: "Squats" };
+    nutritionMock.mockResolvedValue({ windowDays: 14, loggedDaysCount: 2 } as never);
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([
+      restDay,
+      session,
+    ] as never);
+
+    await buildTrainingContext(USER_ID);
+
+    expect(buildNextSessionFuelling).toHaveBeenCalledTimes(1);
+    expect(nextSessionFuellingMock.mock.calls[0]?.[0]).toBe(session);
+  });
+
+  it("gives no next-session fuelling with only rest days ahead", async () => {
+    nutritionMock.mockResolvedValue({ windowDays: 14, loggedDaysCount: 2 } as never);
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([
+      { planDayId: "pd-1", date: "2026-06-16", focus: "Rest", mainWorkout: "Complete rest" },
+    ] as never);
+
+    await buildTrainingContext(USER_ID);
+
+    expect(buildNextSessionFuelling).not.toHaveBeenCalled();
+  });
+
   it("skips next-session fuelling when the nutrition slice is absent", async () => {
     nutritionMock.mockResolvedValue(undefined);
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([

@@ -1,3 +1,4 @@
+import { isRestDayEntry } from "@shared/planDayKind";
 import { pooledPercentage, roundOrNull } from "@shared/ratio";
 import type { TimelineEntry } from "@shared/schema";
 
@@ -45,6 +46,9 @@ export interface TrainingStats {
  * numbers and it labels them so. Each one reads only dates the Timeline's
  * first page holds (this week, today on, the last 4 weeks), so "Load older
  * workouts" does not move them. CL59 (CODEBASE_ANALYSIS_2026-10-03)
+ *
+ * A plan's rest days are entries on the timeline but not sessions, so none of
+ * these counts them: a week of five sessions reads 5, and doing all five 100%.
  */
 export function calculateStats(timeline: TimelineEntry[]): TrainingStats {
   const todayStr = getTodayString();
@@ -65,7 +69,7 @@ export function calculateStats(timeline: TimelineEntry[]): TrainingStats {
   let totalElapsed = 0;
   let completedElapsedCount = 0;
 
-  for (const entry of timeline) {
+  for (const entry of timeline.filter((candidate) => !isRestDayEntry(candidate))) {
     // Check if in current week
     if (isDateInRange(entry.date, startOfWeekStr, endOfWeekStr)) {
       totalThisWeek++;

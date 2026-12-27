@@ -157,6 +157,28 @@ function sessionPriority(kind: SessionKind, rank: number): PlanDayPriority {
   if (EASY_KINDS.has(kind)) return "optional";
   return rank < KEY_SESSION_RANKS ? "key" : "supporting";
 }
+
+const KIND_LABELS: ReadonlyMap<SessionKind, string> = new Map([
+  ["threshold_run", "Threshold run"],
+  ["interval_run", "Intervals"],
+  ["long_run", "Long run"],
+  ["easy_run", "Easy run"],
+  ["stations", "Stations — compromised running"],
+  ["simulation", "Race simulation"],
+  ["conditioning", "Conditioning"],
+  ["easy_cardio", "Easy aerobic"],
+]);
+
+/** The same day as easy aerobic work without the running (sessions.ts, fitSessionsToVolume). */
+export function offFeet(session: SkeletonSession): SkeletonSession {
+  return {
+    ...session,
+    kind: "easy_cardio",
+    label: KIND_LABELS.get("easy_cardio") ?? session.label,
+    priority: "optional",
+  };
+}
+
 /** HYROX asks for three runs a week; a station session is run-heavy by design. */
 const MIN_HYROX_RUNS = 3;
 
@@ -317,17 +339,6 @@ interface PlannedSession {
   readonly runFinisher: boolean;
   readonly priority: PlanDayPriority;
 }
-
-const KIND_LABELS: ReadonlyMap<SessionKind, string> = new Map([
-  ["threshold_run", "Threshold run"],
-  ["interval_run", "Intervals"],
-  ["long_run", "Long run"],
-  ["easy_run", "Easy run"],
-  ["stations", "Stations — compromised running"],
-  ["simulation", "Race simulation"],
-  ["conditioning", "Conditioning"],
-  ["easy_cardio", "Easy aerobic"],
-]);
 
 /** A HYROX week's long session becomes race-specific once the plan peaks. */
 function kindForPhase(kind: SessionKind, lens: GoalLens, phase: TrainingPhase): SessionKind {

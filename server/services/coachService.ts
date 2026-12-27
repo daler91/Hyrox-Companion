@@ -659,6 +659,7 @@ async function prepareDeterministicStages(
         // The race date sets these days; the governor never downshifts them (AI29).
         upcomingWorkouts.filter((workout) => !workout.raceDerived),
         trainingContext.currentDate,
+        unitPreferences,
       ).map(prepareLoadGovernorSuggestion)
     : [];
   const loadGovernorModifiedIds = collectModifiedWorkoutIds(

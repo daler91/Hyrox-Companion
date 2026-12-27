@@ -10963,7 +10963,7 @@
           },
           "baseLoadDeltaG": {
             "type": "number",
-            "description": "From the day's own training load"
+            "description": "From the day's own training load, sessions planned for it and not done yet included"
           },
           "recoveryDeltaG": {
             "type": "number",
@@ -10979,7 +10979,7 @@
           },
           "utss": {
             "type": "number",
-            "description": "The day's training load used for scaling; 0 without periodisation"
+            "description": "The day's training load used for scaling, sessions planned for it and not done yet included; 0 without periodisation"
           },
           "scaled": {
             "type": "boolean",

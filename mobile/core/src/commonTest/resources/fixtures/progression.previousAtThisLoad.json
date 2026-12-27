@@ -1,0 +1,409 @@
+{
+  "suite": "progression.previousAtThisLoad",
+  "description": "previousAtThisLoad: which of the earlier sessions (its index, newest first) the last one is compared with; null for none.",
+  "cases": [
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": []
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            },
+            {
+              "reps": 4,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            }
+          ]
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 90,
+              "plannedReps": 5,
+              "plannedWeight": 90
+            },
+            {
+              "reps": 5,
+              "weight": 90,
+              "plannedReps": 5,
+              "plannedWeight": 90
+            }
+          ],
+          [
+            {
+              "reps": 4,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            },
+            {
+              "reps": 4,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            }
+          ]
+        ]
+      },
+      "output": 1
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 4,
+            "weight": 90,
+            "plannedReps": 5,
+            "plannedWeight": 90
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            }
+          ],
+          [
+            {
+              "reps": 4,
+              "weight": 90,
+              "plannedReps": 5,
+              "plannedWeight": 90
+            }
+          ]
+        ]
+      },
+      "output": 1
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 95,
+              "plannedReps": 5,
+              "plannedWeight": 95
+            }
+          ]
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 94.9,
+              "plannedReps": 5,
+              "plannedWeight": 94.9
+            }
+          ]
+        ]
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 95,
+            "plannedReps": 5,
+            "plannedWeight": 95
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            }
+          ]
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 90,
+              "plannedReps": 5,
+              "plannedWeight": 90
+            }
+          ],
+          [
+            {
+              "reps": 5,
+              "weight": 90,
+              "plannedReps": 5,
+              "plannedWeight": 90
+            }
+          ],
+          [
+            {
+              "reps": 4,
+              "weight": 100,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            }
+          ]
+        ]
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 60
+            },
+            {
+              "reps": 5,
+              "weight": 100
+            }
+          ]
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 5,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 4,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          },
+          {
+            "reps": 3,
+            "weight": 100,
+            "plannedReps": 5,
+            "plannedWeight": 100
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 5,
+              "weight": 80,
+              "plannedReps": 5,
+              "plannedWeight": 100
+            }
+          ]
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "lastSets": [],
+        "earlier": [
+          []
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "lastSets": [
+          {
+            "reps": 10
+          },
+          {
+            "reps": 10
+          }
+        ],
+        "earlier": [
+          [
+            {
+              "reps": 8,
+              "weight": null
+            },
+            {
+              "reps": 8,
+              "weight": null
+            }
+          ]
+        ]
+      },
+      "output": 0
+    }
+  ]
+}

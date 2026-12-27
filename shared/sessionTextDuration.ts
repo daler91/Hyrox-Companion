@@ -95,6 +95,15 @@ const REPEAT = /(?<![\d.])(\d+) ?(?:x|rounds?|sets?|repeats?|times)(?![a-z])/;
 /** "… x 10". */
 const REPEAT_AFTER = /\bx ?(\d+)\b/;
 
+/**
+ * Where one step ends and the next begins: list items, sentences, "then", "+",
+ * and a set of repeats written into a step. "60 min zone 2 including 4 x 20s
+ * strides" is an hour with some strides in it: read as one step, the 4 repeated
+ * the hour too and it was four hours long.
+ */
+const STEP_BREAK =
+  /[,;+]|\. |\bthen\b|\band\b|\b(?:incl?|including|includes|with|plus) (?=\d{1,3} x )/;
+
 type Reader = (match: RegExpMatchArray) => number;
 
 /** Each pattern, in order, and how a match of it reads as minutes. */
@@ -171,8 +180,8 @@ export function readWrittenMinutes(text: string | null | undefined): number | nu
   if (!text?.trim()) return null;
   const normalised = normalise(text);
   const timedFormat = TIMED_FORMAT.test(normalised);
-  // Steps: list items, sentences, "then" and "+". A repeat reaches only as far as its own step.
-  const segments = normalised.split(/[,;+]|\. |\bthen\b|\band\b/);
+  // A repeat reaches only as far as its own step.
+  const segments = normalised.split(STEP_BREAK);
   let total = 0;
   for (const segment of segments) {
     const reading = readSegment(segment);

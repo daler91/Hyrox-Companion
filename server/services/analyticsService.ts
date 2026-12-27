@@ -78,16 +78,33 @@ function displayDistance(set: SlimLoggedExerciseSet, preferences: UnitPreference
   return preferences ? storedDistanceToDisplay(set.distance, set, preferences) : set.distance;
 }
 
+/**
+ * Whether a result takes a record: a better one does, and so does the same one
+ * reached on an earlier day. A record belongs to the day it was first set, and
+ * the sets arrive newest first, so letting the first seen keep a tie dated it
+ * to the last time it was repeated: the same 5 x 100 kg squats six weeks running
+ * were four "New PRs" in every weekly email and review.
+ */
+function takesRecord(
+  current: PersonalRecordValue | undefined,
+  candidate: Pick<PersonalRecordValue, "value" | "date">,
+  lowerIsBetter = false,
+): boolean {
+  if (!current) return true;
+  if (candidate.value === current.value) return candidate.date < current.date;
+  return lowerIsBetter ? candidate.value < current.value : candidate.value > current.value;
+}
+
 function updateMaxWeight(pr: PersonalRecord, set: SlimLoggedExerciseSet, preferences?: UnitPreferences): void {
   const weight = displayWeight(set, preferences);
-  if (weight && (!pr.maxWeight || weight > pr.maxWeight.value)) {
+  if (weight && takesRecord(pr.maxWeight, { value: weight, date: set.date })) {
     pr.maxWeight = { value: weight, date: set.date, workoutLogId: set.workoutLogId };
   }
 }
 
 function updateMaxDistance(pr: PersonalRecord, set: SlimLoggedExerciseSet, preferences?: UnitPreferences): void {
   const distance = displayDistance(set, preferences);
-  if (distance && (!pr.maxDistance || distance > pr.maxDistance.value)) {
+  if (distance && takesRecord(pr.maxDistance, { value: distance, date: set.date })) {
     pr.maxDistance = { value: distance, date: set.date, workoutLogId: set.workoutLogId };
   }
 }
@@ -236,8 +253,7 @@ function updateBestTime(
   }
 
   sized.workoutLogIds.add(set.workoutLogId);
-  const isImprovement = longerIsBetter ? set.time > sized.best.value : set.time < sized.best.value;
-  if (isImprovement) sized.best = record;
+  if (takesRecord(sized.best, record, !longerIsBetter)) sized.best = record;
 }
 
 /**
@@ -282,7 +298,7 @@ function updateE1RM(pr: PersonalRecord, set: SlimLoggedExerciseSet, preferences?
   if (!isE1RMCandidate(set)) return;
   const weight = displayWeight(set, preferences) ?? set.weight;
   const e1rm = estimateOneRepMax(weight, set.reps);
-  if (!pr.estimated1RM || e1rm > pr.estimated1RM.value) {
+  if (takesRecord(pr.estimated1RM, { value: e1rm, date: set.date })) {
     pr.estimated1RM = { value: e1rm, date: set.date, workoutLogId: set.workoutLogId };
   }
 }
@@ -908,6 +924,12 @@ export interface TrainingOverviewOptions {
   dueSessionCount?: number;
   previousDueSessionCount?: number;
   /**
+   * The plan's rest days that a log of either window is linked to. The due
+   * counts above leave rest days out, so adherence must leave out work done on
+   * them too.
+   */
+  restDayIds?: ReadonlySet<string>;
+  /**
    * The previous window's sets, for the weekly-mileage delta.
    *
    * Separate from `previousWorkoutLogs` because mileage lives on the sets, and
@@ -931,6 +953,21 @@ export interface TrainingOverviewOptions {
   athlete?: AthleteLoadContext;
 }
 
+/** What adherence reads of a log. */
+type AdherenceLog = Partial<Pick<WorkoutLog, "compliancePct" | "planDayId">>;
+
+const NO_REST_DAYS: ReadonlySet<string> = new Set();
+
+/**
+ * What a session that was done counts as when nothing measured how closely it
+ * followed the plan. Compliance compares exercise tables, so a day prescribed
+ * only as text never has one, and neither does a day a synced recording
+ * completed. Such a day is still among those due: skipped over here, it counted
+ * as 0%, and an athlete who did every session of the sample plan or of a CSV
+ * import was shown 0% adherence.
+ */
+const UNMEASURED_SESSION_PCT = 100;
+
 /**
  * Mean adherence across the sessions that were due, as a percentage.
  *
@@ -939,8 +976,9 @@ export interface TrainingOverviewOptions {
  * of error as emailing them a 100% completion rate (audit H6, H10).
  */
 export function computeAdherencePct(
-  logs: readonly { compliancePct?: number | null; planDayId?: string | null }[],
+  logs: readonly AdherenceLog[],
   dueSessionCount: number | undefined,
+  restDayIds: ReadonlySet<string> = NO_REST_DAYS,
 ): number | null {
   if (dueSessionCount == null) return null;
   // The denominator counts plan DAYS, so the numerator must too: an AM and a
@@ -948,12 +986,22 @@ export function computeAdherencePct(
   // Each day contributes its best log, and the result is capped at 100 because
   // the due count also leaves out days a declared absence covers even when
   // they were completed, which the logs here cannot see — C7
-  // (CODEBASE_ANALYSIS_2026-10-03).
+  // (CODEBASE_ANALYSIS_2026-10-03). A rest day is never due either, so work
+  // logged on one must not make up for a session that was missed.
   const bestByPlanDay = new Map<string, number>();
+  const unmeasuredDays = new Set<string>();
   for (const log of logs) {
-    if (typeof log.compliancePct !== "number" || !log.planDayId) continue;
-    const best = bestByPlanDay.get(log.planDayId);
-    if (best == null || log.compliancePct > best) bestByPlanDay.set(log.planDayId, log.compliancePct);
+    if (!log.planDayId || restDayIds.has(log.planDayId)) continue;
+    const measured = bestByPlanDay.get(log.planDayId);
+    if (typeof log.compliancePct === "number") {
+      bestByPlanDay.set(log.planDayId, Math.max(measured ?? 0, log.compliancePct));
+    } else {
+      unmeasuredDays.add(log.planDayId);
+    }
+  }
+  // A measurement wins over a second log of the day that has none.
+  for (const planDayId of unmeasuredDays) {
+    if (!bestByPlanDay.has(planDayId)) bestByPlanDay.set(planDayId, UNMEASURED_SESSION_PCT);
   }
   let complianceSum = 0;
   for (const dayPct of bestByPlanDay.values()) complianceSum += dayPct;
@@ -971,6 +1019,7 @@ export function calculateTrainingOverview(
     period,
     dueSessionCount,
     previousDueSessionCount,
+    restDayIds,
     previousExerciseSets,
     weeklyGoal = 5,
     loadTags = [],
@@ -1033,7 +1082,7 @@ export function calculateTrainingOverview(
   // (persistAdherenceSnapshot takes a planDayId), and computeAdherencePct
   // counts it once per plan day (C7). A due session with no log contributes 0,
   // which is the point.
-  currentStats.avgCompliancePct = computeAdherencePct(workoutLogs, dueSessionCount);
+  currentStats.avgCompliancePct = computeAdherencePct(workoutLogs, dueSessionCount, restDayIds);
 
   // Previous-period stats are optional — the route handler omits them
   // when the user picked "all time" (no lower bound → no meaningful
@@ -1048,7 +1097,11 @@ export function calculateTrainingOverview(
           .summaries,
         periodDays,
       );
-      stats.avgCompliancePct = computeAdherencePct(previousWorkoutLogs, previousDueSessionCount);
+      stats.avgCompliancePct = computeAdherencePct(
+        previousWorkoutLogs,
+        previousDueSessionCount,
+        restDayIds,
+      );
       return stats;
     })()
     : undefined;

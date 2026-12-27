@@ -58,6 +58,7 @@ vi.mock("../../../storage", () => ({
       getExerciseLoadTags: vi.fn(),
     },
     analyticsResults: { get: vi.fn() },
+    timeline: { getUpcomingPlannedDays: vi.fn() },
     nutrition: {
       getVisibleFoodById: vi.fn(),
       getRecentFoods: vi.fn(),
@@ -305,6 +306,7 @@ describe("nutrition routes", () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
       vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
+      vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([]);
       const res = await getSummary();
       // No logged workouts ⇒ UTSS 0; the scaling path still runs (scaled: true).
       expect(res.body.effectiveTarget).toMatchObject({ scaled: true, utss: 0, carbDeltaG: 0, carbG: 200 });
@@ -313,6 +315,25 @@ describe("nutrition routes", () => {
         "2026-06-07",
         "2026-06-07",
       );
+    });
+
+    it("fuels the day for a session planned and not done yet, and says so", async () => {
+      vi.mocked(storage.nutrition.listEntriesWithFoodForDate).mockResolvedValue([row]);
+      vi.mocked(storage.nutrition.getCurrentTarget).mockResolvedValue({
+        id: "t1", userId: "test_user", calories: 2000, proteinG: 150, carbG: 200, fatG: 60,
+        periodizationEnabled: true, referenceUtss: 50, carbGramsPerUtss: 2, effectiveFrom: "2026-06-01",
+      });
+      vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
+      vi.mocked(storage.analytics).getExerciseLoadTags.mockResolvedValue([]);
+      vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([
+        { date: "2026-06-07", focus: "Intervals", mainWorkout: "6 x 800 m", expectedDurationMin: 60, expectedRpe: 8, structureBlocks: [], exerciseSets: [] },
+      ] as never);
+
+      const { effectiveTarget } = (await getSummary()).body;
+      // (112.8 - 50) x 2 g. It was a rest day's 200 - 100 g until the log came in.
+      expect(effectiveTarget).toMatchObject({ utss: 112.8, carbDeltaG: 125.6, carbG: 325.6 });
+      expect(effectiveTarget.explanation).toContain("today's planned load (UTSS 112.8) +125.6g");
     });
 
     const FLAT_TARGET = {

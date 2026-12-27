@@ -1,6 +1,6 @@
 import { cadenceUnitFor } from "@shared/deviceSportTypes";
 import { computeMafCompliance } from "@shared/maf";
-import { isRestLikePlanDay } from "@shared/planDayKind";
+import { isRestDayEntry } from "@shared/planDayKind";
 import { RACE_DAY_FOCUS } from "@shared/raceDay";
 import {
   type CadenceUnit,
@@ -76,7 +76,7 @@ export function avgCadenceUnitFor(avgCadence: number | null | undefined, sportTy
  */
 export function timelineDayKind(entry: Pick<TimelineEntry, "type" | "focus" | "mainWorkout">): TimelineDayKind {
   if ((entry.focus ?? "").trim().toLowerCase() === RACE_DAY_FOCUS.toLowerCase()) return "race";
-  if (entry.type === "planned" && isRestLikePlanDay(entry.focus ?? "", entry.mainWorkout ?? "")) return "rest";
+  if (isRestDayEntry(entry)) return "rest";
   return "session";
 }
 

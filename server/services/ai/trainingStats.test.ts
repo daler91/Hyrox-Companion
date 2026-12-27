@@ -55,6 +55,32 @@ describe("calculateTrainingStats", () => {
     expect(stats.totalWorkouts).toBe(5);
   });
 
+  it("counts no rest day: five sessions done out of five is 100%, with none missed", () => {
+    const rest = { type: "planned" as const, focus: "Rest", mainWorkout: "Complete rest or light walk" };
+    const stats = calculateTrainingStats([
+      ...Array.from({ length: 5 }, () => makeEntry({ status: COMPLETED })),
+      makeEntry({ ...rest, status: MISSED }),
+      makeEntry({ ...rest, status: MISSED }),
+      makeEntry({ ...rest, status: PLANNED }),
+      makeEntry({ ...rest, status: SKIPPED }),
+    ]);
+    expect(stats).toMatchObject({
+      completedWorkouts: 5,
+      plannedWorkouts: 0,
+      missedWorkouts: 0,
+      skippedWorkouts: 0,
+      totalWorkouts: 5,
+      completionRate: 100,
+    });
+  });
+
+  it("still counts a session the athlete logged and called recovery", () => {
+    const stats = calculateTrainingStats([
+      makeEntry({ type: "logged", status: COMPLETED, focus: "Recovery", mainWorkout: "30 min easy spin" }),
+    ]);
+    expect(stats.completedWorkouts).toBe(1);
+  });
+
   it("counts each status bucket and totals them", () => {
     const stats = calculateTrainingStats([
       makeEntry({ status: COMPLETED, date: "2026-01-01" }),

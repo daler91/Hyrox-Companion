@@ -8,6 +8,7 @@ import {
   type TrainingLoadRestriction,
   type WorkoutLog,
 } from "@shared/schema";
+import { type Minutes, minutesOrAbsent } from "@shared/units";
 
 import { ENDURANCE_SPORT_EXERCISES, inferExerciseFromTitle } from "./trainingLoad/bodySystemProfiles";
 import {
@@ -19,6 +20,7 @@ import {
   powerTss,
 } from "./trainingLoad/hrModel";
 import { applyLoadDynamics, EWMA_WARMUP_DAYS, monotonyZone } from "./trainingLoad/loadDynamics";
+import { sessionMinutes, toEstimateSet } from "./trainingLoad/sessionMinutes";
 import {
   calculateCardioStressScore,
   calculateStrengthStressScore,
@@ -254,20 +256,36 @@ function buildRestrictions(
   return restrictions;
 }
 
+/**
+ * The day whose closing values describe the athlete now: today once something
+ * is logged, yesterday until then. An unlogged today has 0 UTSS like a rest
+ * day, but it is not over: a steady Monday-Friday athlete read ACWR 0.60
+ * before Monday's session and 0.91 after it, so what the governor did to the
+ * plan depended on the hour the coach ran.
+ */
+function lastClosedDay(
+  allDays: Map<string, DailyTrainingLoad>,
+  currentDate: string,
+  loggedToday: boolean,
+): DailyTrainingLoad {
+  return getOrCreateDay(allDays, loggedToday ? currentDate : addDays(currentDate, -1));
+}
+
 function buildOverview(
   allDays: Map<string, DailyTrainingLoad>,
   currentDate: string,
   rangeStart: string,
+  loggedToday: boolean,
   athlete?: AthleteLoadContext,
 ): TrainingLoadOverview {
   const currentDay = getOrCreateDay(allDays, currentDate);
-  // acuteAvg/chronicAvg are today's EWMA fatigue/fitness. applyLoadDynamics is the
+  const closedDay = lastClosedDay(allDays, currentDate, loggedToday);
+  // acuteAvg/chronicAvg are the EWMA fatigue/fitness. applyLoadDynamics is the
   // single source of truth for the ratio, zone, TSB and monotony (including the
-  // new-athlete history guard), so we read them straight off today's record.
-  const acuteAvg = round(currentDay.acuteEwma ?? 0, 1);
-  const chronicAvg = round(currentDay.chronicEwma ?? 0, 1);
-  const acwr = currentDay.acwr;
-  const zone = currentDay.zone;
+  // new-athlete history guard), so we read them straight off that day's record.
+  const acuteAvg = round(closedDay.acuteEwma ?? 0, 1);
+  const chronicAvg = round(closedDay.chronicEwma ?? 0, 1);
+  const { acwr, zone } = closedDay;
   const activeRestrictions = buildRestrictions(allDays, currentDate, zone);
   const flaggedVectors = [
     ...new Set(activeRestrictions.flatMap((r) => (r.vector ? [r.vector] : []))),
@@ -278,19 +296,21 @@ function buildOverview(
       : addDays(currentDate, -(TREND_DAYS - 1));
   const trend = dateRange(trendStart, currentDate).map((date) => {
     const day = getOrCreateDay(allDays, date);
+    // The chart ends on the same values as the card above it.
+    const closed = date === currentDate ? closedDay : day;
     return {
       date,
       utss: round(day.utss, 1),
-      acwr: day.acwr,
-      zone: day.zone,
-      tsb: day.tsb,
-      monotony: day.monotony,
-      strain: day.strain,
+      acwr: closed.acwr,
+      zone: closed.zone,
+      tsb: closed.tsb,
+      monotony: closed.monotony,
+      strain: closed.strain,
       hrTss: day.hrTss,
       hrZone: day.hrZone,
       tss: day.tss,
-      acuteEwma: day.acuteEwma,
-      chronicEwma: day.chronicEwma,
+      acuteEwma: closed.acuteEwma,
+      chronicEwma: closed.chronicEwma,
     };
   });
 
@@ -300,10 +320,10 @@ function buildOverview(
     chronicAvg,
     acwr,
     zone,
-    tsb: currentDay.tsb,
-    monotony: currentDay.monotony,
-    strain: currentDay.strain,
-    monotonyZone: monotonyZone(currentDay.monotony),
+    tsb: closedDay.tsb,
+    monotony: closedDay.monotony,
+    strain: closedDay.strain,
+    monotonyZone: monotonyZone(closedDay.monotony),
     hrTss: currentDay.hrTss,
     hrZone: currentDay.hrZone,
     tss: currentDay.tss,
@@ -351,19 +371,28 @@ function isEnduranceSet(set: TrainingLoadSet): boolean {
 }
 
 /**
- * Whether the workout's duration also scores as cardio. A workout with sets is
- * judged on its sets alone. Its text used to be searched as a plain substring
- * for run/bike/row/ski/walk/hike, so a strength day mentioning "rows",
- * "crunches" or "tomorrow" — or the catalogue's own "Bent Over Row" label in
- * the structured summary — took a full duration-based cardio score on top of
- * its tonnage, about doubling its UTSS — C13 (CODEBASE_ANALYSIS_2026-10-03).
- * A workout with no sets has nothing else to be scored on.
+ * The minutes a workout also scores as cardio, or null when it scores none. A
+ * workout with sets is judged on its sets alone. Its text used to be searched
+ * as a plain substring for run/bike/row/ski/walk/hike, so a strength day
+ * mentioning "rows", "crunches" or "tomorrow" — or the catalogue's own "Bent
+ * Over Row" label in the structured summary — took a full duration-based
+ * cardio score on top of its tonnage, about doubling its UTSS — C13
+ * (CODEBASE_ANALYSIS_2026-10-03). A workout with no sets has nothing else to
+ * be scored on.
+ *
+ * A log with no duration is scored on the minutes its sets add up to
+ * (sessionMinutes), as the body-system model does. Requiring the column scored
+ * every run ticked off with "Mark complete" as zero, so a runner who trained
+ * steadily and timed one session read as having trained once.
  */
-function shouldApplyCardioStress(
+function cardioMinutes(
   log: Pick<WorkoutLog, "duration">,
   sets: readonly TrainingLoadSet[],
-): boolean {
-  return Boolean(log.duration && (sets.length === 0 || sets.some(isEnduranceSet)));
+  distanceUnit: string | undefined,
+): Minutes | null {
+  if (sets.length > 0 && !sets.some(isEnduranceSet)) return null;
+  const estimateSets = sets.map((set) => toEstimateSet(set, distanceUnit));
+  return minutesOrAbsent(sessionMinutes(log, estimateSets)?.minutes ?? null);
 }
 
 /**
@@ -439,13 +468,16 @@ function applyCardioLoad(
   sets: readonly TrainingLoadSet[],
   tags: Map<string, ExerciseLoadTagInput>,
   athlete?: AthleteLoadContext,
+  distanceUnit?: string,
 ): void {
-  if (!shouldApplyCardioStress(log, sets)) return;
+  const duration = cardioMinutes(log, sets, distanceUnit);
+  if (duration == null) return;
 
-  const stress = calculateCardioStressScore(log, [...sets], tags, athlete);
+  const stress = calculateCardioStressScore({ ...log, duration }, [...sets], tags, athlete);
   day.cardioStressScore += stress;
 
-  // Display-only objective load, accumulated in parallel to UTSS (never feeds it).
+  // Display-only objective load, accumulated in parallel to UTSS (never feeds
+  // it). From the logged duration alone: these two are shown as measurements.
   const sessionHrTss = hrTss(log.duration, log.avgHeartrate, athlete);
   if (sessionHrTss != null) day.hrTss = round((day.hrTss ?? 0) + sessionHrTss, 1);
   // Per-day zone = the most intense HR session's zone (ordinal max, z1<…<z5).
@@ -506,7 +538,7 @@ function applyWorkoutLoad(
   distanceUnit?: string,
 ): void {
   applyStrengthLoad(day, log, sets, tags, weightUnit, athlete, distanceUnit);
-  applyCardioLoad(day, log, sets, tags, athlete);
+  applyCardioLoad(day, log, sets, tags, athlete, distanceUnit);
   finalizeDailyLoad(day);
 }
 
@@ -563,6 +595,7 @@ export function calculateTrainingLoad(
     options.historyFrom > addDays(currentDate, -(EWMA_WARMUP_DAYS - 1)) &&
     (firstLogDate == null || firstLogDate >= options.historyFrom);
   applyLoadDynamics(allDays, rangeStart, currentDate, truncated ? null : firstLogDate);
+  const loggedToday = workoutLogs.some((log) => log.date === currentDate);
 
   return {
     // ⚡ Bolt Performance Optimization:
@@ -573,6 +606,6 @@ export function calculateTrainingLoad(
       if (a.date > b.date) return 1;
       return 0;
     }),
-    overview: buildOverview(allDays, currentDate, rangeStart, athlete),
+    overview: buildOverview(allDays, currentDate, rangeStart, loggedToday, athlete),
   };
 }

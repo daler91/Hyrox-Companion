@@ -106,6 +106,10 @@ export interface TrainingLoadRestriction {
   rationale: string;
 }
 
+/**
+ * The athlete's load now. Until something is logged today, the averages, ratio,
+ * zone, Form, monotony and strain are yesterday's closing values.
+ */
 export interface TrainingLoadOverview {
   currentUtss: number;
   /** Acute fatigue: 7-day EWMA of UTSS. */
@@ -579,7 +583,7 @@ export interface WeeklyReview {
   isCurrentWeek: boolean;
   /** The athlete's sessions-per-week target (`users.weeklyGoal`). */
   weeklyGoal: number;
-  /** False when the week held no plan days at all — no completion framing applies. */
+  /** False when the plan held no sessions this week (rest days are not sessions) — no completion framing applies. */
   hasPlan: boolean;
   current: WeeklyReviewCounts;
   previous: WeeklyReviewCounts;

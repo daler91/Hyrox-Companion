@@ -12,14 +12,28 @@ import type { DistanceUnit } from "@shared/unitConversion";
 
 import type { GoalLens } from "../ai/exerciseKnowledge";
 import type { RunPaceZones, RunWeekTarget } from "./running";
-import type { SessionKind, SkeletonSession } from "./weekSkeleton";
+import { offFeet, type SessionKind, type SkeletonSession } from "./weekSkeleton";
 
 const KM_PER_MILE = 1.609344;
-/** Warm-up plus cool-down around a quality session, in km. */
-const QUALITY_EXTRA_KM = 3;
+interface WarmUp {
+  readonly before: string;
+  readonly after: string;
+  /** Warm-up plus cool-down around the quality work, in km. */
+  readonly km: number;
+}
+const FULL_WARM_UP: WarmUp = { before: "15 min easy", after: "10 min easy", km: 3 };
+/** For a week too small to spend 3 km on the way into each quality run. */
+const SHORT_WARM_UP: WarmUp = { before: "10 min easy", after: "5 min easy", km: 2 };
 /** The pace a timed rep is costed at when the athlete has no paces: 5:30/km. */
 const DEFAULT_WORK_SEC_PER_KM = 330;
+/** The same for easy running: 6:30/km. */
+const DEFAULT_EASY_SEC_PER_KM = 390;
+/** The easy run that ends a strength session in a week short of runs. */
+export const RUN_FINISHER_TEXT = "a 15-20 min easy run";
+const RUN_FINISHER_MIN = 17.5;
 const MIN_EASY_RUN_KM = 3;
+/** Each run is written to the half kilometre, so a week this close adds up. */
+const WEEK_ROUNDING_KM = 0.5;
 
 export interface SessionContext {
   readonly lens: GoalLens;
@@ -118,7 +132,7 @@ const HYROX_INTERVAL_SHAPES: Readonly<Record<TrainingPhase, QualityShape>> = {
   race_week: { reps: 3, amount: 1000, meters: true, recovery: "2 min walk" },
 };
 
-/** The phase's quality-run shape; a deload keeps the shape at about half its reps. */
+/** The phase's quality-run shape as written; a deload keeps the shape at about half its reps. */
 function qualityShape(
   shapes: Readonly<Record<TrainingPhase, QualityShape>>,
   ctx: SessionContext,
@@ -132,27 +146,167 @@ function workKm(shape: QualityShape, secondsPerKm = DEFAULT_WORK_SEC_PER_KM): nu
   return (shape.reps * shape.amount * 60) / secondsPerKm;
 }
 
-function thresholdSession(ctx: SessionContext): { text: string; km: number } {
-  const shape = qualityShape(THRESHOLD_SHAPES, ctx);
-  const target = zoneOrEffort(ctx, "threshold", "threshold effort (RPE 7-8, comfortably hard)");
-  const km = workKm(shape, ctx.paces?.threshold) + QUALITY_EXTRA_KM;
-  return {
-    text: `15 min easy, ${shape.reps} x ${shape.amount} min ${target} with ${shape.recovery}, 10 min easy (~${distanceText(km, ctx.distanceUnit)})`,
-    km,
-  };
+/** The week's quality runs, cut to what its volume holds. */
+interface QualityRuns {
+  readonly threshold: QualityShape;
+  readonly interval: QualityShape;
+  readonly warmUp: WarmUp;
 }
 
-function intervalSession(ctx: SessionContext): { text: string; km: number } {
-  const hyrox = ctx.lens === "hyrox";
-  const shape = qualityShape(hyrox ? HYROX_INTERVAL_SHAPES : INTERVAL_SHAPES, ctx);
-  const target = hyrox
-    ? zoneOrEffort(ctx, "steady", "race-run effort (RPE 7-8)")
-    : zoneOrEffort(ctx, "interval", "5K effort (RPE 8-9)");
-  const km = workKm(shape) + QUALITY_EXTRA_KM;
-  return {
-    text: `15 min easy, ${shape.reps} x ${shape.amount} m ${target} with ${shape.recovery}, 10 min easy (~${distanceText(km, ctx.distanceUnit)})`,
-    km,
-  };
+function countOf(ctx: SessionContext, kind: SessionKind): number {
+  return ctx.weekSessions.filter((session) => session.kind === kind).length;
+}
+
+function thresholdKm(runs: QualityRuns, ctx: SessionContext): number {
+  return workKm(runs.threshold, ctx.paces?.threshold) + runs.warmUp.km;
+}
+
+function intervalKm(runs: QualityRuns): number {
+  return workKm(runs.interval) + runs.warmUp.km;
+}
+
+/** Station work and simulations are part running, and a deload halves them. */
+interface MixedSession {
+  readonly text: string;
+  /** What its runs add up to; the middle, when the text gives a range. */
+  readonly runKm: number;
+}
+
+const STATION_DAY: Readonly<Record<TrainingPhase, MixedSession>> = {
+  early: {
+    text: "3-4 stations from the station doses, each straight after an 800 m run",
+    runKm: 2.8,
+  },
+  build: { text: "4-5 stations from the station doses, a 1 km run before each", runKm: 4.5 },
+  peak: {
+    text: "4 stations at full race distance and race load, each straight off a 1 km run",
+    runKm: 4,
+  },
+  taper: { text: "3-4 short station doses with 500 m runs between, stop fresh", runKm: 1.5 },
+  race_week: { text: "2-3 station openers with 400 m runs between", runKm: 0.8 },
+};
+
+const SIMULATION: Readonly<Record<TrainingPhase, MixedSession>> = {
+  early: { text: "4 x (1 km run + 1 station at race load), race order", runKm: 4 },
+  build: { text: "4 x (1 km run + 1 station at race load), race order", runKm: 4 },
+  peak: {
+    text: "half simulation: 4 x (1 km run + 1 station at race load), race order",
+    runKm: 4,
+  },
+  taper: { text: "mini simulation: 4 x (500 m run + half a station at race load)", runKm: 2 },
+  race_week: { text: "no simulation — race week", runKm: 0 },
+};
+const FULL_SIMULATION: MixedSession = {
+  text: "FULL race simulation: 8 x (1 km run + 1 station at race load) in race order, race pacing and transitions",
+  runKm: 8,
+};
+
+function simulation(ctx: SessionContext): MixedSession {
+  return ctx.fullSimulation && !ctx.deload ? FULL_SIMULATION : SIMULATION[ctx.phase];
+}
+
+/** The running inside the week's other work: between stations, and after the lifting. */
+function mixedKm(ctx: SessionContext): number {
+  const between =
+    countOf(ctx, "stations") * STATION_DAY[ctx.phase].runKm +
+    countOf(ctx, "simulation") * simulation(ctx).runKm;
+  const easyPace = ctx.paces
+    ? (ctx.paces.easy.fast + ctx.paces.easy.slow) / 2
+    : DEFAULT_EASY_SEC_PER_KM;
+  const finishers = ctx.weekSessions.filter((session) => session.runFinisher).length;
+  return between * (ctx.deload ? 0.5 : 1) + (finishers * RUN_FINISHER_MIN * 60) / easyPace;
+}
+
+/** All the week's running but the easy runs, which split what it leaves. */
+function fixedKm(runs: QualityRuns, ctx: SessionContext): number {
+  return (
+    countOf(ctx, "threshold_run") * thresholdKm(runs, ctx) +
+    countOf(ctx, "interval_run") * intervalKm(runs) +
+    countOf(ctx, "long_run") * (ctx.volume?.longRunKm ?? 0) +
+    mixedKm(ctx)
+  );
+}
+
+function fitsVolume(runs: QualityRuns, ctx: SessionContext): boolean {
+  if (!ctx.volume) return true;
+  const least = fixedKm(runs, ctx) + countOf(ctx, "easy_run") * MIN_EASY_RUN_KM;
+  return least <= ctx.volume.weeklyKm + WEEK_ROUNDING_KM;
+}
+
+/**
+ * The quality runs as large as the week's volume holds, and whether it holds
+ * them at all. The written sizes suit a 20 km week; in a smaller one they took
+ * no notice of it, so a beginner on 10 km a week, whose first week should be
+ * 12, was written 20. Reps go first, to half the session at most, then the long
+ * warm-up. Once the threshold run is the only one left it goes down to one rep.
+ */
+function fitQualityRuns(ctx: SessionContext): { runs: QualityRuns; fits: boolean } {
+  const threshold = qualityShape(THRESHOLD_SHAPES, ctx);
+  const interval = qualityShape(
+    ctx.lens === "hyrox" ? HYROX_INTERVAL_SHAPES : INTERVAL_SHAPES,
+    ctx,
+  );
+  const alone = countOf(ctx, "interval_run") + countOf(ctx, "easy_run") === 0;
+  const cut = (shape: QualityShape, by: number, least: number): QualityShape => ({
+    ...shape,
+    reps: Math.max(least, shape.reps - by),
+  });
+  const half = (shape: QualityShape): number => Math.ceil(shape.reps / 2);
+
+  let runs: QualityRuns = { threshold, interval, warmUp: FULL_WARM_UP };
+  for (const warmUp of [FULL_WARM_UP, SHORT_WARM_UP]) {
+    for (let by = 0; by < Math.max(threshold.reps, interval.reps); by++) {
+      runs = {
+        threshold: cut(threshold, by, alone ? 1 : half(threshold)),
+        interval: cut(interval, by, half(interval)),
+        warmUp,
+      };
+      if (fitsVolume(runs, ctx)) return { runs, fits: true };
+    }
+  }
+  return { runs, fits: false };
+}
+
+/** What a week too full of running gives up, in order. */
+const VOLUME_CUTS: readonly ((session: SkeletonSession) => SkeletonSession)[] = [
+  (session) => (session.kind === "interval_run" ? offFeet(session) : session),
+  (session) => (session.kind === "easy_run" ? offFeet(session) : session),
+  (session) => (session.runFinisher ? { ...session, runFinisher: false } : session),
+];
+
+/**
+ * The week with the runs its volume cannot hold, even cut down, taken off the
+ * athlete's feet: the intervals first, then the easy runs, then the easy run
+ * after the lifting. Each keeps its day, so the rhythm stands, and comes back as
+ * the volume grows into it. The threshold and the long run always stay, and so
+ * does the station work a HYROX plan is for.
+ */
+export function fitSessionsToVolume(ctx: SessionContext): readonly SkeletonSession[] {
+  let sessions = ctx.weekSessions;
+  for (const cut of VOLUME_CUTS) {
+    if (fitQualityRuns({ ...ctx, weekSessions: sessions }).fits) break;
+    sessions = sessions.map(cut);
+  }
+  return sessions;
+}
+
+function thresholdText(ctx: SessionContext): string {
+  const { runs } = fitQualityRuns(ctx);
+  const { reps, amount, recovery } = runs.threshold;
+  const target = zoneOrEffort(ctx, "threshold", "threshold effort (RPE 7-8, comfortably hard)");
+  const between = reps > 1 ? ` with ${recovery}` : "";
+  const work = `${reps} x ${amount} min ${target}${between}`;
+  return `${runs.warmUp.before}, ${work}, ${runs.warmUp.after} (~${distanceText(thresholdKm(runs, ctx), ctx.distanceUnit)})`;
+}
+
+function intervalText(ctx: SessionContext): string {
+  const { runs } = fitQualityRuns(ctx);
+  const { reps, amount, recovery } = runs.interval;
+  const target =
+    ctx.lens === "hyrox"
+      ? zoneOrEffort(ctx, "steady", "race-run effort (RPE 7-8)")
+      : zoneOrEffort(ctx, "interval", "5K effort (RPE 8-9)");
+  return `${runs.warmUp.before}, ${reps} x ${amount} m ${target} with ${recovery}, ${runs.warmUp.after} (~${distanceText(intervalKm(runs), ctx.distanceUnit)})`;
 }
 
 function longRunText(ctx: SessionContext): string {
@@ -165,23 +319,6 @@ function longRunText(ctx: SessionContext): string {
   return `${distance}${easyText(ctx)}${finish}`;
 }
 
-const STATION_DAY: Readonly<Record<TrainingPhase, string>> = {
-  early: "3-4 stations from the station doses, each straight after an 800 m run",
-  build: "4-5 stations from the station doses, a 1 km run before each",
-  peak: "stations at full race distance and race load, each straight off a 1 km run",
-  taper: "short station doses with 500 m runs between, stop fresh",
-  race_week: "2-3 station openers with 400 m runs between",
-};
-
-const SIMULATION: Readonly<Record<TrainingPhase, string>> = {
-  early: "4 x (1 km run + 1 station at race load), race order",
-  build: "4 x (1 km run + 1 station at race load), race order",
-  peak: "half simulation: 4 x (1 km run + 1 station at race load), race order",
-  taper: "mini simulation: 4 x (500 m run + half a station at race load)",
-  race_week: "no simulation — race week",
-};
-const FULL_SIMULATION =
-  "FULL race simulation: 8 x (1 km run + 1 station at race load) in race order, race pacing and transitions";
 /** Deloads keep the session's shape at about half its work. */
 const DELOAD_NOTE = " — deload: about half the usual work";
 
@@ -195,21 +332,11 @@ const CONDITIONING: Readonly<Record<GoalLens, string>> = {
   general: "20-30 min circuit or intervals (bike, row, kettlebell, bodyweight), RPE 7",
 };
 
-/** The quality-session kilometres the easy runs have to leave room for. */
-function qualityKm(ctx: SessionContext): number {
-  let km = 0;
-  for (const session of ctx.weekSessions) {
-    if (session.kind === "threshold_run") km += thresholdSession(ctx).km;
-    else if (session.kind === "interval_run") km += intervalSession(ctx).km;
-    else if (session.kind === "long_run") km += ctx.volume?.longRunKm ?? 0;
-  }
-  return km;
-}
-
 function easyRunText(ctx: SessionContext): string {
-  const easyRuns = ctx.weekSessions.filter((session) => session.kind === "easy_run").length;
+  const easyRuns = countOf(ctx, "easy_run");
   if (!ctx.volume || easyRuns === 0) return `30-40 min ${easyText(ctx)}`;
-  const km = Math.max(MIN_EASY_RUN_KM, (ctx.volume.weeklyKm - qualityKm(ctx)) / easyRuns);
+  const left = ctx.volume.weeklyKm - fixedKm(fitQualityRuns(ctx).runs, ctx);
+  const km = Math.max(MIN_EASY_RUN_KM, left / easyRuns);
   return `${distanceText(km, ctx.distanceUnit)} ${easyText(ctx)}`;
 }
 
@@ -227,22 +354,28 @@ export function describeSession(kind: SessionKind, ctx: SessionContext): string 
     case "strength":
       return null;
     case "threshold_run":
-      return thresholdSession(ctx).text;
+      return thresholdText(ctx);
     case "interval_run":
-      return intervalSession(ctx).text;
+      return intervalText(ctx);
     case "long_run":
       return longRunText(ctx);
     case "easy_run":
       return easyRunText(ctx);
     case "stations":
-      return withDeload(`${STATION_DAY[ctx.phase]}${runPaceSuffix(ctx)}`, ctx);
-    case "simulation": {
-      const shape = ctx.fullSimulation && !ctx.deload ? FULL_SIMULATION : SIMULATION[ctx.phase];
-      return withDeload(`${shape}${runPaceSuffix(ctx)}`, ctx);
-    }
+      return withDeload(`${STATION_DAY[ctx.phase].text}${runPaceSuffix(ctx)}`, ctx);
+    case "simulation":
+      return withDeload(`${simulation(ctx).text}${runPaceSuffix(ctx)}`, ctx);
     case "conditioning":
       return withDeload(CONDITIONING[ctx.lens], ctx);
     case "easy_cardio":
+      // In a plan with a weekly running volume it stands in for a run that did not fit.
+      if (ctx.volume) {
+        return "30-40 min easy aerobic off your feet (bike, row or swim), conversational — not a run: this week's running is spent on the other sessions";
+      }
       return "30-45 min easy aerobic (bike, row, incline walk or easy run), conversational";
+    default: {
+      const exhaustive: never = kind;
+      return exhaustive;
+    }
   }
 }

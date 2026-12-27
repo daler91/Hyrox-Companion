@@ -85,7 +85,7 @@ interface OwnedChildren {
  * Exercise sets and structure blocks (with their steps) for a set of owners,
  * keyed by owner id. Three batched selects regardless of how many owners.
  */
-async function loadOwnedChildren(
+export async function loadOwnedChildren(
   tx: DbExecutor,
   owner: "workoutLogId" | "planDayId",
   ownerIds: readonly string[],

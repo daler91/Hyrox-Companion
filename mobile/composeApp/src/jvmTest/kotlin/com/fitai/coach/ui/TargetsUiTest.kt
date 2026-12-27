@@ -22,6 +22,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val SUMMARY_PATH = "/api/v1/nutrition/summary"
+
+/** The screen the app opens on once signed in. */
+private const val HOME_TITLE = "Training"
+
 /** The nutrition targets end to end: the daily goals and one meal's pins, against the fake API. */
 @OptIn(ExperimentalTestApi::class)
 class TargetsUiTest {
@@ -35,13 +40,13 @@ class TargetsUiTest {
                 """{"userTimezone":"UTC","onboardingCompleted":true,"weightUnit":"kg","distanceUnit":"km","gender":"male","age":30,""" +
                     """"bodyweightKg":70,"heightCm":175,"activityLevel":"moderate","weightGoalDirection":"maintain"}""",
             )
-            on("GET", "/api/v1/nutrition/summary", emptyDay())
+            on("GET", SUMMARY_PATH, emptyDay())
             on("GET", "/api/v1/nutrition/targets", """{"current":null,"history":[]}""")
             on("GET", "/api/v1/training-overview", overview(chronicAvg = 32))
             on("POST", "/api/v1/nutrition/targets", "{}", status = 201)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(screenTitle("Training"))
+            awaitNode(screenTitle(HOME_TITLE))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onNodeWithText("Set targets").performClick()
@@ -75,15 +80,39 @@ class TargetsUiTest {
     }
 
     @Test
+    fun aTargetScaledFromTheAssumedLoadIsCalibratedByTheNextSave() {
+        val api = FakeApi().apply {
+            establishedAccount()
+            on("GET", SUMMARY_PATH, emptyDay())
+            on("GET", "/api/v1/nutrition/targets", """{"current":$ASSUMED_TARGET,"history":[$ASSUMED_TARGET]}""")
+            on("GET", "/api/v1/training-overview", overview(chronicAvg = 30))
+            on("POST", "/api/v1/nutrition/targets", "{}", status = 201)
+        }
+        appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
+            awaitNode(screenTitle(HOME_TITLE))
+            app.get<DeepLinks>().open(DeepLink.Nutrition())
+            awaitNode(hasText("Set targets"))
+            onNodeWithText("Set targets").performClick()
+
+            awaitNode(hasText("Your carbs still scale from an assumed typical day", substring = true))
+            onNodeWithText("Save targets").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10_000) { api.sent("POST", "/api/v1/nutrition/targets").isNotEmpty() }
+            val body = api.sent("POST", "/api/v1/nutrition/targets").single().body.orEmpty()
+            listOf(""""carbG":350.0""", """"referenceUtss":30.0""", """"carbGramsPerUtss":5.8""")
+                .forEach { assertTrue(it in body, body) }
+        }
+    }
+
+    @Test
     fun aMealIsPinnedAndACustomOneIsReset() {
         val api = FakeApi().apply {
             establishedAccount()
-            on("GET", "/api/v1/nutrition/summary", emptyDay(MEAL_TARGETS))
+            on("GET", SUMMARY_PATH, emptyDay(MEAL_TARGETS))
             on("POST", "/api/v1/nutrition/meal-targets", "{}", status = 201)
             on("DELETE", "/api/v1/nutrition/meal-targets/dinner", """{"success":true}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(screenTitle("Training"))
+            awaitNode(screenTitle(HOME_TITLE))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
 
@@ -114,6 +143,13 @@ class TargetsUiTest {
         }
     }
 }
+
+/** 350 g of carbs scaled from the assumed typical load of 50, with the rates that come with it. */
+private const val ASSUMED_TARGET =
+    """{"id":"t1","userId":"u1","calories":2500,"proteinG":150,"carbG":350,"fatG":70,"periodizationEnabled":true,""" +
+        """"referenceUtss":50,"carbGramsPerUtss":3.5,"recoveryEnabled":true,"recoveryProteinBumpFrac":0.15,""" +
+        """"preloadCarbGramsPerUtss":1.8,"preloadDaysAhead":1,"phaseAware":true,"maxCarbDeltaG":262.5,""" +
+        """"effectiveFrom":"2026-06-01"}"""
 
 /** Lunch follows the computed split; dinner carries three macro pins (and a stale calorie pin). */
 private const val MEAL_TARGETS =

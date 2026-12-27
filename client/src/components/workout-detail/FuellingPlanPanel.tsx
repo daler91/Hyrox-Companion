@@ -1,3 +1,4 @@
+import { isRestDayEntry } from "@shared/planDayKind";
 import type { TimelineEntry } from "@shared/schema";
 import { computeSessionFuellingTarget } from "@shared/sessionFuellingTargets";
 import { useQuery } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { api, QUERY_KEYS, type UserPreferences } from "@/lib/api";
 import { plannedSessionSeed } from "@/lib/plannedSessionSeed";
 import { hhmmToMinutes, minutesToHhmm } from "@/lib/timeOfDay";
+import { PLANNED_SESSION_NUTRITION_QUERY_KEYS } from "@/lib/workoutInvalidation";
 
 import { PostTargetLine, PreCarbTargetLine } from "./fuelling/targetLines";
 import { FuellingGuidanceNote } from "./FuellingGuidanceNote";
@@ -54,7 +56,9 @@ function planHint(opts: {
  * exercise table (`estimatePlannedSession`) and from any expected values the
  * athlete saved on the plan day, then fed to the shared `computeSessionFuellingTarget`.
  * Editing duration/effort persists to the plan day so the target is remembered.
- * The caller gates on `featureFlags.nutritionEnabled && entry.planDayId`.
+ * The caller gates on `featureFlags.nutritionEnabled && entry.planDayId`. A rest
+ * day has no session to fuel, so it gets no panel: with no duration to go on it
+ * was given the targets of an hour's training.
  *
  * Keyed by the entry: the drafts, the touched flags and a save still waiting
  * out its debounce all belong to one session. Seeded only on mount, a sheet
@@ -65,6 +69,7 @@ function planHint(opts: {
  * CL40 (CODEBASE_ANALYSIS_2026-10-03)
  */
 export function FuellingPlanPanel({ entry }: { readonly entry: TimelineEntry }) {
+  if (isRestDayEntry(entry)) return null;
   return <EntryFuellingPlanPanel key={entry.id} entry={entry} />;
 }
 
@@ -124,10 +129,9 @@ function EntryFuellingPlanPanel({ entry }: { readonly entry: TimelineEntry }) {
     mutationFn: (updates: ExpectedSessionUpdate) =>
       api.plans.updateDayWithoutPlan(entry.planDayId ?? "", updates as Record<string, unknown>),
     // The day summary's meal targets read a still-planned day's expected
-    // duration, RPE and start time, and its periodised target the next days'
-    // planned load. No other fuelling read looks at a plan day.
+    // duration, RPE and start time, and a periodised target its planned load.
     // CL19 (CODEBASE_ANALYSIS_2026-10-03)
-    invalidateQueries: [QUERY_KEYS.timeline, QUERY_KEYS.nutritionDayPrefix],
+    invalidateQueries: [QUERY_KEYS.timeline, ...PLANNED_SESSION_NUTRITION_QUERY_KEYS],
     errorToast: "Couldn't save your expected session details",
   });
 

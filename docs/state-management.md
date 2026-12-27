@@ -390,7 +390,7 @@ Performance: `getUniqueWeights` uses a `Set` for O(1) membership checks instead 
 
 | Function | Description |
 |----------|-------------|
-| `calculateStats(timeline)` | One pass over the timeline entries → `TrainingStats` for the Coach panel: `workoutsThisWeek` / `completedThisWeek` (Monday-start week, matching the server), `plannedUpcoming`, and a `completionRate` over the finished days of the last 4 weeks (`COMPLETION_RATE_WINDOW_DAYS`, which the Timeline's first page holds, so "Load older workouts" does not move it; the panel labels it "4wk rate") — today, `excused` days and missed sessions the athlete let go are left out, and it is `null` when nothing came due in the window |
+| `calculateStats(timeline)` | One pass over the timeline entries → `TrainingStats` for the Coach panel: `workoutsThisWeek` / `completedThisWeek` (Monday-start week, matching the server), `plannedUpcoming`, and a `completionRate` over the finished days of the last 4 weeks (`COMPLETION_RATE_WINDOW_DAYS`, which the Timeline's first page holds, so "Load older workouts" does not move it; the panel labels it "4wk rate") — today, `excused` days and missed sessions the athlete let go are left out, and it is `null` when nothing came due in the window. A plan's rest days are counted in none of the four (`isRestDayEntry`, `shared/planDayKind.ts`): nobody ticks one off, so each would read as a missed session |
 | `formatSecondsToMmSs(seconds)` | A split as `M:SS` (272 → `4:32`) |
 | `formatSecondsToClock(seconds)` | Re-exported from `shared/formatClock.ts`: a duration as `H:MM:SS` |
 

@@ -21,6 +21,7 @@ import { assembleTrainingOverview } from "../trainingOverviewLoader";
  */
 describe("assembleTrainingOverview all-time adherence (real Postgres)", () => {
   const ALICE = "overview-adherence-alice";
+  let planId: string;
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -40,6 +41,7 @@ describe("assembleTrainingOverview all-time adherence (real Postgres)", () => {
         endDate: "2026-06-21",
       })
       .returning();
+    planId = plan.id;
     const day = (scheduledDate: string, status: string) => ({
       planId: plan.id,
       weekNumber: 1,
@@ -100,5 +102,32 @@ describe("assembleTrainingOverview all-time adherence (real Postgres)", () => {
     const ranged = await assembleTrainingOverview(ALICE, "2026-06-01", "2026-06-30");
 
     expect(ranged.currentStats.avgCompliancePct).toBe(57);
+  });
+
+  // The due count goes by the plan day, so the logs must too. A log assigned to
+  // a day keeps its own title: "Easy Run" on the rest day made up for a missed
+  // session, and a session logged as "Recovery" was not counted as done.
+  it("tells rest days by the plan day, not by the title of the log on it", async () => {
+    const planDay = { planId, weekNumber: 1, dayName: "Sunday", status: "completed" };
+    const [rest, session] = await db
+      .insert(planDays)
+      .values([
+        { ...planDay, focus: "Rest", mainWorkout: "Rest day", scheduledDate: "2026-06-07" },
+        { ...planDay, focus: "Easy Run", mainWorkout: "6 km easy", scheduledDate: "2026-06-09" },
+      ])
+      .returning();
+    await seedWorkoutLog(ALICE, "2026-06-07", { planDayId: rest.id, planId, focus: "Easy Run" });
+
+    // Four of the now eight sessions due: the run on the rest day is not a fifth.
+    const withRestDay = await assembleTrainingOverview(ALICE, "2026-06-01", "2026-06-30");
+    expect(withRestDay.currentStats.avgCompliancePct).toBe(50);
+
+    await seedWorkoutLog(ALICE, "2026-06-09", { planDayId: session.id, planId, focus: "Recovery" });
+    const withSession = await assembleTrainingOverview(ALICE, "2026-06-01", "2026-06-30");
+    expect(withSession.currentStats.avgCompliancePct).toBe(63);
+
+    // The same days as the previous window of the month after.
+    const nextMonth = await assembleTrainingOverview(ALICE, "2026-07-01", "2026-07-30");
+    expect(nextMonth.previousStats?.avgCompliancePct).toBe(63);
   });
 });

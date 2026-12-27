@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { RunPaceZones } from "./running";
-import { describePaceZones, describeSession, type SessionContext } from "./sessions";
+import {
+  describePaceZones,
+  describeSession,
+  fitSessionsToVolume,
+  type SessionContext,
+} from "./sessions";
 import type { SkeletonSession } from "./weekSkeleton";
 
 const ZONES: RunPaceZones = {
@@ -80,6 +85,87 @@ describe("describeSession", () => {
     expect(describeSession("simulation", { ...hyrox, fullSimulation: true })).toMatch(
       /^FULL race simulation/,
     );
+  });
+
+  describe("in a week too small for the full-size quality runs", () => {
+    const FIVE_DAYS = [
+      session("threshold_run", "Tuesday"),
+      session("interval_run", "Thursday"),
+      session("easy_run", "Friday"),
+      session("long_run", "Sunday"),
+    ];
+    const small = (weeklyKm: number, longRunKm: number, weekSessions = FIVE_DAYS) =>
+      ctx({
+        volume: { week: 5, phase: "build", deload: false, weeklyKm, longRunKm },
+        weekSessions,
+      });
+
+    it("takes reps off first, then shortens the warm-up", () => {
+      // Full size is 10 + 8 km beside a 9 km long run and 3 easy ones.
+      expect(describeSession("threshold_run", small(30, 9))).toContain("3 x 10 min");
+      const cut = small(27, 9);
+      expect(describeSession("threshold_run", cut)).toBe(
+        "15 min easy, 2 x 10 min @ 4:15/km with 2 min jog, 10 min easy (~7.5 km)",
+      );
+      expect(describeSession("threshold_run", small(20, 7))).toContain("10 min easy, 2 x 10 min");
+      expect(fitSessionsToVolume(cut)).toEqual(FIVE_DAYS);
+    });
+
+    it("takes the intervals off the athlete's feet, on their day, when even that is too much", () => {
+      const sessions = fitSessionsToVolume(small(15, 5));
+      expect(sessions.map((s) => [s.day, s.kind])).toEqual([
+        ["Tuesday", "threshold_run"],
+        ["Thursday", "easy_cardio"],
+        ["Friday", "easy_run"],
+        ["Sunday", "long_run"],
+      ]);
+      expect(sessions[1]).toMatchObject({ label: "Easy aerobic", priority: "optional" });
+      expect(describeSession("easy_cardio", small(15, 5, [...sessions]))).toContain("not a run");
+    });
+
+    it("counts the running inside HYROX station work and simulations", () => {
+      const week = [session("threshold_run", "Tuesday"), session("easy_run", "Friday")];
+      const hyrox = (weekSessions: SkeletonSession[], overrides: Partial<SessionContext> = {}) =>
+        ctx({
+          lens: "hyrox",
+          phase: "peak",
+          volume: { week: 9, phase: "peak", deload: false, weeklyKm: 30, longRunKm: 10 },
+          weekSessions,
+          ...overrides,
+        });
+      const easyKm = (context: SessionContext) =>
+        Number.parseFloat(describeSession("easy_run", context) ?? "");
+      const alone = easyKm(hyrox(week));
+      const withStations = [...week, session("stations", "Thursday")];
+      const withBoth = [...withStations, session("simulation", "Sunday")];
+
+      // 4 x 1 km before the stations, 4 more in the half simulation, 8 in the full.
+      expect(alone - easyKm(hyrox(withStations))).toBe(4);
+      expect(alone - easyKm(hyrox(withBoth))).toBe(8);
+      expect(alone - easyKm(hyrox(withBoth, { fullSimulation: true }))).toBe(12);
+      // A deload halves the work between the stations, and so its running.
+      const deload = { deload: true };
+      expect(easyKm(hyrox(week, deload)) - easyKm(hyrox(withStations, deload))).toBe(2);
+    });
+
+    it("drops the easy run after the lifting when the week has no room for it", () => {
+      const lifting = { ...session("strength", "Monday"), runFinisher: true };
+      const week = [lifting, session("threshold_run", "Wednesday"), session("stations", "Friday")];
+      const finishers = (weeklyKm: number) =>
+        fitSessionsToVolume(small(weeklyKm, 0, week)).filter((s) => s.runFinisher).length;
+      expect(finishers(20)).toBe(1);
+      expect(finishers(10)).toBe(0);
+      expect(fitSessionsToVolume(small(10, 0, week)).map((s) => s.kind)).toEqual([
+        "strength",
+        "threshold_run",
+        "stations",
+      ]);
+    });
+
+    it("leaves the week alone when the goal has no weekly running volume", () => {
+      expect(fitSessionsToVolume(ctx({ volume: null, weekSessions: FIVE_DAYS }))).toBe(FIVE_DAYS);
+      expect(describeSession("easy_cardio", ctx({ volume: null }))).toContain("or easy run");
+    });
   });
 
   it("leaves strength sessions to the lift targets", () => {

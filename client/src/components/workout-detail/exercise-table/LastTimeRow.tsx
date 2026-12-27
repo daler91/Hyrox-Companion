@@ -9,7 +9,13 @@ import { toPreferenceScaleAll } from "@/lib/setDisplay";
 
 import { formatPrescription, type Prescription } from "../../exercise-row/formatPrescription";
 import { buildUseLastPatches, pickRecentSessions, summariseLastSession } from "./lastSession";
-import { buildUseNextPatches, type NextTarget, suggestNextTarget } from "./nextTarget";
+import {
+  buildUseNextPatches,
+  type NextTarget,
+  previousAtThisLoad,
+  SESSIONS_LOOKED_BACK,
+  suggestNextTarget,
+} from "./nextTarget";
 
 /**
  * "Last time: 4 × 8 reps · 80 kg" under the exercise's current prescription,
@@ -56,15 +62,27 @@ export function LastTimeRow({
     [history, weightUnit, distanceUnit],
   );
 
-  // Two sessions, not one: the second is what lets "Next" tell a first miss
-  // (repeat) from the same prescription missed twice (deload). The hook already
-  // fetches three sessions; before this, all but the newest were discarded.
+  // Not just the last session: the last one before it at about the same load is
+  // what lets "Next" tell a first miss (repeat) from the same prescription
+  // missed twice (deload), and a light day may sit in between.
   const recentSessions = useMemo(
-    () => (scaledHistory ? pickRecentSessions(scaledHistory, currentWorkoutLogId, 2) : []),
+    () =>
+      scaledHistory
+        ? pickRecentSessions(scaledHistory, currentWorkoutLogId, 1 + SESSIONS_LOOKED_BACK)
+        : [],
     [scaledHistory, currentWorkoutLogId],
   );
-  const lastSession = recentSessions[0] ?? null;
-  const previousSets = recentSessions[1]?.sets;
+  const lastSession = recentSessions.at(0) ?? null;
+  const previousSets = useMemo(
+    () =>
+      lastSession
+        ? previousAtThisLoad(
+            lastSession.sets,
+            recentSessions.slice(1).map((session) => session.sets),
+          )
+        : undefined,
+    [lastSession, recentSessions],
+  );
 
   const prescription = useMemo(
     () =>

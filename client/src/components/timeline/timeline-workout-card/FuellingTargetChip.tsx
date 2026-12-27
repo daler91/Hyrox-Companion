@@ -1,3 +1,4 @@
+import { isRestDayEntry } from "@shared/planDayKind";
 import type { PlannedSessionEstimateResponse, TimelineEntry } from "@shared/schema";
 import { computeSessionFuellingTarget } from "@shared/sessionFuellingTargets";
 import { useQuery } from "@tanstack/react-query";
@@ -18,8 +19,9 @@ import { plannedSessionSeed } from "@/lib/plannedSessionSeed";
  * would be a request, and maybe an AI call, per planned card (tech debt #59).
  * Shows the pre-session carbs (when the session is long/hard enough to warrant
  * them) and the post-session recovery carbs + protein, so the card carries the
- * whole fuel plan for the session. Renders nothing only when there's no useful
- * target at all. The caller gates on the nutrition flag and on the entry being a
+ * whole fuel plan for the session. Renders nothing when there's no useful
+ * target at all, or on a rest day, which has no session to fuel and read as an
+ * hour's training with none set. The caller gates on the nutrition flag and on the entry being a
  * planned plan-day. The chip is the tooltip trigger's own <button> (Radix's
  * default) rather than a tabIndex'd span: keyboard and touch users need focus
  * to reveal the explanation, and only a genuinely interactive element may
@@ -48,7 +50,7 @@ export function FuellingTargetChip({ entry }: { readonly entry: TimelineEntry })
 
   const hasPre = target.preCarbG > 0;
   const hasPost = target.postCarbG > 0 || target.postProteinG > 0;
-  if (!hasPre && !hasPost) return null;
+  if (isRestDayEntry(entry) || (!hasPre && !hasPost)) return null;
 
   return (
     <TooltipProvider>

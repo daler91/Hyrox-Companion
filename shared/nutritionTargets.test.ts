@@ -496,6 +496,76 @@ describe("nextPeriodizationSettings", () => {
     expect(next.carbGramsPerUtss).toBe(3);
   });
 
+  // The placeholder reference was carried forward like a measured one, so the
+  // editor's "log a few sessions, then save again" never calibrated anything.
+  describe("a version saved from the assumed reference", () => {
+    it("takes the athlete's own typical load once there is one, and the rates with it", () => {
+      const next = nextPeriodizationSettings(storedDefaults(350), choose(350), 30);
+      const own = defaultPeriodizationConfig(350, 30);
+      expect(next).toMatchObject({
+        referenceUtss: 30,
+        carbGramsPerUtss: own.carbGramsPerUtss,
+        preloadCarbGramsPerUtss: own.preloadCarbGramsPerUtss,
+        maxCarbDeltaG: own.maxCarbDeltaG,
+      });
+      // Their average day is a baseline day, no longer 280 g.
+      const base = { calories: null, proteinG: 150, carbG: 350, fatG: 70 };
+      expect(effectiveTarget(base, 30, toConfig(storedDefaults(350))).carbG).toBe(280);
+      expect(effectiveTarget(base, 30, toConfig(next)).carbG).toBe(350);
+    });
+
+    it("is not measured again after that", () => {
+      const measured = nextPeriodizationSettings(storedDefaults(350), choose(350), 30);
+      const again = nextPeriodizationSettings({ ...measured, carbG: 350 }, choose(350), 80);
+      expect(again).toEqual(measured);
+    });
+
+    it("stays as it is with no training yet, and through a macros-only save", () => {
+      const { carbG: _, ...saved } = storedDefaults(350);
+      expect(nextPeriodizationSettings(storedDefaults(350), choose(350), null)).toEqual(saved);
+      expect(nextPeriodizationSettings(storedDefaults(350), choose(350), 0)).toEqual(saved);
+      expect(carryPeriodizationForward(storedDefaults(350), 350)).toEqual(saved);
+    });
+
+    it("is still recognised after its rates were re-based and rounded", () => {
+      // 104 g: 1 g per UTSS and a pre-load of 0.5, re-based onto 250 g (defaults 2.5 and 1.3).
+      const rebasedVersion = {
+        ...storedDefaults(250),
+        carbGramsPerUtss: 2.4,
+        preloadCarbGramsPerUtss: 1.2,
+      };
+      expect(nextPeriodizationSettings(rebasedVersion, choose(250), 30).referenceUtss).toBe(30);
+    });
+
+    it("keeps its choices that do not follow from the reference", () => {
+      const current = {
+        ...storedDefaults(350),
+        recoveryProteinBumpFrac: 0.3,
+        preloadDaysAhead: 2,
+        maxCarbDeltaG: 100,
+      };
+      expect(nextPeriodizationSettings(current, choose(350), 30)).toMatchObject({
+        referenceUtss: 30,
+        recoveryProteinBumpFrac: 0.3,
+        preloadDaysAhead: 2,
+        maxCarbDeltaG: 100,
+      });
+    });
+
+    it("keeps rates that were chosen for it", () => {
+      const slope = { ...storedDefaults(350), carbGramsPerUtss: 2 };
+      expect(nextPeriodizationSettings(slope, choose(350), 30)).toMatchObject({
+        referenceUtss: 50,
+        carbGramsPerUtss: 2,
+      });
+      const preload = { ...storedDefaults(350), preloadCarbGramsPerUtss: 4 };
+      expect(nextPeriodizationSettings(preload, choose(350), 30)).toMatchObject({
+        referenceUtss: 50,
+        preloadCarbGramsPerUtss: 4,
+      });
+    });
+  });
+
   it("leaves every knob as saved when the baseline is unchanged", () => {
     const current = { ...storedDefaults(250), carbGramsPerUtss: 2.37 };
     const next = nextPeriodizationSettings(current, choose(250), 80);

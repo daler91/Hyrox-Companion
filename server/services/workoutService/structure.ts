@@ -223,7 +223,7 @@ async function mirrorStructureStepsFromExerciseRows(
 }
 
 /** The link columns of a row whose step is gone. */
-const UNLINKED_STRUCTURE_SET = {
+export const UNLINKED_STRUCTURE_SET = {
   blockId: null,
   stepNumber: null,
   intervalMinute: null,

@@ -1,6 +1,7 @@
 import { standingConstraintsText } from "@shared/athleteFacts";
 import { hasBodySystemLoadData } from "@shared/bodySystemLoad";
 import { addDaysToISODate as addDays, dayDiff } from "@shared/dateUtils";
+import { isRestLikePlanDay } from "@shared/planDayKind";
 import type { TrainingLoadOverview } from "@shared/schema";
 import { getStoredDistanceUnit, standardizeWeightUnit } from "@shared/unitConversion";
 import { formatMinutes, minutes } from "@shared/units";
@@ -742,10 +743,13 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
 
   const nutrition = await nutritionPromise;
   // Phase 3b: when the athlete engages with nutrition (slice present) and has an
-  // upcoming planned session, tell the coach what to fuel for it.
-  if (nutrition && upcomingDays.length > 0) {
+  // upcoming planned session, tell the coach what to fuel for it. A rest day is
+  // an upcoming day too, but not a session: the coach was told to have the
+  // athlete eat 30 g of carbs before "Rest".
+  const nextSession = upcomingDays.find((day) => !isRestLikePlanDay(day.focus, day.mainWorkout));
+  if (nutrition && nextSession) {
     nutrition.nextSessionFuelling = buildNextSessionFuelling(
-      upcomingDays[0],
+      nextSession,
       user?.bodyweightKg ?? null,
       user?.distanceUnit ?? "km",
     );

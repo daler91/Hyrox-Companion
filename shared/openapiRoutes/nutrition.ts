@@ -183,11 +183,11 @@ function registerNutritionComponents(registry: OpenAPIRegistry) {
       .object({
         ...nullableNumbers(...TARGET_KEYS),
         carbDeltaG: z.number().openapi({ description: "Signed carb grams vs the baseline (0 = flat): the sum of the next three" }),
-        baseLoadDeltaG: z.number().openapi({ description: "From the day's own training load" }),
+        baseLoadDeltaG: z.number().openapi({ description: "From the day's own training load, sessions planned for it and not done yet included" }),
         recoveryDeltaG: z.number().openapi({ description: "From recent hard days" }),
         preloadDeltaG: z.number().openapi({ description: "From upcoming big sessions or race week" }),
         proteinDeltaG: z.number().openapi({ description: "Signed protein grams vs the baseline (recovery bump)" }),
-        utss: z.number().openapi({ description: "The day's training load used for scaling; 0 without periodisation" }),
+        utss: z.number().openapi({ description: "The day's training load used for scaling, sessions planned for it and not done yet included; 0 without periodisation" }),
         scaled: z.boolean().openapi({ description: "False for a flat baseline target" }),
         reasonCodes: z.array(z.string()),
         explanation: z.string(),

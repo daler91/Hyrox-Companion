@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { calculateTrainingLoad } from "../trainingLoadService";
 import { makeWorkoutLog } from "../trainingLoadService.testHelpers";
-import { calculateCardioStressScore } from "./stressScores";
+import { calculateCardioStressScore, calculateStrengthStressScore } from "./stressScores";
+import { getTag, normalizeTags } from "./types";
 
 /**
  * C12 (CODEBASE_ANALYSIS_2026-10-03): the cardio intensity factor took average
@@ -92,5 +93,45 @@ describe("calculateCardioStressScore — heart rate only where it reflects effor
     });
     const { dailyLoads } = calculateTrainingLoad([log], [], [], { currentDate, athlete: ATHLETE });
     expect(dailyLoads.find((d) => d.date === currentDate)?.utss).toBe(RATED_HOUR_AT_RPE_8);
+  });
+});
+
+describe("calculateStrengthStressScore: a weight on top of the athlete's own", () => {
+  const tags = normalizeTags([]);
+  const score = (exerciseName: string, weight: number | null, bodyweightKg = 75) =>
+    calculateStrengthStressScore(
+      { exerciseName, reps: 100, weight, weightUnit: "kg" },
+      getTag(tags, exerciseName, "strength"),
+      7,
+      "kg",
+      bodyweightKg,
+    );
+
+  // The weight used to replace the body's share: a 6 kg ball scored 7.0 against
+  // 23.4 with no weight entered, and +10 kg pull-ups half of plain ones.
+  it.each(["wall_balls", "pull_up", "push_up", "walking_lunges", "burpees"])(
+    "%s never scores lower with a weight than without one",
+    (exercise) => {
+      const plain = score(exercise, null);
+      expect(score(exercise, 2)).toBeGreaterThan(plain);
+      // The body's share is 20 kg a rep at 75 kg, so 10 kg more is half as much again.
+      expect(score(exercise, 10)).toBeCloseTo(plain * 1.5, 1);
+      expect(score(exercise, 0)).toBe(plain);
+    },
+  );
+
+  it("leaves a lift loaded by its weight alone where it was", () => {
+    // 100 reps x 100 kg / 100, at RPE 7 (1.18).
+    const tag = getTag(tags, "back_squat", "strength");
+    const modifier =
+      Math.max(0.4, tag.axialLoadModifier) * Math.max(0.6, tag.eccentricRiskModifier);
+    expect(score("back_squat", 100)).toBeCloseTo(100 * 1.18 * modifier, 1);
+    expect(score("back_squat", 100, 100)).toBe(score("back_squat", 100));
+  });
+
+  it("takes the help of an assisted pull-up off instead of adding it", () => {
+    const plain = score("assisted_pull_up", null);
+    expect(score("assisted_pull_up", 30)).toBeCloseTo(plain * 0.6, 1);
+    expect(score("assisted_pull_up", 90)).toBe(0);
   });
 });

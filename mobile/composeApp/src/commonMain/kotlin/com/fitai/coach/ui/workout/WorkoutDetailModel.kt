@@ -13,6 +13,7 @@ import com.fitai.coach.core.exercises.NextTargetStep
 import com.fitai.coach.core.exercises.ProgressionSet
 import com.fitai.coach.core.exercises.generated.EXERCISE_DEFINITIONS
 import com.fitai.coach.core.exercises.isRunningExerciseName
+import com.fitai.coach.core.exercises.previousAtThisLoad
 import com.fitai.coach.core.exercises.suggestNextTarget
 import com.fitai.coach.core.units.KM_TO_MILES
 import com.fitai.coach.core.units.convertWeight
@@ -40,7 +41,7 @@ data class ExerciseHistory(
 /**
  * Splits an exercise's history (newest session first) into its sessions,
  * leaving out the workout being viewed, and works out "last time" and the
- * next target from the two most recent.
+ * next target from the most recent and the one before it at about its load.
  */
 fun exerciseHistory(
     history: List<HistorySet>,
@@ -55,14 +56,14 @@ fun exerciseHistory(
         .values
         .toList()
     val last = sessions.getOrNull(0).orEmpty().sortedBy { it.setNumber }
-    val previous = sessions.getOrNull(1)?.sortedBy { it.setNumber }
+    val earlier = sessions.drop(1).map { session -> session.sortedBy { it.setNumber }.map(::progressionSet) }
     val weightUnit = last.firstNotNullOfOrNull { it.weightUnit } ?: defaultWeightUnit
     val next = last.takeIf { it.isNotEmpty() }?.let {
         suggestNextTarget(
             lastSets = it.map(::progressionSet),
             category = category,
             weightUnit = weightUnit,
-            previousSets = previous?.map(::progressionSet),
+            previousSets = previousAtThisLoad(it.map(::progressionSet), earlier),
             exerciseName = exerciseName,
         )
     }

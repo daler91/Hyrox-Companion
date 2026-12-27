@@ -103,6 +103,21 @@ const MAX_E1RM_GAIN_FRACTION = 0.1;
 // sessions.
 const DELOAD_FRACTION = 0.1;
 
+/**
+ * Two sessions of a lift at loads within this fraction of each other are the
+ * same kind of session. A plan's lighter ones sit well below it: the week's
+ * second exposure of a lift, and every one in a deload week, are at 90% of the
+ * load (server/services/workoutEngine/strength.ts), rounded down to a plate.
+ */
+export const SAME_KIND_OF_LOAD = 0.95;
+
+/**
+ * How many earlier sessions `previousAtThisLoad` looks through: enough to see
+ * past one light day. The "Next" chip only has a lift's last few sessions, so
+ * the plan's adaptation keeps to the same number and the two agree.
+ */
+export const SESSIONS_LOOKED_BACK = 2;
+
 export function epley(weight: number, reps: number): number {
   return weight * (1 + reps / 30);
 }
@@ -153,9 +168,9 @@ function uniformValue(
  * suggestion backs off ~10%, floored to a real plate. Repeat alone was a
  * one-session memory — a stalled athlete got the same failed target forever,
  * because their second miss looked exactly like their first (audit register,
- * nextTarget deload). `previousSets` is the session before last; when it is
- * absent the repeat behaviour is unchanged, so callers without history lose
- * nothing.
+ * nextTarget deload). `previousSets` is the session before last at about the
+ * same load (`previousAtThisLoad`); when it is absent the repeat behaviour is
+ * unchanged, so callers without history lose nothing.
  *
  * Returns null — no suggestion rather than a bad one — when the maths has no
  * footing: non-strength work, missing or varying weight/reps, sets outside
@@ -167,8 +182,9 @@ export function suggestNextTarget(
   args: {
     readonly category: string;
     readonly weightUnit: ProgressionWeightUnit;
-    /** The session before last, for the missed-twice deload. Optional: without
-     *  it a miss repeats, exactly as before this argument existed. */
+    /** The session before last at about this load (`previousAtThisLoad`), for
+     *  the missed-twice deload. Optional: without it a miss repeats, exactly
+     *  as before this argument existed. */
     readonly previousSets?: readonly ProgressionSet[];
     /** The exercise, for its implement's steps. Optional: without it, barbell plates. */
     readonly exerciseName?: string;
@@ -207,6 +223,33 @@ export function suggestNextTarget(
   if (weight <= 0 || reps < EPLEY_MIN_REPS || reps > EPLEY_MAX_REPS) return null;
 
   return progressFrom(lastSets.length, weight, reps, steps);
+}
+
+/** What a session was loaded at: its heaviest prescribed set, or its heaviest set when nothing was prescribed. */
+function sessionLoad(sets: readonly ProgressionSet[]): number {
+  const prescribed = sets.flatMap((set) => set.plannedWeight ?? []);
+  const loads = prescribed.length > 0 ? prescribed : sets.flatMap((set) => set.weight ?? []);
+  return Math.max(0, ...loads);
+}
+
+/**
+ * The last session of the lift at about the load of `lastSets`, out of
+ * `earlier` (newest first): the one a second miss is judged against.
+ *
+ * Not simply the session before. A lift trained twice a week has a heavy day
+ * and a light one, so between two missed heavy days there is a light day done
+ * in full, and comparing with that one never saw the second miss: the load
+ * that had failed twice was handed out a third time.
+ */
+export function previousAtThisLoad<T extends ProgressionSet>(
+  lastSets: readonly T[],
+  earlier: readonly (readonly T[])[],
+): readonly T[] | undefined {
+  const load = sessionLoad(lastSets);
+  return earlier.slice(0, SESSIONS_LOOKED_BACK).find((sets) => {
+    const other = sessionLoad(sets);
+    return Math.min(load, other) >= Math.max(load, other) * SAME_KIND_OF_LOAD;
+  });
 }
 
 /**

@@ -23,6 +23,7 @@
  * a manual link. Matching only ever considers rows with no device activity.
  */
 import { inSequence } from "@shared/inSequence";
+import { estimatePlannedSession } from "@shared/plannedSessionEstimate";
 import {
   type PlanDay,
   planDays,
@@ -30,6 +31,7 @@ import {
   type WorkoutLog,
   workoutLogs,
 } from "@shared/schema";
+import { readWrittenSessionMinutes } from "@shared/sessionTextDuration";
 import type { UnitPreferences } from "@shared/unitConversion";
 import { and, eq } from "drizzle-orm";
 
@@ -37,6 +39,7 @@ import { db } from "../db";
 import { isUniqueViolation } from "../dbErrors";
 import type { logger } from "../logger";
 import { storage } from "../storage";
+import { loadOwnedChildren } from "../storage/recycleBinCapture";
 import { recordingTimingFromStrava, supersedeHealthConnectRecordings } from "./crossProviderDuplicates";
 import {
   attachStravaActivityToLogInTx,
@@ -54,6 +57,7 @@ import {
 } from "./deviceActivityMatcher";
 import { deviceActivitySetRows } from "./deviceActivitySets";
 import type { mapStravaActivityToWorkout } from "./stravaMapper";
+import { sessionMinutes, toEstimateSet } from "./trainingLoad/sessionMinutes";
 
 export type MappedStravaRow = ReturnType<typeof mapStravaActivityToWorkout>;
 
@@ -101,7 +105,10 @@ export function deviceActivityInputFromStrava(
   };
 }
 
-export function candidateFromLog(log: WorkoutLog): MatchCandidate {
+export function candidateFromLog(
+  log: WorkoutLog,
+  estimatedMin: number | null = null,
+): MatchCandidate {
   return {
     kind: "workout_log",
     id: log.id,
@@ -109,12 +116,16 @@ export function candidateFromLog(log: WorkoutLog): MatchCandidate {
     mainWorkout: log.mainWorkout,
     accessory: log.accessory,
     durationMin: log.duration,
+    estimatedMin,
     distanceMeters: log.distanceMeters,
     localStartMinutes: log.timeOfDayMin,
   };
 }
 
-export function candidateFromPlanDay(day: PlanDay): MatchCandidate {
+export function candidateFromPlanDay(
+  day: PlanDay,
+  estimatedMin: number | null = null,
+): MatchCandidate {
   return {
     kind: "plan_day",
     id: day.id,
@@ -122,15 +133,53 @@ export function candidateFromPlanDay(day: PlanDay): MatchCandidate {
     mainWorkout: day.mainWorkout,
     accessory: day.accessory,
     durationMin: day.expectedDurationMin,
+    estimatedMin,
     distanceMeters: null,
     localStartMinutes: day.plannedTimeOfDayMin,
   };
 }
 
-/** Candidate rows for every date in the batch: two queries, not two per activity. */
+/**
+ * How long each row's exercise table, or failing that its text, says the
+ * session takes, by row id. Only for rows with no duration of their own, which
+ * is what the matcher needs an estimate for, and one read of sets and blocks
+ * per kind of row, not per row.
+ */
+async function estimateLengths(
+  logs: readonly WorkoutLog[],
+  days: readonly PlanDay[],
+  distanceUnit: string | undefined,
+): Promise<Map<string, number | null>> {
+  const untimedLogs = logs.filter((log) => !log.duration);
+  const untimedDays = days.filter((day) => !day.expectedDurationMin);
+  const [ofLogs, ofDays] = await Promise.all([
+    loadOwnedChildren(db, "workoutLogId", untimedLogs.map((log) => log.id)),
+    loadOwnedChildren(db, "planDayId", untimedDays.map((day) => day.id)),
+  ]);
+  const estimates = new Map<string, number | null>();
+  for (const log of untimedLogs) {
+    // What was done, not what was planned: 4 km of a planned 10 took 4 km's time.
+    const sets = (ofLogs.setsByOwner.get(log.id) ?? []).map((set) =>
+      toEstimateSet(set, distanceUnit),
+    );
+    estimates.set(log.id, sessionMinutes(log, sets)?.minutes ?? readWrittenSessionMinutes(log));
+  }
+  for (const day of untimedDays) {
+    const { durationMin } = estimatePlannedSession({
+      structureBlocks: (ofDays.blocksByOwner.get(day.id) ?? []).map(({ block }) => block),
+      exerciseSets: ofDays.setsByOwner.get(day.id),
+      distanceUnit,
+    });
+    estimates.set(day.id, durationMin ?? readWrittenSessionMinutes(day));
+  }
+  return estimates;
+}
+
+/** Candidate rows for every date in the batch: a fixed number of queries, not some per activity. */
 export async function loadMatchCandidates(
   userId: string,
   dates: readonly string[],
+  distanceUnit?: string,
 ): Promise<{
   byDate: Map<string, MatchCandidate[]>;
   logs: Map<string, WorkoutLog>;
@@ -140,14 +189,18 @@ export async function loadMatchCandidates(
     storage.workouts.listDeviceUnlinkedLogsForDates(userId, dates),
     storage.plans.listOpenPlanDaysForDates(userId, dates),
   ]);
+  const estimates = await estimateLengths(logs, days, distanceUnit);
   const byDate = new Map<string, MatchCandidate[]>();
   const push = (date: string, c: MatchCandidate) => {
     const list = byDate.get(date) ?? [];
     list.push(c);
     byDate.set(date, list);
   };
-  for (const log of logs) push(log.date, candidateFromLog(log));
-  for (const day of days) if (day.scheduledDate) push(day.scheduledDate, candidateFromPlanDay(day));
+  for (const log of logs) push(log.date, candidateFromLog(log, estimates.get(log.id)));
+  for (const day of days) {
+    if (!day.scheduledDate) continue;
+    push(day.scheduledDate, candidateFromPlanDay(day, estimates.get(day.id)));
+  }
   // ⚡ Bolt Optimization: Replaced new Map(array.map(...)) with a loop to prevent intermediate array allocations.
   const logsMap = new Map<string, typeof logs[0]>();
   for (const l of logs) logsMap.set(l.id, l);
@@ -351,7 +404,11 @@ export async function reconcileStravaActivities(
   if (items.length === 0) return counts;
 
   const dates = Array.from(new Set(items.map((i) => i.row.date)));
-  const candidates = await loadMatchCandidates(userId, dates);
+  const candidates = await loadMatchCandidates(
+    userId,
+    dates,
+    preferences.distanceUnit ?? undefined,
+  );
   const planned = planDeviceActivityMatches(
     items.map((i) => deviceActivityInputFromStrava(i.activity)),
     candidates.byDate,

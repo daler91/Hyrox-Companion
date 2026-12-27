@@ -33,6 +33,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   notExists,
   notInArray,
   or,
@@ -972,10 +973,15 @@ export class TimelineStorage {
   }
 
   /**
-   * Fetch only upcoming planned workouts directly from DB with LIMIT.
+   * Fetch only upcoming planned workouts directly from DB, the next `limit` of
+   * them, or all of them dated up to `through`.
    * Avoids loading the full timeline for AI suggestions.
    */
-  async getUpcomingPlannedDays(userId: string, limit: number): Promise<UpcomingPlannedDay[]> {
+  async getUpcomingPlannedDays(
+    userId: string,
+    limit?: number,
+    through?: string,
+  ): Promise<UpcomingPlannedDay[]> {
     const today = await resolveUserToday(userId);
     // Relational query: resolve user's plans first, then pull matching days
     // filtered by plan IDs. Same pattern as fetchScheduledDays.
@@ -998,6 +1004,7 @@ export class TimelineStorage {
         planScope,
         isNotNull(planDays.scheduledDate),
         gte(planDays.scheduledDate, today),
+        through === undefined ? undefined : lte(planDays.scheduledDate, through),
         // Exclude already-completed/skipped/missed days
         notInArray(planDays.status, ["completed", "skipped", "missed"]),
       ),

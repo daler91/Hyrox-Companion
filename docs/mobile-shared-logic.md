@@ -67,8 +67,8 @@ How it was checked:
 | `nutritionScaling` | 170 | port | `scaleNutrition`, `roundMacros`, `totalNutrition`, `emptyTotals`, `addInto`, `KCAL_PER_G*` | The food log works offline from Room. The quantity-edit preview must equal what the server stores (audit M22) |
 | `mealFuelling` | 757 | port | `mergeMealOverride` only | The meal-target editor previews the merged figures as the athlete types. The server's `applyMealTargetOverrides` uses the same function |
 | `sessionFuellingTargets` | 126 | port | `computeSessionFuellingTarget` | The fuelling panel recomputes on every duration or RPE stepper tap. The server returns the same calculation from `/session-fuelling/{workoutId}` |
-| `nutritionTargets` | 756 | port | `calculateNutritionTarget`, `defaultPeriodizationConfig`, `nextPeriodizationSettings`, `carryPeriodizationForward` | The targets editor fills its goals from the profile and saves the periodisation columns the web saves; onboarding's fuelling step suggests targets from the same function. The server stores whatever it is sent, so both clients must compute the same version; a port pinned by fixtures does that without a server change |
-| `progression` | 304 | port | `suggestNextTarget`, `unmetPrescription`, `epley` | The "Next" chip appears while logging, often offline at the gym. It must equal the target the workout engine writes into the plan |
+| `nutritionTargets` | 807 | port | `calculateNutritionTarget`, `defaultPeriodizationConfig`, `usesAssumedReference`, `nextPeriodizationSettings`, `carryPeriodizationForward` | The targets editor fills its goals from the profile and saves the periodisation columns the web saves; onboarding's fuelling step suggests targets from the same function. The server stores whatever it is sent, so both clients must compute the same version; a port pinned by fixtures does that without a server change |
+| `progression` | 357 | port | `suggestNextTarget`, `previousAtThisLoad`, `unmetPrescription`, `epley` | The "Next" chip appears while logging, often offline at the gym. It must equal the target the workout engine writes into the plan |
 | `exerciseEquipment` | 176 | port (dependency) | `implementFor`, `loadIncrement` | The client imports it only in a test, but `progression` needs it at runtime |
 | `planPhase` | 141 | port | `computeCurrentWeek`, `computePlanPhase`, `PLAN_PHASE_ORDER` | "Week 6 of 12 · Build" depends on the device's today, so it must work offline. The coach's prompts use the same function |
 | `notifyHours` | 75 | port | `resolveNotifyHour`, `fallbackNotifyHour`, `isValidNotifyHour`, `DEFAULT_NOTIFY_HOUR`, `BRIEF_TOMORROW_FROM_HOUR`, `NOTIFY_HOUR_FIELD` | Settings copy changes as the athlete picks an hour, and it must agree with the email scheduler |
@@ -79,7 +79,7 @@ How it was checked:
 | `bodySystemLoad` | 163 | api | `GET /api/v1/training-overview`: `bodySystemLoad.divergence` | The server already builds the sentence for the AI analysis. Labels are render. **Shipped** (field 5) |
 | `coachNotes` | 149 | api | `GET /api/v1/timeline`: parsed `coachNotes` | It parses a format the server writes, and its regexes depend on JS `\s` semantics. **Shipped** (field 6) |
 | `deviceSportTypes` | 178 | api | `GET /api/v1/timeline`, `GET /api/v1/workouts/{id}`: `avgCadenceUnit` | The server owns the provider sport list, which the Health Connect import reads too (`server/services/healthConnectMapper.ts`). **Shipped** (field 7) |
-| `planDayKind` | 46 | api | `GET /api/v1/timeline`: `dayKind` | The server already runs `isRestLikePlanDay`. **Shipped** (field 8) |
+| `planDayKind` | 67 | api | `GET /api/v1/timeline`: `dayKind` | The server already runs `isRestLikePlanDay`. **Shipped** (field 8) |
 | `raceDay` | 10 | api | The same `dayKind` field | The server writes the race-day marker and already tests for it. **Shipped** (field 8) |
 | `ratio` | 76 | api | `GET /api/v1/training-overview/summary`: `completionRate` | The Coach panel's rate is computed on the client, and the server computes a different one for the coach. **Not added** (field 9): the app counts the rate from its own timeline, in `ui/coach/CoachStats.kt` |
 | `nutritionRange` | 29 | api | `GET /api/v1/nutrition/summary-range` clamps the range instead of rejecting it | The constant existed only so the client could narrow its own request. The response already echoes `from` and `to`. **Shipped** (field 10): the module now also holds `clampNutritionRange`, which the route and the web both call |
@@ -111,8 +111,8 @@ All in `mobile/core/src/commonMain/kotlin/com/fitai/coach/core/`, pure common Ko
 | `planPhase` | `plans` | `planPhase.*` (270) |
 | `notifyHours` | `notifications` | `notifyHours.*` (222) |
 | `nutritionScaling`, `mealFuelling.mergeMealOverride`, `sessionFuellingTargets` | `nutrition` | 8 suites (1,035) |
-| `nutritionTargets` (4 functions) | `nutrition` | `nutritionTargets.*` (501), three suites; `carryPeriodizationForward` has no suite, `CarryPeriodizationTest` covers it |
-| `progression`, `exerciseEquipment`, `schema/exercises` | `exercises` | 8 suites (5,158) |
+| `nutritionTargets` (5 functions) | `nutrition` | `nutritionTargets.*` (949), three suites; `usesAssumedReference` is covered by `nextPeriodizationSettings`'s, and `carryPeriodizationForward` has no suite, `CarryPeriodizationTest` covers it |
+| `progression`, `exerciseEquipment`, `schema/exercises` | `exercises` | 9 suites (5,170) |
 | `schema/structureLint` | `structure` | `structureLint.lintWorkoutStructure` (184) |
 | `schema/micros` | `nutrition` | `micros.constants` (1) |
 | JS number and string semantics the ports share | `js` | `js.*` |
@@ -432,7 +432,8 @@ and this port can wait. The panel and the chip are in the app (`ui/fuelling/Fuel
 ### `shared/nutritionTargets.ts`
 
 **Functions:** `calculateNutritionTarget` (with `calculateBmr`), `defaultPeriodizationConfig`,
-`nextPeriodizationSettings` and `carryPeriodizationForward`, which calls
+`nextPeriodizationSettings` (with `usesAssumedReference`, which the editor also asks to say that a
+save will calibrate the target) and `carryPeriodizationForward`, which calls
 `nextPeriodizationSettings` with the current version's own choices (onboarding's fuelling step
 saves with it). Not `effectiveTarget*`: the server applies load scaling and returns
 the day's effective target in the summary.
@@ -452,14 +453,16 @@ Boolean, `referenceMeasured`, in Kotlin; the fixture test maps it back.
 - Fractional profiles, for rounding and JS number formatting in the explanation.
 - Carb baselines from 0 to 512.25 against typical loads null, 0, negative, below and at the
   25 UTSS floor, and above it.
-- Seven saved versions (none, flat, calibrated, half-filled, no carb baseline, a 0 g baseline)
-  against every choice of carb goal, load scaling and adaptivity.
+- Eleven saved versions (none, flat, calibrated, half-filled, no carb baseline, a 0 g baseline, and
+  scaled from the assumed reference: as saved, with re-based rates, and with a slope or a pre-load of
+  its own) against every choice of carb goal, load scaling and adaptivity, with a typical load and
+  without.
 
 ### `shared/progression.ts` and `shared/exerciseEquipment.ts`
 
 **Functions:**
 
-- From `progression`: `suggestNextTarget`, `unmetPrescription` and `epley`, with the private
+- From `progression`: `suggestNextTarget`, `previousAtThisLoad`, `unmetPrescription` and `epley`, with the private
   `weightSteps`, `stepsToTry`, `uniformValue`, `roundWeight`, `deloadFrom`, `progressFrom` and their
   constants. `EPLEY_MIN_REPS` and `EPLEY_MAX_REPS` (2 and 10) are exported too, for the web's
   Personal Records note. `epleyLoad` serves only the server's workout engine.
@@ -501,6 +504,8 @@ Boolean, `referenceMeasured`, in Kotlin; the fixture test maps it back.
   - Planned 5 @ 100 ×3, actual `[5,5,4]`: repeat.
   - The same, with `previousSets` also missed at 5 @ 100: deload to 90, amount 10.
   - `previousSets` missed at 5 @ 97.5: repeat.
+  - A light day between two missed heavy ones: `previousAtThisLoad` looks past it, at most two
+    sessions back, so the second miss still deloads.
   - A 20 kg kettlebell missed twice: 16.
   - A 1 kg dumbbell missed twice: no step above 0, so repeat.
   - A prescription that varies set to set: falls through to the uniform check.
@@ -808,7 +813,7 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Importing files:** `components/timeline/timeline-workout-card/FuellingTargetChip.tsx`,
     `components/workout-detail/FuellingPlanPanel.tsx`.
   - **Exports used:** `computeSessionFuellingTarget`.
-- **`progression`.** 304 lines. The server uses it in
+- **`progression`.** 357 lines. The server uses it in
   `server/services/workoutEngine/adaptation.ts`, `server/services/workoutEngine/adaptationWorking.ts`
   and `server/services/workoutEngine/loadMath.ts`.
   - **Client use:** the "Next" chip.
@@ -890,7 +895,7 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Importing files:** `components/onboarding/FuellingStep.tsx`, `hooks/onboardingProfile.ts`,
     `hooks/useOnboardingWizard.ts`, `pages/nutrition/TargetsDialog.tsx`.
   - **Exports used:** `calculateNutritionTarget`, `carryPeriodizationForward`,
-    `nextPeriodizationSettings`, and types.
+    `nextPeriodizationSettings`, `usesAssumedReference`, and types.
   - **Now a port:** the app's targets editor needs the same three numbers the web computes, so
     they are ported rather than moved to the server. See `shared/nutritionTargets.ts` above.
 - **`maf`.** 224 lines. The server uses it in `server/storage/users.ts`,
@@ -929,10 +934,13 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Importing files:** `components/timeline/timeline-workout-card/WorkoutStravaStats.tsx`,
     `components/workout-detail/shared/WorkoutSummaryHeader.tsx`.
   - **Exports used:** `cadenceUnitFor`.
-- **`planDayKind`.** 46 lines. The server uses it in 3 files.
-  - **Client use:** the rest-day card.
-  - **Importing files:** `components/timeline/timeline-workout-card/TimelineWorkoutCard.tsx`.
-  - **Exports used:** `isRestLikePlanDay`.
+- **`planDayKind`.** 67 lines. The server uses it in 8 files.
+  - **Client use:** the rest-day card, and leaving rest days out of the fuelling surfaces and the coach
+    panel's counts.
+  - **Importing files:** `components/timeline/timeline-workout-card/FuellingTargetChip.tsx`,
+    `components/timeline/timeline-workout-card/TimelineWorkoutCard.tsx`,
+    `components/workout-detail/FuellingPlanPanel.tsx`, `lib/statsUtils.ts`.
+  - **Exports used:** `isRestDayEntry`.
 - **`raceDay`.** 10 lines. The server uses it in 3 files.
   - **Client use:** the race-day card.
   - **Importing files:** `components/timeline/timeline-workout-card/utils.tsx`.

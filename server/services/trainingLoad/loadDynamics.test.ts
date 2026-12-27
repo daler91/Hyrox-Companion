@@ -81,3 +81,79 @@ describe("applyLoadDynamics — the first logged day does not dominate the basel
     }
   });
 });
+
+/** `weeks` identical weeks of steady days from FIRST_DAY, training on `offsets` of each. */
+function steadyWeeks(offsets: readonly number[], weeks: number): WorkoutLog[] {
+  return Array.from({ length: weeks }, (_, week) =>
+    offsets.map((offset) => steadyLog(addDays(FIRST_DAY, week * 7 + offset))),
+  ).flat();
+}
+
+describe("resolveAcwrZone: the normal weekly rhythm is not undertraining", () => {
+  // The rest days of an ordinary week used to sink the ratio on their own: five
+  // days in a row then two off closed at 0.75, three days a week at 0.77.
+  it.each([
+    { name: "five days then two off", offsets: [0, 1, 2, 3, 4] },
+    { name: "three days a week", offsets: [0, 2, 4] },
+    { name: "two days a week", offsets: [1, 4] },
+  ])("$name reads as steady every day", ({ offsets }) => {
+    const days = 12 * 7;
+    const zones = gatedZones(steadyWeeks(offsets, 12), days);
+    expect(zones).toHaveLength(days - 13);
+    expect(zones.filter(({ zone }) => zone === "undertraining")).toEqual([]);
+  });
+
+  it("still flags a missed week, and a week well under the usual one", () => {
+    const steady = steadyWeeks([0, 1, 2, 3, 4], 8);
+    const start = 8 * 7;
+    expect(gatedZones(steady, start + 7).at(-1)?.zone).toBe("undertraining");
+    const light = [0, 2].map((offset) => steadyLog(addDays(FIRST_DAY, start + offset)));
+    expect(gatedZones([...steady, ...light], start + 7).at(-1)?.zone).toBe("undertraining");
+  });
+
+  it("does not wait for the week before flagging a spike", () => {
+    const spike = makeWorkoutLog({
+      id: "spike",
+      date: addDays(FIRST_DAY, 56),
+      duration: minutes(180),
+      rpe: 9,
+    });
+    expect(gatedZones([...steadyWeeks([0, 1, 2, 3, 4], 8), spike], 57).at(-1)?.zone).toBe("danger");
+  });
+});
+
+describe("the overview before today's session is logged", () => {
+  const logs = steadyWeeks([0, 1, 2, 3, 4], 8);
+  const at = (day: number, extra: WorkoutLog[] = []) =>
+    calculateTrainingLoad([...logs, ...extra], [], [], {
+      currentDate: addDays(FIRST_DAY, day),
+    }).overview;
+  const state = ({ acwr, zone, tsb, monotony, strain, acuteAvg }: ReturnType<typeof at>) => ({
+    acwr,
+    zone,
+    tsb,
+    monotony,
+    strain,
+    acuteAvg,
+  });
+
+  it("holds yesterday's closing values: today is not a rest day yet", () => {
+    // Day 57 is the first of a new week; day 56 closed the last one.
+    const morning = at(56);
+    const lastNight = calculateTrainingLoad(logs, [], [], {
+      currentDate: addDays(FIRST_DAY, 55),
+    }).dailyLoads.at(-1);
+    expect(morning).toMatchObject({ currentUtss: 0, acwr: lastNight?.acwr, tsb: lastNight?.tsb });
+    // The chart ends where the card above it stands.
+    expect(morning.trend.at(-1)).toMatchObject({ utss: 0, acwr: morning.acwr, tsb: morning.tsb });
+  });
+
+  it("moves to today as soon as something is logged", () => {
+    const today = steadyLog(addDays(FIRST_DAY, 56));
+    const evening = at(56, [today]);
+    expect(evening.currentUtss).toBe(79.2);
+    expect(evening.acwr).toBeGreaterThan(at(56).acwr ?? 0);
+    // Next morning still reads it.
+    expect(state(at(57, [today]))).toEqual(state(evening));
+  });
+});

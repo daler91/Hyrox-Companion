@@ -99,7 +99,25 @@ const stored = (fields: Partial<StoredPeriodization>): StoredPeriodization => ({
   ...fields,
 });
 
-/** Saved versions: none, flat, calibrated, half-filled, and without a carb baseline. */
+/** Scaled from the assumed reference, with its defaults for 300 g and `fields` over them. */
+const assumed = (fields: Partial<StoredPeriodization>): StoredPeriodization =>
+  stored({
+    periodizationEnabled: true,
+    referenceUtss: 50,
+    carbGramsPerUtss: 3,
+    recoveryEnabled: true,
+    recoveryProteinBumpFrac: 0.15,
+    preloadCarbGramsPerUtss: 1.5,
+    preloadDaysAhead: 1,
+    phaseAware: true,
+    maxCarbDeltaG: 225,
+    ...fields,
+  });
+
+/**
+ * Saved versions: none, flat, calibrated, half-filled, without a carb baseline, and scaled from
+ * the assumed reference (as saved, after a re-base rounded its rates, and with rates of its own).
+ */
 const CURRENTS: (StoredPeriodization | null)[] = [
   null,
   stored({}),
@@ -136,6 +154,10 @@ const CURRENTS: (StoredPeriodization | null)[] = [
     carbGramsPerUtss: 3,
     maxCarbDeltaG: 100,
   }),
+  assumed({}),
+  assumed({ carbGramsPerUtss: 3.1, preloadCarbGramsPerUtss: 1.4 }),
+  assumed({ carbGramsPerUtss: 2.37 }),
+  assumed({ preloadCarbGramsPerUtss: 4 }),
 ];
 
 const choice = (
@@ -167,12 +189,14 @@ interface NextInput {
   recentAvgDailyUtss: number | null;
 }
 
-/** Every saved version against every choice; with no training history only the defaults change. */
+/** Every saved version against every choice, with training history and without. */
 const NEXT: NextInput[] = [
   ...CURRENTS.flatMap((current) =>
     CHOICES.map((c) => ({ current, choice: c, recentAvgDailyUtss: 37.25 })),
   ),
-  ...CHOICES.map((c) => ({ current: null, choice: c, recentAvgDailyUtss: null })),
+  ...CURRENTS.flatMap((current) =>
+    CHOICES.map((c) => ({ current, choice: c, recentAvgDailyUtss: null })),
+  ),
 ];
 
 export const nutritionTargetsSuites = [

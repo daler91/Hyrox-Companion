@@ -15,6 +15,7 @@
 
 import { type AbsenceRange, isDateExcused, isExcusedFromMissed } from "@shared/absence";
 import { isIsoCalendarDate } from "@shared/dateUtils";
+import { isRestLikePlanDay } from "@shared/planDayKind";
 import type {
   PersonalRecord,
   PersonalRecordMetric,
@@ -63,6 +64,17 @@ export function resolveReviewWeek(
   const { current, previous } = getLocalMondayWeekBoundaries(now, tz);
   const week = requestedWeek ? getWeekRangeForDate(requestedWeek) : previous;
   return { week, isCurrentWeek: week.weekStart === current.weekStart };
+}
+
+/**
+ * The week's plan days that are sessions. A rest day is stored as a plan day
+ * like any other and swept to `missed` when nobody ticks it off, so counting
+ * it told an athlete who did every session "5/7, 2 missed" and listed "Rest"
+ * among what they had not done. The email's counts leave it out the same way
+ * (getWeeklyStats).
+ */
+function sessionDays(planDays: PlanDayRow[]): PlanDayRow[] {
+  return planDays.filter((day) => !isRestLikePlanDay(day.focus, day.mainWorkout));
 }
 
 /**
@@ -318,7 +330,7 @@ export async function buildWeeklyReview(
   const { week, isCurrentWeek } = resolveReviewWeek(now, tz, options.week);
   const prior = getWeekRangeForDate(addDaysLocal(week.weekStart, -7));
 
-  const [logs, planDays, priorLogs, priorPlanDays, prSets, annotations, intents] = await Promise.all([
+  const [logs, weekPlanDays, priorLogs, priorWeekPlanDays, prSets, annotations, intents] = await Promise.all([
     storage.analytics.getWorkoutLogsByDateRange(userId, week.weekStart, week.weekEnd, { onlyTraining: true }),
     storage.analytics.getPlanDaysByDateRange(userId, week.weekStart, week.weekEnd),
     storage.analytics.getWorkoutLogsByDateRange(userId, prior.weekStart, prior.weekEnd, { onlyTraining: true }),
@@ -329,6 +341,9 @@ export async function buildWeeklyReview(
     // to show back.
     storage.weeklyReviews.getIntents(userId, [week.weekStart, prior.weekStart]),
   ]);
+
+  const planDays = sessionDays(weekPlanDays);
+  const priorPlanDays = sessionDays(priorWeekPlanDays);
 
   // The athlete's own calendar date. Only days already in the past can be
   // excused (a booked absence next week has excused nothing yet), and for the

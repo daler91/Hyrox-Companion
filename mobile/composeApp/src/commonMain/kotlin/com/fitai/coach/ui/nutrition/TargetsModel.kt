@@ -5,6 +5,7 @@ import com.fitai.coach.core.api.generated.NutritionTarget
 import com.fitai.coach.core.api.generated.PreferencesResponse
 import com.fitai.coach.core.data.MacroTargets
 import com.fitai.coach.core.data.Meal
+import com.fitai.coach.core.data.storedPeriodization
 import com.fitai.coach.core.js.jsNumberToString
 import com.fitai.coach.core.nutrition.ActivityLevel
 import com.fitai.coach.core.nutrition.BmrSex
@@ -14,6 +15,7 @@ import com.fitai.coach.core.nutrition.MergedMealOverride
 import com.fitai.coach.core.nutrition.NutritionTargetInput
 import com.fitai.coach.core.nutrition.WeightGoalDirection
 import com.fitai.coach.core.nutrition.mergeMealOverride
+import com.fitai.coach.core.nutrition.usesAssumedReference
 
 /** Four typed goals: calories, protein, carbs, fat, as strings (macroTargetForm.tsx). */
 data class MacroFields(val calories: String = "", val protein: String = "", val carb: String = "", val fat: String = "") {
@@ -61,6 +63,10 @@ data class TargetsSheetState(
 
     /** Load scaling is on but starts from a typical load, not the athlete's own. */
     val referenceAssumed: Boolean get() = periodize && (typicalLoad == null || typicalLoad <= 0)
+
+    /** The saved version was scaled from an assumed load, and there is a measured one now: a save calibrates it. */
+    val willCalibrate: Boolean
+        get() = periodize && !referenceAssumed && usesAssumedReference(current?.storedPeriodization())
 }
 
 /** The sheet on the saved version, or a new one (adaptive on by default). */

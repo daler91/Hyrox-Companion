@@ -1,6 +1,15 @@
 import { LOAD_GOVERNOR_CUE_PREFIX } from "@shared/coachNotes";
 import { dayDiff as daysBetween, toIsoDateUtc } from "@shared/dateUtils";
+import { GENERIC_RUN_PACE_SEC_PER_M, PACE_SEC_PER_M } from "@shared/plannedSessionEstimate";
 import type { InsertExerciseSet, TrainingLoadOverview, WorkoutSuggestion } from "@shared/schema";
+import { readWrittenSessionMinutes } from "@shared/sessionTextDuration";
+import {
+  displayDistanceToStored,
+  formatDistanceFromMeters,
+  stampForPreferences,
+  storedDistanceToMetersStamped,
+  type UnitPreferences,
+} from "@shared/unitConversion";
 import { minutes, minutesOrAbsent } from "@shared/units";
 
 import {
@@ -8,6 +17,7 @@ import {
   type PromptExerciseForLoad,
   type UpcomingWorkoutForLoad,
 } from "./trainingLoadService";
+import { liftKey } from "./workoutEngine/loadMath";
 
 // Re-export the suggestion type so consumers can import it alongside the builder.
 export type { LoadGovernorSuggestion } from "./trainingLoadService";
@@ -17,20 +27,47 @@ export type { LoadGovernorSuggestion } from "./trainingLoadService";
 // trainingLoadService.ts (review L5) so the core load *calculation* and the
 // *suggestion* generation live in focused, separately-testable modules.
 
+// Words that say what a session is not ("avoid hills", "not to failure") or
+// use a session word for something else ("rest intervals", "track your RPE").
+const NOT_THE_SESSION =
+  /\b(?:(?:no|not|avoid(?:ing)?|without|skip)\b[^.,;\n]*|rest(?:ing)? intervals?\b|keep track\b|track your\b)/g;
+
 function workoutText(workout: UpcomingWorkoutForLoad): string {
-  return [workout.focus, workout.mainWorkout, workout.accessory ?? "", workout.notes ?? ""].join(" ").toLowerCase();
+  return [workout.focus, workout.mainWorkout, workout.accessory ?? "", workout.notes ?? ""]
+    .join("\n")
+    .toLowerCase()
+    .replaceAll(NOT_THE_SESSION, " ");
 }
 
 function hasExercise(workout: UpcomingWorkoutForLoad, names: ReadonlySet<string>): boolean {
   return Boolean(workout.exerciseDetails?.some((exercise) => names.has(exercise.exerciseName)));
 }
 
-function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
-  return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "running")) || /\brun|sprint|track|tempo|threshold|hill\b/.test(workoutText(workout));
+/** Says the work is a run. A race simulation is runs between stations. */
+const RUN_WORDS =
+  /\b(?:runs?|running|jogs?|jogging|sprint(?:s|ing)?|track|fartleks?|simulations?)\b/;
+/** Hard work in any sport: a run only when the text names no other. */
+const INTENSITY_WORDS = [
+  /\b(?:sprint(?:s|ing)?|intervals?|track|hills?|threshold|tempo|fartleks?|simulations?)\b/,
+  /\b(?:vo2|vo2\s?max|zone\s*[45]|z[45]|race[\s-]pace)\b/,
+];
+const OTHER_WORK_WORDS = [
+  /\b(?:ski(?:erg)?|row(?:s|er|ing)?|swim(?:s|ming)?|erg|elliptical)\b/,
+  /\b(?:(?:air|watt)?bik(?:e|es|ing)|cycl(?:e|es|ing)|rid(?:e|es|ing))\b/,
+  /\b(?:sleds?|squats?|deadlifts?|lunges?|press(?:es)?|strength)\b/,
+];
+const STRENGTH_WORDS = /\b(?:squats?|deadlifts?|lunges?|leg press(?:es)?|sleds?|strength)\b/;
+const HIGH_TAX_WORDS =
+  /\b(?:(?:heavy|max|1rm|failure|amraps?|high[-\s]?volume|hard|threshold)\b|90\s?%)/;
+const BRAKING_WORDS = /\b(?:downhills?|long runs?|road runs?|hard descents?)\b/;
+
+function namesAny(text: string, words: readonly RegExp[]): boolean {
+  return words.some((pattern) => pattern.test(text));
 }
 
 function isStrengthWorkout(workout: UpcomingWorkoutForLoad): boolean {
-  return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "strength")) || /\b(squat|deadlift|lunge|leg press|sled|strength)\b/.test(workoutText(workout));
+  return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "strength")) ||
+    STRENGTH_WORDS.test(workoutText(workout));
 }
 
 // ⚡ Bolt Performance Optimization: these exercise-name lists are matched against
@@ -65,56 +102,163 @@ const PLYO_OR_SPEED_EXERCISES = new Set(["box_jumps", "burpee_broad_jump", "jump
 
 function isHighTaxStrengthWorkout(workout: UpcomingWorkoutForLoad): boolean {
   return isStrengthWorkout(workout) &&
-    (hasExercise(workout, HIGH_TAX_STRENGTH_EXERCISES) ||
-      /\b(heavy|max|1rm|90%|failure|amrap|high[-\s]?volume|hard|threshold)\b/.test(workoutText(workout)));
+    (hasExercise(workout, HIGH_TAX_STRENGTH_EXERCISES) || HIGH_TAX_WORDS.test(workoutText(workout)));
 }
 
+/** The day's text as its separate pieces: "squats 5 x 5, then a tempo run" is two. */
+function textParts(workout: UpcomingWorkoutForLoad): string[] {
+  return workoutText(workout).split(/[.,;\n+&]|\bthen\b/);
+}
+
+/**
+ * A hard or a braking run written beside a table that holds none, which the
+ * parse can miss. It has to be named outright, in the workout and not the notes:
+ * a warm-up jog, squats at "tempo 3-1-1" or "fresh for tomorrow's intervals"
+ * would otherwise swap the squats for a recovery run.
+ */
+function namesUntabledRun(workout: UpcomingWorkoutForLoad): boolean {
+  return textParts({ ...workout, notes: undefined }).some(
+    (part) =>
+      RUN_WORDS.test(part) && (namesAny(part, INTENSITY_WORDS) || BRAKING_WORDS.test(part)),
+  );
+}
+
+/**
+ * A day with an exercise table is a running day when the table holds a run, its
+ * title says so, or its text names a hard one the table is missing. A day of text
+ * alone is one when it names a run, or names hard work and no other kind of
+ * training ("3 x 8 min at threshold").
+ */
+function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
+  const details = workout.exerciseDetails ?? [];
+  if (
+    details.some((exercise) => exercise.category === "running") ||
+    hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) ||
+    hasExercise(workout, BRAKING_RUN_EXERCISES)
+  ) {
+    return true;
+  }
+  if (details.length > 0) {
+    return RUN_WORDS.test(workout.focus.toLowerCase()) || namesUntabledRun(workout);
+  }
+  const text = workoutText(workout);
+  return (
+    RUN_WORDS.test(text) || (namesAny(text, INTENSITY_WORDS) && !namesAny(text, OTHER_WORK_WORDS))
+  );
+}
+
+/** Hard work of any kind, which is what the overall-load (ACWR) rules act on. */
+function isHighIntensity(workout: UpcomingWorkoutForLoad): boolean {
+  return (
+    hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) ||
+    namesAny(workoutText(workout), INTENSITY_WORDS)
+  );
+}
+
+/**
+ * Hard RUNNING, which is what the hamstring, quad and Achilles rules act on. The
+ * hard words have to be about the run: read over the whole text, "SkiErg
+ * Threshold" and "Tempo back squat" were hard runs, and protecting the Achilles
+ * turned them into one the day had not asked for.
+ */
 function isHighIntensityRun(workout: UpcomingWorkoutForLoad): boolean {
-  return hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) ||
-    /\b(sprint|interval|track|hill|threshold|tempo|zone\s*[45]|z[45]|race pace)\b/.test(workoutText(workout));
+  if (hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES)) return true;
+  if (!isRunningWorkout(workout)) return false;
+  return textParts(workout).some(
+    (part) =>
+      namesAny(part, INTENSITY_WORDS) &&
+      (RUN_WORDS.test(part) || !namesAny(part, OTHER_WORK_WORDS)),
+  );
 }
 
 function isBrakingRun(workout: UpcomingWorkoutForLoad): boolean {
-  return hasExercise(workout, BRAKING_RUN_EXERCISES) || /\b(downhill|long run|road run|hard descent)\b/.test(workoutText(workout));
+  return hasExercise(workout, BRAKING_RUN_EXERCISES) || BRAKING_WORDS.test(workoutText(workout));
 }
 
 function isPlyoOrSpeed(workout: UpcomingWorkoutForLoad): boolean {
   return isHighIntensityRun(workout) || hasExercise(workout, PLYO_OR_SPEED_EXERCISES);
 }
 
-function firstRunExercise(workout: UpcomingWorkoutForLoad): PromptExerciseForLoad | undefined {
-  return workout.exerciseDetails?.find((exercise) => exercise.category === "running");
-}
-
 /**
  * Minutes of easy running to prescribe when the day being downshifted has no
- * run of its own to borrow a distance from. `exercise_sets.time` is MINUTES
+ * run of its own to take a length from. `exercise_sets.time` is MINUTES
  * (docs/adr-units.md).
  */
 const SYNTHESIZED_RECOVERY_RUN_MINUTES = 30;
+
+/**
+ * Less easy running than this is not a session. Eight 100 m sprints beside the
+ * squats are 800 m, so such a day gets the run a day without one does.
+ */
+const MIN_RECOVERY_RUN_MINUTES = 10;
 
 // Stamped on every row the governor writes, so a later pass can tell its own
 // downshift apart from the athlete's prescription.
 const RECOVERY_ROW_NOTE = "Load governor downshift: flat, low-intensity aerobic session.";
 const REDUCED_ROW_NOTE = "Load governor: reduced volume.";
 
+/** How much easy running a downshifted day asks for: a distance or a time, never both. */
+type RecoveryRunLength = { readonly meters: number } | { readonly minutes: number };
+
+function recoveryRunMinutes(meters: number): number {
+  return (meters * (PACE_SEC_PER_M.recovery_run ?? GENERIC_RUN_PACE_SEC_PER_M)) / 60;
+}
+
 /**
- * Replace the day's rows with a single easy aerobic run.
+ * The running the day already prescribes, all of it: 6 x 800 m is six rows and
+ * 4.8 km, and taking the first row alone made it an 800 m recovery run.
  *
- * Neither field is allowed to dictate PACE, which is the whole point of a
- * downshift. Two cases:
- *
- *   - the day already contains a run: keep its DISTANCE and drop its TIME.
- *     Copying both prescribed the exact pace the downshift exists to slow — a
- *     5 km tempo in 22 minutes came back as a "recovery run" of 5 km in 22
- *     minutes (audit M24).
- *   - the day has no run at all (a pure strength session being locked out by
- *     ACWR danger): synthesize a TIME-ONLY easy run. Time without a distance
- *     sets duration, not speed. This used to emit a row with neither, so the
- *     athlete lost their squats and received a blank prescription in return.
+ * Distances when every row has one, through each row's own unit stamp. Rows
+ * with only a time (a 40-minute tempo) make it a time, with any distances
+ * beside them counted at recovery pace. A day with no table is read from its text.
  */
-function buildEasyRunRows(planDayId: string, workout: UpcomingWorkoutForLoad): InsertExerciseSet[] {
-  const run = firstRunExercise(workout);
+function plannedRunLength(
+  workout: UpcomingWorkoutForLoad,
+  preferences: UnitPreferences,
+): RecoveryRunLength | null {
+  const details = workout.exerciseDetails ?? [];
+  if (details.length === 0) {
+    const written = isRunningWorkout(workout) ? readWrittenSessionMinutes(workout) : null;
+    return written == null ? null : { minutes: written };
+  }
+  let meters = 0;
+  let timedMinutes = 0;
+  for (const run of details) {
+    if (run.category !== "running") continue;
+    if (run.distance) meters += storedDistanceToMetersStamped(run.distance, run, preferences);
+    else timedMinutes += run.time ?? 0;
+  }
+  if (timedMinutes > 0) return { minutes: Math.round(timedMinutes + recoveryRunMinutes(meters)) };
+  return meters > 0 ? { meters } : null;
+}
+
+/**
+ * The length of the easy run that replaces the day.
+ *
+ * Never a distance AND a time, which between them dictate PACE, and slowing
+ * down is the whole point of a downshift: a 5 km tempo in 22 minutes came back
+ * as a "recovery run" of 5 km in 22 minutes (audit M24). And never neither,
+ * which is a blank prescription: a day with no run to speak of (a strength
+ * session locked out by ACWR danger) gets a time-only easy run instead.
+ */
+function recoveryRunLength(
+  workout: UpcomingWorkoutForLoad,
+  preferences: UnitPreferences,
+): RecoveryRunLength {
+  const planned = plannedRunLength(workout, preferences);
+  if (planned) {
+    const easyMinutes = "meters" in planned ? recoveryRunMinutes(planned.meters) : planned.minutes;
+    if (easyMinutes >= MIN_RECOVERY_RUN_MINUTES) return planned;
+  }
+  return { minutes: SYNTHESIZED_RECOVERY_RUN_MINUTES };
+}
+
+/** Replace the day's rows with a single easy aerobic run of `length`. */
+function buildEasyRunRows(
+  planDayId: string,
+  length: RecoveryRunLength,
+  preferences: UnitPreferences,
+): InsertExerciseSet[] {
   return [{
     planDayId,
     workoutLogId: null,
@@ -124,8 +268,12 @@ function buildEasyRunRows(planDayId: string, workout: UpcomingWorkoutForLoad): I
     setNumber: 1,
     reps: null,
     weight: null,
-    distance: run?.distance ?? null,
-    time: run ? null : minutes(SYNTHESIZED_RECOVERY_RUN_MINUTES),
+    distance:
+      "meters" in length
+        ? displayDistanceToStored(length.meters, "m", preferences.distanceUnit ?? "km")
+        : null,
+    time: "minutes" in length ? minutes(length.minutes) : null,
+    ...stampForPreferences(preferences),
     plannedReps: null,
     plannedWeight: null,
     plannedDistance: null,
@@ -136,14 +284,15 @@ function buildEasyRunRows(planDayId: string, workout: UpcomingWorkoutForLoad): I
   }];
 }
 
-function easyRunRecommendation(workout: UpcomingWorkoutForLoad): string {
-  const run = firstRunExercise(workout);
-  const details = [
-    "Flat low-intensity aerobic run",
-    run?.time ? `${run.time} min` : null,
-    run?.distance ? `${Math.round(run.distance)} m` : null,
-  ].filter(Boolean);
-  return `${details.join(" - ")}. Keep effort conversational and avoid hills, sprints, track work, and downhill braking.`;
+const RECOVERY_RUN_LEAD = "Flat low-intensity aerobic run";
+
+/** The run in words. The same length its row carries, in the athlete's own unit. */
+function easyRunRecommendation(length: RecoveryRunLength, preferences: UnitPreferences): string {
+  const amount =
+    "meters" in length
+      ? formatDistanceFromMeters(length.meters, preferences.distanceUnit ?? "km")
+      : `${length.minutes} min`;
+  return `${RECOVERY_RUN_LEAD} - ${amount}. Keep effort conversational and avoid hills, sprints, track work, and downhill braking.`;
 }
 
 // The hardest downshift swaps the session for a flat, low-intensity recovery
@@ -198,6 +347,8 @@ function reducedCue(mode: "reduce" | "cap"): string {
 // sets (min 1) of each exercise, preserving order and selection. Returns
 // undefined when nothing is dropped (e.g. every exercise is a single set) so the
 // caller can fall back to a notes cue instead of rewriting identical rows.
+// An exercise is its liftKey: every custom one is stored as "custom", so by
+// name alone three of them were one exercise and trimming it removed the last.
 function buildReducedRows(
   planDayId: string,
   workout: UpcomingWorkoutForLoad,
@@ -205,23 +356,25 @@ function buildReducedRows(
 ): InsertExerciseSet[] | undefined {
   const rows = workout.exerciseDetails ?? [];
   const counts = new Map<string, number>();
-  for (const row of rows) counts.set(row.exerciseName, (counts.get(row.exerciseName) ?? 0) + 1);
+  for (const row of rows) counts.set(liftKey(row), (counts.get(liftKey(row)) ?? 0) + 1);
 
   const kept: PromptExerciseForLoad[] = [];
   const usedByExercise = new Map<string, number>();
   for (const row of rows) {
-    const keep = Math.max(1, Math.round((counts.get(row.exerciseName) ?? 1) * keepFraction));
-    const used = usedByExercise.get(row.exerciseName) ?? 0;
+    const exercise = liftKey(row);
+    const keep = Math.max(1, Math.round((counts.get(exercise) ?? 1) * keepFraction));
+    const used = usedByExercise.get(exercise) ?? 0;
     if (used >= keep) continue;
-    usedByExercise.set(row.exerciseName, used + 1);
+    usedByExercise.set(exercise, used + 1);
     kept.push(row);
   }
   if (kept.length === rows.length) return undefined;
 
   const setNumberByExercise = new Map<string, number>();
   return kept.map((row, index) => {
-    const setNumber = (setNumberByExercise.get(row.exerciseName) ?? 0) + 1;
-    setNumberByExercise.set(row.exerciseName, setNumber);
+    const exercise = liftKey(row);
+    const setNumber = (setNumberByExercise.get(exercise) ?? 0) + 1;
+    setNumberByExercise.set(exercise, setNumber);
     return {
       planDayId,
       workoutLogId: null,
@@ -233,6 +386,8 @@ function buildReducedRows(
       weight: row.weight ?? null,
       distance: row.distance ?? null,
       time: minutesOrAbsent(row.time ?? null),
+      weightUnit: row.weightUnit ?? null,
+      distanceUnit: row.distanceUnit ?? null,
       plannedReps: null,
       plannedWeight: null,
       plannedDistance: null,
@@ -249,13 +404,16 @@ function buildRecoverySuggestion(
   rationale: string,
   rationaleCode: string,
   priority: WorkoutSuggestion["priority"],
+  preferences: UnitPreferences,
 ): LoadGovernorSuggestion {
-  const easyRunRows = buildEasyRunRows(workout.id, workout);
+  const length = recoveryRunLength(workout, preferences);
   return {
     rationaleCode,
     focusOverride: RECOVERY_RUN_FOCUS,
-    suggestion: workoutSuggestion(workout, "mainWorkout", "replace", easyRunRecommendation(workout), rationale, priority),
-    structuredSetRows: workout.exerciseDetails?.length ? easyRunRows : undefined,
+    suggestion: workoutSuggestion(workout, "mainWorkout", "replace", easyRunRecommendation(length, preferences), rationale, priority),
+    structuredSetRows: workout.exerciseDetails?.length
+      ? buildEasyRunRows(workout.id, length, preferences)
+      : undefined,
   };
 }
 
@@ -295,7 +453,7 @@ function isGovernorRecoveryDay(workout: UpcomingWorkoutForLoad): boolean {
   if (rows.length > 0) {
     return rows.every((row) => row.exerciseName === "recovery_run" && row.notes === RECOVERY_ROW_NOTE);
   }
-  return workout.mainWorkout.trim() === easyRunRecommendation(workout);
+  return workout.mainWorkout.trim().startsWith(RECOVERY_RUN_LEAD);
 }
 
 // The governor already trimmed this day's sets. reduce/cap keep a fraction of
@@ -319,13 +477,14 @@ function buildSuggestion(
   rationale: string,
   rationaleCode: string,
   mode: DownshiftMode,
+  preferences: UnitPreferences,
   priority: WorkoutSuggestion["priority"] = "high",
 ): LoadGovernorSuggestion {
   if (isAlreadyDownshifted(workout, mode)) {
     // The suggestion is what the first pass wrote; the caller writes nothing.
     const recommendation =
       mode === "recovery" || isGovernorRecoveryDay(workout)
-        ? easyRunRecommendation(workout)
+        ? easyRunRecommendation(recoveryRunLength(workout, preferences), preferences)
         : reducedSummary(mode);
     return {
       rationaleCode,
@@ -334,7 +493,7 @@ function buildSuggestion(
     };
   }
   return mode === "recovery"
-    ? buildRecoverySuggestion(workout, rationale, rationaleCode, priority)
+    ? buildRecoverySuggestion(workout, rationale, rationaleCode, priority, preferences)
     : buildReducedSuggestion(workout, rationale, rationaleCode, mode, priority);
 }
 
@@ -348,14 +507,19 @@ interface SuggestionRule {
   readonly priority?: WorkoutSuggestion["priority"];
 }
 
-function applySuggestionRules(
-  summary: TrainingLoadOverview,
-  workouts: readonly UpcomingWorkoutForLoad[],
-  rules: readonly SuggestionRule[],
-  currentDate: string,
-  usedWorkoutIds: Set<string>,
-  suggestions: LoadGovernorSuggestion[],
-): void {
+/** What every pass of one governor run reads, and the claims and suggestions it adds to. */
+interface GovernorRun {
+  readonly summary: TrainingLoadOverview;
+  /** Date order. */
+  readonly workouts: readonly UpcomingWorkoutForLoad[];
+  readonly currentDate: string;
+  readonly preferences: UnitPreferences;
+  readonly usedWorkoutIds: Set<string>;
+  readonly suggestions: LoadGovernorSuggestion[];
+}
+
+function applySuggestionRules(run: GovernorRun, rules: readonly SuggestionRule[]): void {
+  const { summary, workouts, currentDate, preferences, usedWorkoutIds, suggestions } = run;
   const restrictions = restrictionIds(summary);
 
   // Pre-filter rules to only those whose restriction is currently active
@@ -378,18 +542,13 @@ function applySuggestionRules(
     }
 
     if (!matchedRule) continue;
-    suggestions.push(buildSuggestion(workout, matchedRule.rationale(summary), matchedRule.restrictionId, matchedRule.mode, matchedRule.priority));
+    suggestions.push(buildSuggestion(workout, matchedRule.rationale(summary), matchedRule.restrictionId, matchedRule.mode, preferences, matchedRule.priority));
     usedWorkoutIds.add(workout.id);
   }
 }
 
-function applyOnrampSuggestions(
-  summary: TrainingLoadOverview,
-  workouts: readonly UpcomingWorkoutForLoad[],
-  currentDate: string,
-  usedWorkoutIds: Set<string>,
-  suggestions: LoadGovernorSuggestion[],
-): void {
+function applyOnrampSuggestions(run: GovernorRun): void {
+  const { summary, workouts, currentDate, preferences, usedWorkoutIds, suggestions } = run;
   const restrictions = restrictionIds(summary);
   if (!restrictions.has("acwr_onramp")) return;
 
@@ -397,7 +556,7 @@ function applyOnrampSuggestions(
     restrictionId: "acwr_onramp",
     maxDaysAhead: 3,
     mode: "cap",
-    matches: (candidate) => isHighIntensityRun(candidate) || isStrengthWorkout(candidate),
+    matches: (candidate) => isHighIntensity(candidate) || isStrengthWorkout(candidate),
     rationale: () =>
       "Recent training load is below the 28-day baseline, so this session starts a 3-day on-ramp instead of jumping straight back to peak load.",
     priority: "medium",
@@ -410,7 +569,7 @@ function applyOnrampSuggestions(
     const daysAhead = daysBetween(currentDate, workout.date);
     if (daysAhead < 0 || daysAhead > rule.maxDaysAhead || !rule.matches(workout)) continue;
 
-    suggestions.push(buildSuggestion(workout, rule.rationale(summary), rule.restrictionId, rule.mode, rule.priority));
+    suggestions.push(buildSuggestion(workout, rule.rationale(summary), rule.restrictionId, rule.mode, preferences, rule.priority));
     usedWorkoutIds.add(workout.id);
     onrampCount += 1;
   }
@@ -423,9 +582,10 @@ export function buildLoadGovernorSuggestions(
   // TrainingContext.currentDate). The UTC day is only a fallback for callers
   // with no athlete in scope.
   currentDate = toIsoDateUtc(new Date()),
+  // The athlete's units: what an unstamped row's distance is in, and what the
+  // recovery run is written in.
+  preferences: UnitPreferences = {},
 ): LoadGovernorSuggestion[] {
-  const suggestions: LoadGovernorSuggestion[] = [];
-  const usedWorkoutIds = new Set<string>();
   // ⚡ Bolt Performance Optimization:
   // Fast string comparison for YYYY-MM-DD dates instead of localeCompare.
   // Avoids unnecessary overhead since ISO dates sort lexicographically.
@@ -434,6 +594,14 @@ export function buildLoadGovernorSuggestions(
     if (a.date > b.date) return 1;
     return 0;
   });
+  const run: GovernorRun = {
+    summary,
+    workouts: ordered,
+    currentDate,
+    preferences,
+    usedWorkoutIds: new Set<string>(),
+    suggestions: [],
+  };
 
   // Passes run in DESCENDING SEVERITY, because each one claims the workouts it
   // acts on into `usedWorkoutIds` and later passes skip them.
@@ -449,9 +617,9 @@ export function buildLoadGovernorSuggestions(
   //    danger lock below — both replace the session — so the tie is broken in
   //    favour of the more specific rationale ("hamstring strain" tells the
   //    athlete more than "ACWR is high"). The ACTION is identical either way.
-  applySuggestionRules(summary, ordered, [
+  applySuggestionRules(run, [
     { restrictionId: "posterior_chain_velocity_lock", maxDaysAhead: 2, mode: "recovery",
-      matches: (workout) => isRunningWorkout(workout) && isHighIntensityRun(workout),
+      matches: isHighIntensityRun,
       rationale: () =>
         "Gym log shows high posterior-chain strain, so this high-velocity run is downshifted to protect hamstrings while preserving aerobic volume.",
     },
@@ -460,36 +628,36 @@ export function buildLoadGovernorSuggestions(
       rationale: () =>
         "Seven-day elastic tendon load is high, so speed and plyometric work is downshifted to protect the Achilles and plantar fascia.",
     },
-  ], currentDate, usedWorkoutIds, suggestions);
+  ]);
 
   // 2. ACWR danger lock — the most serious ACWR signal, and a full recovery
   //    downshift. It must outrank everything that merely REDUCES below.
-  applySuggestionRules(summary, ordered, [{
+  applySuggestionRules(run, [{
     restrictionId: "acwr_danger_lock", maxDaysAhead: 4, mode: "recovery",
-    matches: (workout) => isHighIntensityRun(workout) || isStrengthWorkout(workout),
+    matches: (workout) => isHighIntensity(workout) || isStrengthWorkout(workout),
     rationale: (loadSummary) =>
       `ACWR is ${loadSummary.acwr ?? "above target"}, so high-intensity training is downshifted to guide load back toward the chronic baseline.`,
-  }], currentDate, usedWorkoutIds, suggestions);
+  }]);
 
   // 3. Vector rules that only REDUCE.
-  applySuggestionRules(summary, ordered, [{
+  applySuggestionRules(run, [{
     restrictionId: "anterior_chain_braking_guard", maxDaysAhead: 3, mode: "reduce",
     matches: (workout) => isRunningWorkout(workout) && (isBrakingRun(workout) || isHighIntensityRun(workout)),
     rationale: () =>
       "Gym log shows high quad and patellar strain, so this run is shifted to a flat low-intensity session to reduce knee braking load.",
-  }], currentDate, usedWorkoutIds, suggestions);
+  }]);
 
   // 4. ACWR yellow guard — a softening, not a lock.
-  applySuggestionRules(summary, ordered, [{
+  applySuggestionRules(run, [{
     restrictionId: "acwr_yellow_guard", maxDaysAhead: 2, mode: "reduce",
-    matches: (workout) => isHighIntensityRun(workout) || isHighTaxStrengthWorkout(workout),
+    matches: (workout) => isHighIntensity(workout) || isHighTaxStrengthWorkout(workout),
     rationale: (loadSummary) =>
       `ACWR is ${loadSummary.acwr ?? "above target"}, so this higher-tax session is softened while acute load settles back toward the chronic baseline.`,
     priority: "medium",
-  }], currentDate, usedWorkoutIds, suggestions);
+  }]);
 
   // 5. On-ramp nudges, the mildest thing the governor does.
-  applyOnrampSuggestions(summary, ordered, currentDate, usedWorkoutIds, suggestions);
+  applyOnrampSuggestions(run);
 
-  return suggestions;
+  return run.suggestions;
 }

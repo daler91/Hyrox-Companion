@@ -179,8 +179,8 @@ The mechanical governor converts completed training history into a unified load 
 flowchart TD
     A["70-day workout_logs + exercise_sets"] --> B["Normalize exercise tags<br/>exercise_load_tags + defaults"]
 
-    B --> C["Calculate strength stress score<br/>SSS = tonnage * RPE factor * exercise modifiers"]
-    B --> D["Calculate cardio stress score<br/>CSS = duration * inferred intensity"]
+    B --> C["Calculate strength stress score<br/>SSS = tonnage * RPE factor * exercise modifiers<br/>a weight on a pull-up, lunge or wall ball<br/>is added to the body's share"]
+    B --> D["Calculate cardio stress score<br/>CSS = minutes * inferred intensity<br/>logged duration, else estimated from the sets"]
 
     C --> E["Daily UTSS<br/>SSS + CSS"]
     D --> E
@@ -194,7 +194,7 @@ flowchart TD
     E --> G["ACWR<br/>acute EWMA (7-day) / chronic EWMA (28-day)"]
     G --> H{"ACWR zone"}
     H -- "under 14 days since the first log" --> H0["Insufficient data<br/>no ACWR restriction"]
-    H -- "< 0.8" --> H1["Undertraining<br/>3-day on-ramp"]
+    H -- "< 0.8, and the last 7 days<br/>under 0.8 of the usual week" --> H1["Undertraining<br/>3-day on-ramp"]
     H -- "0.8 to 1.3" --> H2["Sweet spot<br/>no governor edit"]
     H -- "1.3 to 1.5" --> H3["Yellow load<br/>2-day soft downshift"]
     H -- "> 1.5" --> H4["Danger<br/>4-day intensity lock"]
@@ -222,13 +222,15 @@ flowchart TD
     S --> T{"Upcoming session conflicts<br/>with active restriction?"}
     T -- "No" --> U["No deterministic edit"]
     T -- "Yes" --> V{"Downshift mode of the rule"}
-    V -- "recovery: velocity lock,<br/>speed guard, danger lock" --> W1["Replace with a flat, low-intensity run<br/>keep the distance of the planned run, drop its time<br/>30 min when the day had no run"]
+    V -- "recovery: velocity lock,<br/>speed guard, danger lock" --> W1["Replace with a flat, low-intensity run<br/>as far, or as long, as all the day's running<br/>30 min when the day had no run to speak of"]
     V -- "reduce: braking guard,<br/>yellow guard" --> W2["Keep the session, drop about a third<br/>of the sets of each exercise<br/>(a notes cue when no row can be trimmed)"]
     V -- "cap: on-ramp" --> W3["Keep the session, drop about a fifth<br/>of the sets, on at most 3 sessions"]
     W1 --> X["aiSource = load_governor<br/>aiRationale explains why"]
     W2 --> X
     W3 --> X
 ```
+
+A log with no duration (every session closed with **Mark complete**, and any form log that leaves the field empty) is scored on the minutes its sets add up to: their time when they hold one, otherwise their distance at the exercise's default pace. A typed duration wins, and a log with neither a duration nor sets scores nothing. The body-system model reads the same number (`server/services/trainingLoad/sessionMinutes.ts`), so the two never disagree about how long a session was.
 
 ---
 
@@ -288,7 +290,11 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     A["New training logs from the last 10 days<br/>not in engine_state.adaptedLogIds"] --> B["Per lift in each log:<br/>compare with plannedReps / plannedWeight"]
-    B --> C{"Outcome"}
+    B --> K{"Which kind of session?<br/>(exposures.ts)"}
+    K -- "Working session" --> C{"Outcome"}
+    K -- "Light day, went badly" --> HL["Hold the light days only"]
+    K -- "Deload, went badly" --> HD["Back to the load it<br/>eased off from"]
+    K -- "Light day or deload,<br/>went well" --> R3
     C -- "Beat it" --> R1["Raise upcoming loads<br/>by the surplus, ≤ 5%"]
     C -- "Met, RPE ≤ 6" --> R2["Raise one step, +2.5%"]
     C -- "Met, RPE ≥ 9" --> H1["Hold next session at the load"]
@@ -298,9 +304,9 @@ flowchart TD
     R1 & R2 & R3 --> G{"Fatigued, taper<br/>or race week?"}
     G -- "Yes" --> N1["No raise"]
     G -- "No" --> W["Rewrite loads in exercise_sets<br/>and the lift's text line<br/>(sessions in the next 21 days)"]
-    H1 & H2 & D1 --> W2["Cap next session; later ones resume +2.5%/week"]
+    H1 & H2 & D1 & HL & HD --> W2["Cap next session; later ones resume +2.5%/week"]
     W2 --> W
-    A --> BR["Lifts not trained for 2+ weeks:<br/>return at the last load, less 2.5%<br/>per further week off, 10% at most"]
+    A --> BR["Lifts not trained for 2+ weeks:<br/>return at the last working load, less 2.5%<br/>per further week off, 10% at most"]
     BR --> W2
     MS["Key or supporting sessions that never happened<br/>(missed, skipped) in the last 14 days,<br/>not in engine_state.adaptedMisses"] --> MH["Per lift: hold the next session that climbs<br/>past the missed load at that load;<br/>later ones follow at 2.5%/week"]
     MH --> W
@@ -313,7 +319,7 @@ flowchart TD
     RUN -- "Yes, not fatigued" --> P["Rescale every written pace<br/>in the remaining plan"]
     W --> Z["plan_days: aiSource progression,<br/>aiRationale, progressionChanges"]
     P --> Z
-    Z --> S["engine_state: adaptedLogIds, runVdot,<br/>adaptedMisses, missHolds"]
+    Z --> S["engine_state: adaptedLogIds, runVdot,<br/>runVdotMovedOn, adaptedMisses, missHolds"]
 ```
 
 ---
@@ -359,11 +365,13 @@ flowchart TD
 - Each session that never happened is followed once too (`engine_state.adaptedMisses`), so a load the athlete puts back after a hold is not lowered again. One with a step no session in range answers yet stays uncounted and is asked again on later passes, without holding a second time what it already holds. A hold only lowers loads, so it applies while fatigued and inside a taper; it is taken back when the session returns to the plan ahead of the sessions held for it, and only on sets that still read what it wrote (`engine_state.missHolds`).
 - A held day says so on its card for as long as the hold is the engine's last word on it: `aiInputsUsed.missedSessionHold` survives the review notes and model edits written on the day afterwards, the same way `lastModification` does.
 - A missed session never adds work. The model may repeat a step or convert one nearby session into a shorter version of a lost key session, replacing that session's work; it may not put the missed session back or grow a week past what was planned (`SUGGESTIONS_PROMPT` hard constraints).
-- The adaptation never raises a load while the governor reports yellow/danger load or the RPE trend flags fatigue, nor inside a taper or race week, and one session moves loads by at most +5% / -10%. A pass that adapts several logs together still raises a load by at most +5%, and each custom lift is matched by its label, never by the shared name "custom".
+- The adaptation never raises a load while the governor reports yellow/danger load or the RPE trend flags fatigue, nor inside a taper or race week, and one session moves loads by at most +5% / -10% of what it was prescribed. A light day never moves the heavy days, and neither a light day nor a deload raises the plan for feeling as easy as it was meant to. A pass that adapts several logs together still raises a load by at most +5%, and each custom lift is matched by its label, never by the shared name "custom".
 - ACWR yellow now creates a medium-priority, short-window soft downshift for high-intensity sessions instead of only surfacing passive metadata.
 - The visible timeline note keeps the rationale and input audit metadata on `plan_days.aiRationale` and `plan_days.aiInputsUsed`.
 - Users can still manually edit any downshifted workout afterward.
+- The vector rules (hamstring, quad and Achilles) act only on running and plyometric work; the ACWR rules act on hard work in any sport, and on strength. A day with an exercise table is a running day when the table or the title holds a run, or when the workout text outright names a hard or long one the table is missing ("then a 4 km tempo run"; a warm-up jog or a word in the notes is not enough). A text-only day is one when it names a run (a race simulation counts), or names hard work and no other sport, and a hard run when the hard words are about the run: "SkiErg threshold" and "Tempo back squat" are not. What the text rules out ("avoid hills") does not count.
 - A day the governor already downshifted is held on later passes, not downshifted again: the cut is measured once, from the athlete's prescription, never from the governor's own output. A reduced day can still escalate to a recovery run (AI14).
+- The recovery run is as long as all the running rows of the day together (6 x 800 m is 4.8 km), each read through its own unit stamp and written in the athlete's unit. It carries a distance or a time, never both (that would prescribe the pace) and never neither: a distance when every running row has one, otherwise a time, with any distances counted at recovery pace. A text-only run day takes the minutes its text states. A day with less than 10 minutes of easy running gets 30 minutes. The day's text states the same length as its row.
 - Every structured `replace` keeps what it swapped out as the day's "Originally planned" record (the first one only, unless a conversion retitles the day). On a table-backed day an accessory-only `replace` is refused, because the table's rows carry no main/accessory section; the day gets a review note instead, and the manual Apply returns `structured_partial_replace` (AI13).
 - Review notes and non-fatigue edits carry the day's `lastFatigueReduction`, `lastModification` and `replacedPrescription` forward, so the repeat-fatigue guard keeps its record (AI15).
 - The pass writes from a snapshot taken before its model calls, so inside the write transaction it locks the target days and skips any day the athlete (or another pass) changed in the meantime; the adaptation is dropped whole if one of its days or the plan's `engine_state` moved, leaving its logs for the next pass (AI16).

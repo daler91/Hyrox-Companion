@@ -211,6 +211,18 @@ describe("buildRunVolumeTargets", () => {
     expect(week1.longRunKm).toBe(9);
   });
 
+  it("still leaves the rest of the week some running when that long run is most of it", () => {
+    // One 14 km run and one short one in four weeks: a 5.5 km week cannot hold 12.5 km.
+    const weeks = buildRunVolumeTargets({
+      ...base,
+      lens: "hyrox",
+      baseline: { weeklyKm: 4.3, longestRunKm: 14, runsPerWeek: 0.5 },
+    });
+    for (const week of weeks) {
+      expect(week.longRunKm).toBeLessThanOrEqual(week.weeklyKm * 0.75 + 0.25);
+    }
+  });
+
   it("keeps the long run to at most half the week and within the goal's cap", () => {
     const marathon = buildRunVolumeTargets({
       ...base,

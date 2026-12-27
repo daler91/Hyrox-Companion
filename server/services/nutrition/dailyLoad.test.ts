@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { storage } from "../../storage";
 import { calculateTrainingLoad } from "../trainingLoadService";
-import { fetchTrainingLoadWindow, fetchTrainingLoadWindows } from "./dailyLoad";
+import { fetchFuelledLoads, fetchTrainingLoadWindow, fetchTrainingLoadWindows } from "./dailyLoad";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -75,17 +75,18 @@ describe("fetchTrainingLoadWindow", () => {
       [],
       expect.objectContaining({ currentDate: DATE, historyFrom: "2026-04-20" }),
     );
-    // No future fetches when includeFuture is false.
-    expect(storage.timeline.getUpcomingPlannedDays).not.toHaveBeenCalled();
+    // Nothing of the future when includeFuture is false.
+    expect(vi.mocked(storage.plans).getActivePlan.mock.calls).toEqual([]);
     expect(w.upcoming).toEqual([]);
     expect(w.phase).toBeNull();
   });
 
   it("estimates upcoming planned load within the horizon and drops far-off sessions", async () => {
+    const session = { focus: "Tempo run", mainWorkout: "Tempo", accessory: null };
     vi.mocked(calculateTrainingLoad).mockReturnValue({ dailyLoads: [load(DATE, 50)] } as never);
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([
-      { date: "2026-06-23", expectedDurationMin: 60, expectedRpe: 8, structureBlocks: [], exerciseSets: [] },
-      { date: "2026-06-26", expectedDurationMin: 90, expectedRpe: 9, structureBlocks: [], exerciseSets: [] },
+      { ...session, date: "2026-06-23", expectedDurationMin: 60, expectedRpe: 8, structureBlocks: [], exerciseSets: [] },
+      { ...session, date: "2026-06-26", expectedDurationMin: 90, expectedRpe: 9, structureBlocks: [], exerciseSets: [] },
     ] as never);
 
     const w = await fetchTrainingLoadWindow("u1", DATE, { includeFuture: true });
@@ -108,6 +109,130 @@ describe("fetchTrainingLoadWindow", () => {
     // ~7 weeks into an 8-week plan ⇒ race week; race is 10 days out.
     expect(w.phase).toBe("race_week");
     expect(w.daysUntilRace).toBe(10);
+  });
+});
+
+// The day of a hard evening session sat at a rest-day target until the session
+// was logged, after the training it was meant to fuel.
+describe("a session planned for the day and not done yet", () => {
+  const NEXT = "2026-06-23";
+  // 60 x (0.6 + 0.8² x 2) = 112.8.
+  const planned = (overrides: Record<string, unknown> = {}) => ({
+    planDayId: "pd-1",
+    date: DATE,
+    focus: "Intervals",
+    mainWorkout: "6 x 800 m",
+    accessory: null,
+    expectedDurationMin: 60,
+    expectedRpe: 8,
+    structureBlocks: [],
+    exerciseSets: [],
+    ...overrides,
+  });
+  const run = {
+    id: "strava",
+    date: DATE,
+    planDayId: null,
+    source: "strava",
+    focus: "Run",
+    mainWorkout: "Morning Run",
+    accessory: null,
+  };
+  const setUp = (
+    days: Record<string, unknown>[],
+    logs: Record<string, unknown>[] = [],
+    logged = 0,
+  ) => {
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue(days as never);
+    vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue(logs as never);
+    vi.mocked(calculateTrainingLoad).mockReturnValue({ dailyLoads: [load(DATE, logged)] } as never);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
+    vi.mocked(storage.users).getUser.mockResolvedValue({
+      weightUnit: "kg",
+      distanceUnit: "km",
+    } as never);
+    vi.mocked(storage.plans).getActivePlan.mockReset();
+  });
+
+  /** The day's load as each kind of target reads it, which must agree. */
+  async function loadOf(date: string) {
+    const window = await fetchTrainingLoadWindow("u1", date, { includeFuture: false });
+    const alone = await fetchFuelledLoads("u1", date, date);
+    const day = alone.find((d) => d.date === date);
+    expect(day?.utss ?? 0).toBe(window.dayUtss);
+    expect(day?.plannedUtss ?? 0).toBe(window.plannedUtss);
+    return { dayUtss: window.dayUtss, plannedUtss: window.plannedUtss };
+  }
+
+  it("counts towards the day's load", async () => {
+    setUp([planned()]);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 112.8, plannedUtss: 112.8 });
+  });
+
+  it("is replaced by its log", async () => {
+    // The plan day is completed, so it is no longer among the open ones.
+    setUp([], [{ id: "w1", date: DATE, planDayId: "pd-1" }], 98);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 98, plannedUtss: 0 });
+  });
+
+  it("adds to the other session of the day, already logged", async () => {
+    setUp([planned()], [{ id: "am", date: DATE, planDayId: "pd-am" }], 30);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 142.8, plannedUtss: 112.8 });
+  });
+
+  it("is not counted twice beside a recording that may be it", async () => {
+    const unlinked = [{ ...run, suggestedPlanDayId: null }];
+    setUp([planned()], unlinked, 110);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 112.8, plannedUtss: 2.8 });
+
+    setUp([planned()], unlinked, 130);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 130, plannedUtss: 0 });
+  });
+
+  it("adds to an unlinked recording that cannot be it", async () => {
+    const lifting = planned({ focus: "Strength", mainWorkout: "5x5 squat, farmers carry 4 x 40 m" });
+    setUp([lifting], [run], 40);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 152.8, plannedUtss: 112.8 });
+    // Beside a run it could be, only that run's load is held against the recording.
+    setUp([lifting, planned({ expectedDurationMin: 30 })], [run], 40);
+    expect(await loadOf(DATE)).toEqual({ dayUtss: 169.2, plannedUtss: 129.2 });
+  });
+
+  it("sums the day's sessions, and leaves the other days' out", async () => {
+    setUp([planned(), planned({ expectedDurationMin: 30 }), planned({ date: NEXT })]);
+    expect((await loadOf(DATE)).dayUtss).toBe(169.2);
+  });
+
+  it("reads a day with no exercise table from its text, but not a rest day's", async () => {
+    const text = { expectedDurationMin: null, expectedRpe: null };
+    setUp([planned({ ...text, mainWorkout: "50 min tempo" })]);
+    // 50 min at the assumed RPE 5: 50 x 1.1.
+    expect((await loadOf(DATE)).dayUtss).toBe(55);
+
+    setUp([planned({ ...text, focus: "Rest", mainWorkout: "Rest day. Optional 30 min walk" })]);
+    expect((await loadOf(DATE)).dayUtss).toBe(0);
+  });
+
+  it("counts nothing for a day turned into a rest day, whatever is left on it", async () => {
+    const rest = { focus: "Rest", mainWorkout: "Rest day" };
+    setUp([planned(rest), planned({ ...rest, date: NEXT })]);
+    expect((await loadOf(DATE)).dayUtss).toBe(0);
+    // Nor is there anything to bring carbs forward for.
+    const window = await fetchTrainingLoadWindow("u1", DATE, { includeFuture: true });
+    expect(window.upcoming).toEqual([{ daysAhead: 1, plannedUtss: 0 }]);
+  });
+
+  it("asks for every open session up to the last day, and the days it pre-loads for", async () => {
+    setUp([]);
+    await fetchFuelledLoads("u1", DATE, NEXT);
+    const timeline = vi.mocked(storage.timeline);
+    expect(timeline.getUpcomingPlannedDays.mock.lastCall).toEqual(["u1", undefined, NEXT]);
+    await fetchTrainingLoadWindows("u1", [DATE, NEXT], { includeFuture: true });
+    expect(timeline.getUpcomingPlannedDays.mock.lastCall).toEqual(["u1", undefined, "2026-06-25"]);
   });
 });
 

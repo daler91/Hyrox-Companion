@@ -394,7 +394,7 @@ describe("adaptPlan — runs", () => {
     expect(result.engineState.runVdot).toBeCloseTo(44.5, 0);
   });
 
-  it("keeps paces when the athlete is fatigued or the best is not new", () => {
+  it("keeps paces when the athlete is fatigued or the best is from before the plan", () => {
     const base = {
       plan: { startDate: "2026-09-14", totalWeeks: 12, engineState: state(40) },
       logs: runLogs,
@@ -402,13 +402,49 @@ describe("adaptPlan — runs", () => {
       upcoming: [runDay],
     };
     expect(adaptPlan(input({ ...base, fatigued: true })).days).toEqual([]);
-    expect(
+    // The plan started the day after it: its paces were written knowing that run.
+    const later = { startDate: "2026-10-13", totalWeeks: 12, engineState: state(40) };
+    expect(adaptPlan(input({ ...base, plan: later })).days).toEqual([]);
+  });
+
+  describe("a best the plan has not caught up with", () => {
+    /** One pass on `today`, from the state the last one left. */
+    const pass = (today: string, engineState: PlanEngineState, fatigued = false) =>
       adaptPlan(
         input({
-          ...base,
-          plan: { ...base.plan, engineState: { ...state(40), adaptedLogIds: ["r1", "r2", "r3"] } },
+          today,
+          plan: { startDate: "2026-09-14", totalWeeks: 12, engineState },
+          logs: runLogs,
+          sets: [],
+          upcoming: [{ ...runDay, date: "2026-11-20" }],
+          fatigued,
         }),
-      ).days,
-    ).toEqual([]);
+      );
+
+    it("counts once the athlete is fresh, though its log was adapted while they were not", () => {
+      const tired = pass("2026-10-12", state(40), true);
+      expect(tired.days).toEqual([]);
+      expect(tired.engineState).toMatchObject({ runVdot: 40, adaptedLogIds: ["r1", "r2", "r3"] });
+
+      const fresh = pass("2026-10-20", tired.engineState);
+      expect(fresh.engineState.runVdot).toBeCloseTo(42.4, 5);
+      expect(fresh.days[0].rationale).toContain(
+        "5 km in 22:00 on October 12 is still ahead of the plan, so run paces move up",
+      );
+    });
+
+    it("moves the paces one step a week until they reach it, then stops", () => {
+      const first = pass("2026-10-12", state(40));
+      expect(first.engineState).toMatchObject({ runVdot: 42.4, runVdotMovedOn: "2026-10-12" });
+      // Every logged session runs a pass: the ones in between take no further step.
+      const sameWeek = pass("2026-10-18", first.engineState);
+      expect(sameWeek.days).toEqual([]);
+      expect(sameWeek.engineState.runVdot).toBe(42.4);
+
+      const second = pass("2026-10-19", sameWeek.engineState);
+      expect(second.engineState.runVdot).toBeCloseTo(44.5, 0);
+      expect(second.engineState.runVdotMovedOn).toBe("2026-10-19");
+      expect(pass("2026-10-26", second.engineState).days).toEqual([]);
+    });
   });
 });

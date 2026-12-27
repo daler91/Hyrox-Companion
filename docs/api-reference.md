@@ -514,7 +514,7 @@ taken from the request.
 
 ### POST /api/v1/workouts/:id/device-link
 
-Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
+Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. What the athlete typed on it goes to the target: sets and structure as they are, a title, a description and notes onto the target's notes. On a plan day with no log, those sets are what the new log records as performed; the prescription is copied in only when the athlete typed none. On a log that has sets, they go after its own. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
 
 - **Auth:** Required
 - **Rate limit:** `workout` category, 40/min
@@ -524,7 +524,7 @@ Merge a standalone Strava import (`:id`) into the plan day or the manually logge
 
 ### DELETE /api/v1/workouts/:id/device-link
 
-Take the linked Strava activity off workout log `:id` and give it back its own row. An enriched manual log keeps everything the athlete typed and loses exactly the columns the link filled. A plan-day log a link created is deleted and the day's status re-derived while it is still what the link built; once the athlete has edited it (sets, structure, RPE, notes, title) it is kept as a manual log, without the set synthesised from the recording. See the D12 unlink note in [integrations](integrations.md).
+Take the linked Strava activity off workout log `:id` and give it back its own row. An enriched manual log keeps everything the athlete typed on it and loses exactly the columns the link filled, and any sets and structure the link brought from the import, which go back onto the recording's row. A plan-day log a link created is deleted and the day's status re-derived while it is still what the link built; once the athlete has edited it (sets, structure, RPE, notes, title) it is kept as a manual log, without the set synthesised from the recording but with any the athlete had typed on the import. See the D12 unlink note in [integrations](integrations.md).
 
 - **Auth:** Required
 - **Rate limit:** `workout` category, 40/min
@@ -870,8 +870,13 @@ Update only the status, scheduled date and/or skip reason of a plan day.
   A status change away from `missed` clears a let-go (`recovery: "let_go"`).
 - **Leaving `completed`** (reopening) copies the newest linked workout log's text
   and sets back onto the day and hard-deletes that log (it does not go to the
-  recycle bin); a Strava recording on it gets its own standalone row back, and any
-  other logs linked to the day are unlinked, keeping their data.
+  recycle bin); a Strava recording on it gets its own standalone row back, with
+  any sets the athlete had typed on that import, and any other logs linked to the
+  day are unlinked, keeping their data. A log that is itself a recording (a Garmin
+  or Health Connect import, or a standalone Strava one, attached with
+  `PATCH /workouts/:id/plan-day`) is only ever unlinked: it is never copied onto
+  the day or deleted, and with nothing else linked the day's text and sets stay as
+  they were.
 - **Side effects:** a change of date is recorded as the athlete's move; a status
   of `completed` or a change of date queues an `auto-coach` run.
 
@@ -949,8 +954,10 @@ Carry out the athlete's choice for a missed session
   and `missedOn` set to the date it was missed. It records what it changed in
   `recoveryUndo`, as `shorten` does.
 - `shorten` does the same with `recovery: "shortened"` and cuts the prescription
-  to about 60%: the last sets of each exercise are dropped, a single continuous
-  effort is scaled down, and timed structure blocks are left alone. When the
+  to about 60%: the last sets of each exercise are dropped (the lightest first
+  when they differ in weight), a continuous effort is scaled down at its own
+  pace, and so is each part of a run written as several of different lengths,
+  and timed structure blocks are left alone. When the
   table can't show the cut, `expectedDurationMin` is pinned to the shorter
   length and the notes gain a line saying how much of the session to do.
 - `let_go` leaves the session on its day as `missed` with `recovery: "let_go"`;
@@ -959,7 +966,8 @@ Carry out the athlete's choice for a missed session
   declared absence, it leaves the missed count and every completion and
   adherence rate: the weekly summary email (which notes it separately), Avg
   Adherence, the weekly review's plan tile ("N let go"), the coach's training
-  stats and the coach panel's completion rate.
+  stats and the coach panel's completion rate. (A rest day is in none of them
+  either: there is no session on it to do or miss.)
 - `reopen` takes a decision back. A let-go reopens where it is; a session that
   had already been moved once before it was let go comes back as moved
   (`recovery: "folded"`), so the planner doesn't chase it as if it had never
@@ -1259,6 +1267,10 @@ Every workout write drops the athlete's entries from this process's caches befor
 
 Calculate personal records across all exercises.
 
+A record carries the date and workout it was **first** set in: repeating a best
+does not move it, so it is not counted again as a new PR in the weekly email or
+listed again in the weekly review.
+
 - **Auth:** Required
 - **Rate limit:** `analytics` category, 20/min
 - **Query:** `from?`, `to?`
@@ -1341,6 +1353,7 @@ Calculate weekly training summaries, category totals, station coverage, and week
   }
   ```
 
+- **Average adherence (`avgCompliancePct`):** the mean over the plan sessions that were due in the window. A session done counts its set compliance, or 100 when there is none to measure (a day prescribed as text only, or completed by a synced recording); one not done counts 0. Rest days are left out, and it is `null` when nothing was due.
 - **Previous-window derivation (`computePreviousWindow`):** The previous period is the equal-length, non-overlapping range ending the day before `from`. If `to` is omitted, the current window's upper bound is pinned to midnight UTC of today (not wall-clock `now`) so the previous window doesn't drift across the day. Returns `null` when `from` is absent, and the route responds without `previousStats`.
 - The client's `DeltaIndicator` component renders the percentage change between `currentStats` and `previousStats` for each of the six stat cards.
 - **Load by body system (`bodySystemLoad`):** each session's load is its RPE × minutes (Foster session-RPE). A session with no RPE uses its heart-rate equivalent, then the default effort of what was logged; one with no duration uses an estimate from its sets; both are counted in `estimatedSessions`. The load is split by each exercise's profile, weighted by its share of the session's time, and each system is compared with the mean of the up-to-four full weeks before this one, once at least two of them are full (`ratio` bands 0.8 / 1.3 / 1.5). `sixWeekHigh` needs six full weeks of history and a week heavier than each of the five before it and at least 20% above the usual one. A parallel model: it never feeds UTSS or the governor. Types in `shared/schema/types/analytics.ts`; model in `server/services/trainingLoad/bodySystemLoad.ts`.
@@ -1373,7 +1386,7 @@ Write or clear the athlete's intent for a week. `POST` rather than `PUT` despite
 - **Rate limit:** `analytics` category, 20/min
 - **Query:** `planId` (optional, 1-255 chars) — defaults to the active plan. Unknown query keys are rejected (`400`).
 - **Response:** `SessionGradesResponse` — `{ plan: { id, name, totalWeeks, startDate, currentWeek } | null, sessions: SessionGrade[] (newest first), weeks: SessionGradeWeek[], blocks: SessionGradeBlock[], totals: SessionGradeRollupCounts | null }`. No plan at all is `plan: null` with empty lists, not an error.
-- **`SessionGrade`:** `intent` (`easy` | `threshold`), `purpose` (`easy` | `recovery` | `long` | `threshold`), `verdict` (`on_target`, `crept_up`, `too_hard`, `drifted_harder`, `under`, `inconclusive`, `ungradeable`), `headline`, 1-3 `evidence` sentences, `confidence` (`high` | `medium` | `low`), `dataSource` (`stream` | `summary`), `streamStatus` (`ok`, `no_heartrate`, `unavailable`, `failed`, `skipped`, `pending`, `not_applicable`), `ungradeableReason` (`no_targets` | `no_data` | `too_short`), the `targets` it was measured against (HR bands from the app's Karvonen zones or the MAF ceiling; pace from the plan text, the plan's engine VDOT, or recent runs), and `easy` / `threshold` metrics. `countsInRollup` is false for all but the best-recorded log when a plan day has several.
+- **`SessionGrade`:** `intent` (`easy` | `threshold`), `purpose` (`easy` | `recovery` | `long` | `threshold`), `verdict` (`on_target`, `crept_up`, `too_hard`, `drifted_harder`, `under`, `inconclusive`, `ungradeable`), `headline`, 1-3 `evidence` sentences, `confidence` (`high` | `medium` | `low`), `dataSource` (`stream` | `summary`), `streamStatus` (`ok`, `no_heartrate`, `unavailable`, `failed`, `skipped`, `pending`, `not_applicable`), `ungradeableReason` (`no_targets` | `no_data` | `too_short`), the `targets` it was measured against (HR bands from the app's Karvonen zones or the MAF ceiling; pace from the plan text, the plan's engine VDOT, or recent runs), and `easy` / `threshold` metrics. A long run's planned harder finish is left out of an `easy` grade; a `summary` grade has only whole-run averages, so it allows for the finish instead and marks the run down only for what the finish cannot account for. `countsInRollup` is false for all but the best-recorded log when a plan day has several.
 - **Rollups:** weeks are the plan's own `week_number`; blocks come from the plan generator's outline (a new block after each deload), or from the weeks whose text says "deload". Counts per verdict and intent, `graded`, `onTarget`, `onTargetRate`, `driftedHarder`, `easyTooHard`, `ungradeable`, `pending`, `plannedGradeable`.
 - **Errors:** `400` (validation), `404` (`planId` is not the athlete's)
 

@@ -239,13 +239,15 @@ export async function assembleTrainingOverview(
   const settings = overviewAthleteSettings(user);
   const athleteToday = getLocalDateStrSafe(new Date(), settings.userTimezone);
   const adherenceWindow = resolveAdherenceWindow(from, to, workoutLogs, athleteToday);
-  const [dueSessionCount, previousDueSessionCount] = await Promise.all([
+  const [dueSessionCount, previousDueSessionCount, restDayIds] = await Promise.all([
     adherenceWindow
       ? storage.analytics.getDueSessionCount(userId, adherenceWindow.from, adherenceWindow.to, loadCurrentDate)
       : Promise.resolve(undefined),
     previousWindow
       ? storage.analytics.getDueSessionCount(userId, previousWindow.from, previousWindow.to, loadCurrentDate)
       : Promise.resolve(undefined),
+    // Both windows' logs: the previous one ends where the selected one starts.
+    storage.analytics.getLoggedRestDayIds(userId, previousWindow?.from ?? from, to),
   ]);
 
   const previousExerciseSets = resolvePreviousSets(previousWindow, fetchedPreviousSets, wideSets);
@@ -256,6 +258,7 @@ export async function assembleTrainingOverview(
     period: { ...(from ? { from } : {}), ...(to ? { to } : {}) },
     ...(dueSessionCount != null ? { dueSessionCount } : {}),
     ...(previousDueSessionCount != null ? { previousDueSessionCount } : {}),
+    restDayIds: new Set(restDayIds),
     ...(previousExerciseSets ? { previousExerciseSets } : {}),
     ...settings,
     loadTags,
