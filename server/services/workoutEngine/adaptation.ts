@@ -21,7 +21,9 @@
  *     badly holds the light days, not the heavy ones; a deload that did sends
  *     the lift back to the load it eased off from.
  *   - A run that is a new best effort               → every written pace in the
- *     plan moves to the new fitness (paceRewrite.ts).
+ *     plan moves to the new fitness (paceRewrite.ts), one step a week when it
+ *     is further than one step away, and once the athlete is fresh when they
+ *     were tired on the day.
  *   - A session that never happened (missed, skipped) → each lift in it picks
  *     up from the step that was missed instead of jumping past it, and the
  *     hold is taken back if the session returns (folded into another day, or
@@ -77,7 +79,7 @@ import { type LiftExposure, type LiftExposures, readExposures } from "./exposure
 import { ASSUMED_RIR, implementFor, liftKey } from "./loadMath";
 import { holdMissedSessions, openMissRecord } from "./missedSessions";
 import { rescalePaces } from "./paceRewrite";
-import { buildRunPaceZones, collectRunEfforts, paceAtFraction } from "./running";
+import { buildRunPaceZones, collectRunEfforts, paceAtFraction, type RunEffort } from "./running";
 
 export type {
   AdaptablePlanDay,
@@ -119,6 +121,8 @@ const DELOAD_FRACTION = 0.1;
 const MIN_VDOT_GAIN = 0.5;
 /** And one pass moves paces by at most this much fitness. */
 const MAX_VDOT_GAIN_FRACTION = 0.06;
+/** What one step leaves of a best waits this long for the next one. */
+const PACE_STEP_DAYS = 7;
 const MAX_ADAPTED_LOG_IDS = 200;
 /** A lift not trained for this long (and for twice its usual spacing) eases back in. */
 const BREAK_DAYS = 14;
@@ -426,10 +430,45 @@ interface RunUpdate {
 }
 
 /**
- * A new best effort in the logs being adapted moves the plan's paces. The
- * fitness comes from buildRunPaceZones over the whole history, not from the
- * one run, so a GPS glitch or a mis-tagged ride is rejected the same way it
- * is at generation.
+ * What lets a best ahead of the plan move the paces on this pass, or null when
+ * nothing does.
+ *
+ * A best in the logs being adapted moves them at once. One already adapted can
+ * still be ahead of the plan: the athlete was fatigued when it was logged, or
+ * it was further than one step away. Only the pass that adapted the log used to
+ * look at it, so such a best was lost for good — 5 km from 28:30 down to 25:00
+ * left the plan at 34.8 of a proven 38.3, or at 32.8 when they were tired that
+ * day. It counts until the plan has caught up, a step a week, as long as it was
+ * run since the plan began: anything earlier was known when the plan's paces
+ * were written.
+ */
+function paceEvidence(
+  basis: RunEffort,
+  input: AdaptationInput,
+  newLogIds: ReadonlySet<string>,
+  state: PlanEngineState,
+): "new_best" | "standing_best" | null {
+  if (input.logs.some((log) => newLogIds.has(log.id) && log.date === basis.date)) return "new_best";
+  const { startDate } = input.plan;
+  if (startDate == null || basis.date < startDate) return null;
+  const movedOn = state.runVdotMovedOn;
+  const waited = movedOn == null || dayDiff(movedOn, input.today) >= PACE_STEP_DAYS;
+  return waited ? "standing_best" : null;
+}
+
+/** "October 3": a best can be weeks old by the time the plan catches up with it. */
+function monthAndDay(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/**
+ * A best effort ahead of the plan moves its paces. The fitness comes from
+ * buildRunPaceZones over the whole history, not from the one run, so a GPS
+ * glitch or a mis-tagged ride is rejected the same way it is at generation.
  */
 function decideRunUpdate(
   input: AdaptationInput,
@@ -445,23 +484,25 @@ function decideRunUpdate(
   if (!zones || input.fatigued || zones.vdot < state.runVdot + MIN_VDOT_GAIN) {
     return { state, update: null };
   }
-  const fromNewLog = input.logs.some(
-    (log) => newLogIds.has(log.id) && log.date === zones.basis.date,
-  );
-  if (!fromNewLog) return { state, update: null };
+  const evidence = paceEvidence(zones.basis, input, newLogIds, state);
+  if (!evidence) return { state, update: null };
   const to =
     Math.round(Math.min(zones.vdot, state.runVdot * (1 + MAX_VDOT_GAIN_FRACTION)) * 10) / 10;
   const km = Math.round(zones.basis.meters / 100) / 10;
   const minutes = Math.floor(zones.basis.seconds / 60);
   const seconds = String(Math.round(zones.basis.seconds % 60)).padStart(2, "0");
+  const ahead =
+    evidence === "new_best"
+      ? `on ${weekdayName(zones.basis.date)} is a new best`
+      : `on ${monthAndDay(zones.basis.date)} is still ahead of the plan`;
   const thresholdFrom = paceClock(paceAtFraction(state.runVdot, 0.88), input.distanceUnit);
   const thresholdTo = paceClock(paceAtFraction(to, 0.88), input.distanceUnit);
   return {
-    state: { ...state, runVdot: to },
+    state: { ...state, runVdot: to, runVdotMovedOn: input.today },
     update: {
       from: state.runVdot,
       to,
-      reason: `your ${km} km in ${minutes}:${seconds} on ${weekdayName(zones.basis.date)} is a new best, so run paces move up (threshold ${thresholdFrom} → ${thresholdTo})`,
+      reason: `your ${km} km in ${minutes}:${seconds} ${ahead}, so run paces move up (threshold ${thresholdFrom} → ${thresholdTo})`,
     },
   };
 }

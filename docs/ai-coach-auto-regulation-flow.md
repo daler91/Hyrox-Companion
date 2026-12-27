@@ -319,7 +319,7 @@ flowchart TD
     RUN -- "Yes, not fatigued" --> P["Rescale every written pace<br/>in the remaining plan"]
     W --> Z["plan_days: aiSource progression,<br/>aiRationale, progressionChanges"]
     P --> Z
-    Z --> S["engine_state: adaptedLogIds, runVdot,<br/>adaptedMisses, missHolds"]
+    Z --> S["engine_state: adaptedLogIds, runVdot,<br/>runVdotMovedOn, adaptedMisses, missHolds"]
 ```
 
 ---

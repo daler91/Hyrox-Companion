@@ -92,6 +92,11 @@ export const planEngineStateSchema = z.object({
   version: z.literal(1),
   /** The run fitness (VDOT) the plan's paces are written against; null = paces by effort. */
   runVdot: z.number().positive().nullable(),
+  /**
+   * The day the paces last moved, so the rest of a best too large for one step
+   * waits for its next. Absent until they do.
+   */
+  runVdotMovedOn: z.string().max(10).optional(),
   /** Workout logs already adapted into the plan, oldest first and bounded, so each counts once. */
   adaptedLogIds: z.array(z.string().max(255)).max(200),
   /**
