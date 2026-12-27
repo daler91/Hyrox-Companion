@@ -265,6 +265,8 @@ const TAPER_VOLUME = 0.7;
 const FINAL_WEEK_VOLUME = 0.5;
 const LONG_RUN_SHARE = 0.33;
 const MAX_LONG_RUN_SHARE = 0.5;
+/** ...and of a week whose athlete already runs longer than that. */
+const MAX_KNOWN_LONG_RUN_SHARE = 0.75;
 /** Never open a plan more than this far above what the athlete runs now. */
 const MAX_START_OVER_BASELINE = 1.3;
 
@@ -342,8 +344,11 @@ function longRunFor(
   limits: LongRunLimits,
 ): number {
   // At most half the week — unless the athlete already runs longer than that,
-  // in which case the run they already do is not the thing to cut.
-  const ceiling = Math.min(limits.cap, Math.max(weekly * MAX_LONG_RUN_SHARE, limits.floor));
+  // in which case the run they already do is not the thing to cut. It still has
+  // to leave room for the week's other running: one 14 km run in four weeks
+  // gave a 12.5 km long run every week of a plan opening at 5.5 km a week.
+  const known = Math.min(limits.floor, weekly * MAX_KNOWN_LONG_RUN_SHARE);
+  const ceiling = Math.min(limits.cap, Math.max(weekly * MAX_LONG_RUN_SHARE, known));
   if (kind === "grow" || kind === "hold") {
     // The long run builds with the week (by the same 8% at most) toward the
     // goal's cap; a peak week holds it.
@@ -363,7 +368,8 @@ function longRunFor(
  * week, holds it through the peak while intensity rises, steps back to 75% in
  * a deload, and unloads through the taper. The long run starts at a third of
  * the week (or near the longest run they already do) and builds with it — at
- * most half the week, capped by what the goal needs.
+ * most half the week (three quarters for a run they already do), capped by what
+ * the goal needs.
  */
 export function buildRunVolumeTargets(input: RunVolumeInput): RunWeekTarget[] {
   const defaults = DEFAULT_START_KM[input.lens];

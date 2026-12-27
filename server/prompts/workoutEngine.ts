@@ -168,7 +168,7 @@ function rhythmLine(engine: WorkoutEnginePlan, week: number): string | null {
   if (!skeleton) return null;
   const days = skeleton.sessions.map((session) => `${session.day} = ${session.label}`);
   const rest = skeleton.restDays.length > 0 ? ` · rest: ${skeleton.restDays.join(", ")}` : "";
-  return `- Weekly rhythm (the same days every week, deloads included): ${days.join(" · ")}${rest}. A declared absence or the plan start overrides a session day; the week's other sessions stay where they are.`;
+  return `- Weekly rhythm (the same days every week, deloads included): ${days.join(" · ")}${rest}. A declared absence or the plan start overrides a session day; the week's other sessions stay where they are. Where a week below lists a different session for a day, that week's own line wins.`;
 }
 
 function evidenceLine(engine: WorkoutEnginePlan): string | null {

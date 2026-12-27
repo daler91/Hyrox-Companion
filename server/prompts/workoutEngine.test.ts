@@ -57,6 +57,7 @@ describe("describeEngineTargetLines", () => {
     const text = block({ startWeek: 3, endWeek: 4 });
     expect(text).toContain("WORKOUT ENGINE TARGETS");
     expect(text).toMatch(/Weekly rhythm \(the same days every week, deloads included\): Monday = /);
+    expect(text).toContain("that week's own line wins");
     expect(text).toContain("front_squat est. 1RM 104.8 kg (from 85 kg x 5 on 2026-09-15)");
     expect(text).toContain("romanian_deadlift: no logged load, so its targets are effort only");
     expect(text).toMatch(

@@ -27,6 +27,7 @@ import {
   type RunVolumeBaseline,
   type RunWeekTarget,
 } from "./running";
+import { fitSessionsToVolume } from "./sessions";
 import { buildStationPhasePlan, type StationPhasePlan } from "./stations";
 import { buildLiftPrograms, type LiftProgram } from "./strength";
 import { buildWeekSkeleton, type WeekSkeleton } from "./weekSkeleton";
@@ -100,11 +101,14 @@ function buildStationPlans(
 function buildWeeks(
   input: WorkoutEngineInput,
   outline: readonly PlanWeekOutline[],
+  runVolume: readonly RunWeekTarget[],
+  paces: RunPaceZones | null,
 ): WeekSkeleton[] {
   // The rhythm depends on the phase only through a HYROX peak's simulation
   // day, so it is computed once per phase and shared by that phase's weeks.
+  // What a week's running volume cannot hold changes on its day, not the day.
   const byPhase = new Map<TrainingPhase, WeekSkeleton>();
-  return outline.map(({ phase }) => {
+  return outline.map(({ week, phase, deload }) => {
     let skeleton = byPhase.get(phase);
     if (!skeleton) {
       skeleton = buildWeekSkeleton({
@@ -116,7 +120,16 @@ function buildWeeks(
       });
       byPhase.set(phase, skeleton);
     }
-    return skeleton;
+    const sessions = fitSessionsToVolume({
+      lens: input.lens,
+      phase,
+      deload,
+      paces,
+      volume: runVolume.at(week - 1) ?? null,
+      distanceUnit: input.distanceUnit,
+      weekSessions: skeleton.sessions,
+    });
+    return { ...skeleton, sessions };
   });
 }
 
@@ -124,6 +137,15 @@ export function buildWorkoutEnginePlan(input: WorkoutEngineInput): WorkoutEngine
   const outline = buildPlanOutline(input.totalWeeks);
   const efforts = collectRunEfforts(input.logs, input.sets, input.distanceUnit);
   const runBaseline = buildRunVolumeBaseline(efforts, input.today);
+  const paces = buildRunPaceZones(efforts);
+  const runVolume = buildRunVolumeTargets({
+    lens: input.lens,
+    experience: input.experience,
+    goal: input.goal,
+    outline,
+    baseline: runBaseline,
+    hasRace: input.hasRace,
+  });
   return {
     lens: input.lens,
     weightUnit: input.weightUnit,
@@ -139,17 +161,10 @@ export function buildWorkoutEnginePlan(input: WorkoutEngineInput): WorkoutEngine
       primaryLifts: input.primaryLifts,
       estimates: estimateStrength(input.sets, input.weightUnit),
     }),
-    paces: buildRunPaceZones(efforts),
+    paces,
     runBaseline,
-    runVolume: buildRunVolumeTargets({
-      lens: input.lens,
-      experience: input.experience,
-      goal: input.goal,
-      outline,
-      baseline: runBaseline,
-      hasRace: input.hasRace,
-    }),
-    weeks: buildWeeks(input, outline),
+    runVolume,
+    weeks: buildWeeks(input, outline, runVolume, paces),
     stations: buildStationPlans(input, outline),
   };
 }

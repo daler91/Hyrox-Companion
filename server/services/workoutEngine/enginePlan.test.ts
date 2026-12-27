@@ -1,6 +1,8 @@
+import { addDaysToISODate } from "@shared/dateUtils";
 import { describe, expect, it } from "vitest";
 
 import { buildWorkoutEnginePlan, type WorkoutEngineInput } from "./enginePlan";
+import { describeSession } from "./sessions";
 
 function input(overrides: Partial<WorkoutEngineInput> = {}): WorkoutEngineInput {
   return {
@@ -68,6 +70,47 @@ describe("buildWorkoutEnginePlan", () => {
     const plan = buildWorkoutEnginePlan(input({ lens: "strength" }));
     expect(plan.stations.size).toBe(0);
     expect(plan.runVolume).toEqual([]);
+  });
+
+  it.each([5, 10, 15, 25])("writes weeks that add up to their target from %i km a week", (km) => {
+    const today = "2026-09-20";
+    // Two runs a week for four weeks.
+    const logs = Array.from({ length: 8 }, (_, index) => ({
+      id: `r${index}`,
+      date: addDaysToISODate(today, -Math.floor(index / 2) * 7 - (index % 2) * 3),
+      focus: "Run",
+      distanceMeters: km * 500,
+      duration: km * 3.25,
+    }));
+    for (const daysPerWeek of [3, 4, 5, 6]) {
+      const plan = buildWorkoutEnginePlan(
+        input({ lens: "running", experience: "beginner", goal: "10k", daysPerWeek, logs }),
+      );
+      // Race week holds no programme of its own.
+      for (const [index, week] of plan.weeks.slice(0, -1).entries()) {
+        const { phase, deload } = plan.outline[index];
+        const volume = plan.runVolume[index];
+        const written = week.sessions
+          .filter((session) => session.kind.endsWith("_run"))
+          .map((session) => {
+            const text = describeSession(session.kind, {
+              lens: "running",
+              phase,
+              deload,
+              paces: plan.paces,
+              volume,
+              distanceUnit: "km",
+              weekSessions: week.sessions,
+            });
+            return Number(/(?:~|^)([\d.]+) km/.exec(text ?? "")?.[1]);
+          });
+        const total = written.reduce((sum, value) => sum + value, 0);
+        // A beginner on 10 km a week was written 20 km against a target of 12.
+        expect(total, `${daysPerWeek} days, week ${index + 1}`).toBeLessThanOrEqual(
+          volume.weeklyKm + 1.5,
+        );
+      }
+    }
   });
 
   it("trains stations for a non-HYROX goal that asked for one as a focus area", () => {

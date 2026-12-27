@@ -157,6 +157,17 @@ function sessionPriority(kind: SessionKind, rank: number): PlanDayPriority {
   if (EASY_KINDS.has(kind)) return "optional";
   return rank < KEY_SESSION_RANKS ? "key" : "supporting";
 }
+
+/** The same day as easy aerobic work without the running (sessions.ts, fitSessionsToVolume). */
+export function offFeet(session: SkeletonSession): SkeletonSession {
+  return {
+    ...session,
+    kind: "easy_cardio",
+    label: KIND_LABELS.get("easy_cardio") ?? session.label,
+    priority: "optional",
+  };
+}
+
 /** HYROX asks for three runs a week; a station session is run-heavy by design. */
 const MIN_HYROX_RUNS = 3;
 
