@@ -22,6 +22,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val SUMMARY_PATH = "/api/v1/nutrition/summary"
+
+/** The screen the app opens on once signed in. */
+private const val HOME_TITLE = "Training"
+
 /** The nutrition targets end to end: the daily goals and one meal's pins, against the fake API. */
 @OptIn(ExperimentalTestApi::class)
 class TargetsUiTest {
@@ -35,13 +40,13 @@ class TargetsUiTest {
                 """{"userTimezone":"UTC","onboardingCompleted":true,"weightUnit":"kg","distanceUnit":"km","gender":"male","age":30,""" +
                     """"bodyweightKg":70,"heightCm":175,"activityLevel":"moderate","weightGoalDirection":"maintain"}""",
             )
-            on("GET", "/api/v1/nutrition/summary", emptyDay())
+            on("GET", SUMMARY_PATH, emptyDay())
             on("GET", "/api/v1/nutrition/targets", """{"current":null,"history":[]}""")
             on("GET", "/api/v1/training-overview", overview(chronicAvg = 32))
             on("POST", "/api/v1/nutrition/targets", "{}", status = 201)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(screenTitle("Training"))
+            awaitNode(screenTitle(HOME_TITLE))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onNodeWithText("Set targets").performClick()
@@ -78,13 +83,13 @@ class TargetsUiTest {
     fun aTargetScaledFromTheAssumedLoadIsCalibratedByTheNextSave() {
         val api = FakeApi().apply {
             establishedAccount()
-            on("GET", "/api/v1/nutrition/summary", emptyDay())
+            on("GET", SUMMARY_PATH, emptyDay())
             on("GET", "/api/v1/nutrition/targets", """{"current":$ASSUMED_TARGET,"history":[$ASSUMED_TARGET]}""")
             on("GET", "/api/v1/training-overview", overview(chronicAvg = 30))
             on("POST", "/api/v1/nutrition/targets", "{}", status = 201)
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(screenTitle("Training"))
+            awaitNode(screenTitle(HOME_TITLE))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
             onNodeWithText("Set targets").performClick()
@@ -102,12 +107,12 @@ class TargetsUiTest {
     fun aMealIsPinnedAndACustomOneIsReset() {
         val api = FakeApi().apply {
             establishedAccount()
-            on("GET", "/api/v1/nutrition/summary", emptyDay(MEAL_TARGETS))
+            on("GET", SUMMARY_PATH, emptyDay(MEAL_TARGETS))
             on("POST", "/api/v1/nutrition/meal-targets", "{}", status = 201)
             on("DELETE", "/api/v1/nutrition/meal-targets/dinner", """{"success":true}""")
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) { app ->
-            awaitNode(screenTitle("Training"))
+            awaitNode(screenTitle(HOME_TITLE))
             app.get<DeepLinks>().open(DeepLink.Nutrition())
             awaitNode(hasText("Set targets"))
 

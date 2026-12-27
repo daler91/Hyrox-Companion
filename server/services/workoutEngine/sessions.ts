@@ -326,5 +326,9 @@ export function describeSession(kind: SessionKind, ctx: SessionContext): string 
         return "30-40 min easy aerobic off your feet (bike, row or swim), conversational — not a run: this week's running is spent on the other sessions";
       }
       return "30-45 min easy aerobic (bike, row, incline walk or easy run), conversational";
+    default: {
+      const exhaustive: never = kind;
+      return exhaustive;
+    }
   }
 }

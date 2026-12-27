@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -115,7 +116,7 @@ class WorkoutDetailModelTest {
             historySet("w1", "2026-10-26", 1, 3, 100.0, 5, 100.0),
         )
 
-        val next = exerciseHistory(history, "w9", "strength", "back_squat", "kg").next!!
+        val next = assertNotNull(exerciseHistory(history, "w9", "strength", "back_squat", "kg").next)
 
         assertIs<NextTargetStep.Deload>(next.step)
         assertEquals(90.0, next.weight)

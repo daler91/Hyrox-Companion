@@ -16,7 +16,7 @@ vi.mock("../../storage", () => ({
 }));
 vi.mock("./adherence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./adherence")>()),
-  persistAdherenceSnapshot: vi.fn().mockResolvedValue(undefined),
+  persistAdherenceSnapshot: vi.fn(),
 }));
 vi.mock("../../queue", () => ({
   queue: { send: vi.fn().mockResolvedValue(undefined), sendDebounced: vi.fn().mockResolvedValue(null) },

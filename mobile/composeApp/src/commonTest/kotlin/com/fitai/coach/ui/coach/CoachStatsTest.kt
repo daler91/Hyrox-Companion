@@ -7,6 +7,7 @@ import kotlin.test.assertNull
 
 // 2026-11-18 is a Wednesday: its week runs Monday 16th to Sunday 22nd.
 private const val TODAY = "2026-11-18"
+private const val YESTERDAY = "2026-11-17"
 
 class CoachStatsTest {
     private fun entry(
@@ -31,7 +32,7 @@ class CoachStatsTest {
             listOf(
                 entry("2026-11-15", TimelineEntry.Status.Completed), // last Sunday
                 entry("2026-11-16", TimelineEntry.Status.Completed),
-                entry("2026-11-17", TimelineEntry.Status.Missed),
+                entry(YESTERDAY, TimelineEntry.Status.Missed),
                 entry(TODAY, TimelineEntry.Status.Planned),
                 entry("2026-11-22", TimelineEntry.Status.Planned),
                 entry("2026-11-23", TimelineEntry.Status.Planned), // next week
@@ -53,7 +54,7 @@ class CoachStatsTest {
                 entry("2026-11-10", TimelineEntry.Status.Missed),
                 entry("2026-11-11", TimelineEntry.Status.Missed, excused = true), // a declared absence
                 entry("2026-11-12", TimelineEntry.Status.Missed, recovery = TimelineEntry.Recovery.LetGo),
-                entry("2026-11-17", TimelineEntry.Status.Completed),
+                entry(YESTERDAY, TimelineEntry.Status.Completed),
                 entry(TODAY, TimelineEntry.Status.Planned), // still to do today
             ),
             TODAY,
@@ -69,7 +70,7 @@ class CoachStatsTest {
         val stats = calculateStats(
             listOf(
                 entry("2026-11-16", TimelineEntry.Status.Completed),
-                rest("2026-11-17", TimelineEntry.Status.Missed), // nobody ticks one off
+                rest(YESTERDAY, TimelineEntry.Status.Missed), // nobody ticks one off
                 rest("2026-11-20", TimelineEntry.Status.Planned),
             ),
             TODAY,

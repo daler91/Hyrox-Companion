@@ -144,7 +144,7 @@ describe("a session planned for the day and not done yet", () => {
       weightUnit: "kg",
       distanceUnit: "km",
     } as never);
-    vi.mocked(storage.plans).getActivePlan.mockResolvedValue(undefined);
+    vi.mocked(storage.plans).getActivePlan.mockReset();
   });
 
   /** The day's load as each kind of target reads it, which must agree. */

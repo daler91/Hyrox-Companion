@@ -310,7 +310,7 @@ function signed(n: number): string {
 }
 
 /** An empty window: only today's load is known (recovery/pre-load/phase off). */
-export function singleDayWindow(dayUtss: number, plannedUtss: number = 0): TrainingLoadWindow {
+export function singleDayWindow(dayUtss: number, plannedUtss = 0): TrainingLoadWindow {
   return {
     dayUtss,
     plannedUtss,

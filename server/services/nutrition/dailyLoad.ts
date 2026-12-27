@@ -144,6 +144,9 @@ function openPlan(
   return { plannedByDate, unlinkedLogDates };
 }
 
+/** To one decimal, as each load in the sum already is. */
+const roundLoad = (utss: number): number => Math.round(utss * 10) / 10;
+
 /**
  * The load a day's target is fuelled for: what was logged, plus the sessions
  * planned for it and not done yet.
@@ -167,9 +170,6 @@ function fuelledLoad(
     : planned;
   return { utss: roundLoad(loggedUtss + plannedUtss), plannedUtss: roundLoad(plannedUtss) };
 }
-
-/** To one decimal, as each load in the sum already is. */
-const roundLoad = (utss: number): number => Math.round(utss * 10) / 10;
 
 /**
  * The load each day of `[from, to]` is fuelled for (see fuelledLoad), for
