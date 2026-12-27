@@ -58,10 +58,14 @@ vi.mock("../../services/trainingSummaryService", () => ({
 }));
 
 // Mock the analyticsService functions
-vi.mock("../../services/analyticsService", () => ({
+vi.mock("../../services/analyticsService", async (importOriginal) => ({
   calculatePersonalRecords: vi.fn(),
   calculateExerciseAnalytics: vi.fn(),
   calculateTrainingOverview: vi.fn(),
+  // Real: which sets a dated request judges its records on is the route's point.
+  personalRecordsForPeriod: (
+    await importOriginal<typeof import("../../services/analyticsService")>()
+  ).personalRecordsForPeriod,
 }));
 
 describe("Analytics Routes", () => {
@@ -231,7 +235,6 @@ describe("Analytics Routes", () => {
     });
   };
 
-  testEndpoint("/api/v1/personal-records", calculatePersonalRecords, { Squat: { weight: "100", reps: 10, estimated1RM: 133 } }, storage.analytics.getExerciseSetsForPersonalRecords);
   // ⚡ Bolt Optimization: /exercise-analytics now shares the column-slim
   // getPersonalRecordSetsCoalesced cache with /personal-records (both routes'
   // calculators only read the same scalar fields) instead of the fat
@@ -688,6 +691,110 @@ describe("Analytics Routes", () => {
 });
 
 // C4 (CODEBASE_ANALYSIS_2026-10-03): `to` was clamped to the server's UTC date.
+describe("GET /api/v1/personal-records", () => {
+  let app: express.Express;
+
+  beforeEach(async () => {
+    await resetRouteTestState();
+    vi.resetAllMocks();
+    _prCacheForTesting.clear();
+    app = createTestApp(analyticsRouter);
+  });
+
+  const loggedSet = (exerciseName: string, weight: number, date: string) => ({
+    exerciseName,
+    customLabel: null,
+    category: "strength",
+    weight,
+    reps: null,
+    distance: null,
+    time: null,
+    weightUnit: "kg",
+    distanceUnit: "m",
+    workoutLogId: `log-${date}`,
+    date,
+  });
+  const history = [
+    loggedSet("back_squat", 120, "2026-06-10"),
+    loggedSet("back_squat", 140, "2026-01-12"),
+    loggedSet("deadlift", 180, "2026-01-12"),
+  ];
+  const record = (value: number, date: string) => ({ value, date, workoutLogId: `log-${date}` });
+
+  it("lists the exercises trained in the dates, with their all-time records", async () => {
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue(history);
+
+    const response = await request(app).get(
+      "/api/v1/personal-records?from=2026-04-01&to=2026-06-30",
+    );
+
+    expect(response.status).toBe(200);
+    // The 120 kg squat of June is not a record: 140 kg was lifted in January.
+    expect(response.body).toEqual({
+      back_squat: {
+        category: "strength",
+        customLabel: null,
+        maxWeight: record(140, "2026-01-12"),
+      },
+    });
+    // The whole history, so the cache entry is the undated request's.
+    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(
+      "test_user_id",
+      undefined,
+      undefined,
+      { onlyTraining: true },
+    );
+  });
+
+  it("gives the records as they stood at the end of the dates", async () => {
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([
+      loggedSet("back_squat", 150, "2026-07-20"),
+      ...history,
+    ]);
+
+    const response = await request(app).get("/api/v1/personal-records?to=2026-06-30");
+
+    expect(response.body.back_squat.maxWeight).toEqual(record(140, "2026-01-12"));
+    expect(response.body.deadlift.maxWeight).toEqual(record(180, "2026-01-12"));
+  });
+
+  it("reads every set in the athlete's current unit", async () => {
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue(history);
+    // Read per request so a unit switch shows on the next call instead of
+    // after the sets cache's TTL (audit L4).
+    vi.mocked(storage.users.getUser).mockResolvedValue({
+      id: "test_user_id",
+      weightUnit: "lbs",
+      distanceUnit: "miles",
+    } as never);
+
+    const response = await request(app).get("/api/v1/personal-records");
+
+    expect(response.body.back_squat.maxWeight.value).toBeCloseTo(308.6, 0);
+  });
+
+  it.each(["from", "to"])("should return 400 for an invalid %s date", async (param) => {
+    const response = await request(app).get(`/api/v1/personal-records?${param}=invalid-date`);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: `Invalid '${param}' date format`,
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("should return 500 when storage throws an error", async () => {
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockRejectedValue(
+      new Error("Database error"),
+    );
+
+    const response = await request(app).get("/api/v1/personal-records");
+
+    expect(response.status).toBe(500);
+    expect(response.body).toHaveProperty("error");
+  });
+});
+
 // The client sends the athlete's local today, so east of UTC every local
 // morning lost today's sessions from PRs, progression and the overview.
 describe("Analytics date clamp uses the athlete's today, not the UTC date (C4)", () => {
@@ -710,10 +817,26 @@ describe("Analytics date clamp uses the athlete's today, not the UTC date (C4)",
     vi.useRealTimers();
   });
 
-  const slimSetEndpoints = ["/api/v1/personal-records", "/api/v1/exercise-analytics"];
+  it.each(["2026-10-03", "2099-12-31"])(
+    "/personal-records reads up to the athlete's today, asked for %s",
+    async (to) => {
+      const set = (weight: number, date: string) =>
+        ({ exerciseName: "back_squat", category: "strength", weight, workoutLogId: date, date }) as never;
+      vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([
+        set(200, "2026-10-04"),
+        set(120, "2026-10-03"),
+        set(110, "2026-10-02"),
+      ]);
 
-  it.each(slimSetEndpoints)("%s keeps a local-today 'to' that is ahead of UTC", async (endpoint) => {
-    const response = await request(app).get(`${endpoint}?from=2026-09-04&to=2026-10-03`);
+      const response = await request(app).get(`/api/v1/personal-records?from=2026-09-04&to=${to}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.back_squat.maxWeight).toMatchObject({ value: 120, date: "2026-10-03" });
+    },
+  );
+
+  it("/exercise-analytics keeps a local-today 'to' that is ahead of UTC", async () => {
+    const response = await request(app).get("/api/v1/exercise-analytics?from=2026-09-04&to=2026-10-03");
 
     expect(response.status).toBe(200);
     // Clamped to the UTC date this was 2026-10-02: this morning's session vanished.
@@ -722,8 +845,8 @@ describe("Analytics date clamp uses the athlete's today, not the UTC date (C4)",
     );
   });
 
-  it.each(slimSetEndpoints)("%s still clamps a future 'to', to the athlete's today", async (endpoint) => {
-    const response = await request(app).get(`${endpoint}?from=2026-09-04&to=2099-12-31`);
+  it("/exercise-analytics still clamps a future 'to', to the athlete's today", async () => {
+    const response = await request(app).get("/api/v1/exercise-analytics?from=2026-09-04&to=2099-12-31");
 
     expect(response.status).toBe(200);
     expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(

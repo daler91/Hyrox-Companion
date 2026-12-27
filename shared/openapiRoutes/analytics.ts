@@ -405,7 +405,7 @@ function registerRecordPaths(registry: OpenAPIRegistry, common: OpenApiCommon): 
     tags: ["Analytics"],
     summary: "Get personal records",
     description:
-      "All-time bests per exercise within the window, read in the athlete's current units.",
+      "The all-time bests of every exercise trained within the window, as they stood at its end, read in the athlete's current units.",
     security: common.security,
     request: { query: dateRangeQuery },
     responses: {

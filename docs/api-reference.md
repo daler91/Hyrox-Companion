@@ -1271,6 +1271,10 @@ A record carries the date and workout it was **first** set in: repeating a best
 does not move it, so it is not counted again as a new PR in the weekly email or
 listed again in the weekly review.
 
+The dates choose which exercises are listed: those trained between `from` and
+`to`. Their records are always all-time ones, up to `to`, so a record's date can
+be before `from`.
+
 - **Auth:** Required
 - **Rate limit:** `analytics` category, 20/min
 - **Query:** `from?`, `to?`

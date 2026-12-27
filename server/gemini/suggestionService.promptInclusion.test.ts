@@ -873,7 +873,7 @@ describe("coaching analysis — newly wired-in signals", () => {
     });
 
     const prompt = buildSuggestionsPrompt(ctx, [createMockUpcomingWorkout()], "goal");
-    expect(prompt).toContain("PERSONAL RECORDS (recent bests): back squat e1RM 142.5kg.");
+    expect(prompt).toContain("PERSONAL RECORDS (bests of the last 10 weeks, with the all-time one where that is better): back squat e1RM 142.5kg.");
     expect(prompt).toContain("2 new bests this week");
     expect(prompt).toContain("Anchor progressive overload on the estimated 1RM");
   });

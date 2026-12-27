@@ -681,7 +681,7 @@ When the Coach panel opens it asks `GET /api/v1/chat/welcome` (`server/services/
 Aggregates the user's training state from two windows that `buildTrainingContext()` (`server/services/ai/index.ts`) reads:
 
 - **Timeline:** the athlete's latest 400 timeline entries (`AI_CONTEXT_TIMELINE_LIMIT` in `server/constants.ts`). These are plan days and logged workouts sorted newest date first, so upcoming plan days count toward the 400. The counts, rate, streak, recent workouts, breakdown and exercise stats below come from this window, as do the timeline-based coaching insights.
-- **Load:** workout logs and exercise sets dated from 70 days before the athlete-local today through today. The load governor and the supplementary signals (personal records, PRs this week, compliance, neglected patterns and muscle groups, race readiness) come from this window.
+- **Load:** workout logs and exercise sets dated from 70 days before the athlete-local today through today. The load governor and the supplementary signals (personal records, PRs this week, compliance, neglected patterns and muscle groups, race readiness) come from this window. Two parts look further back: "PRs this week" counts a best only when it beats every set the athlete ever logged, and a recent best an older one beats is shown with the all-time one beside it.
 
 The context carries:
 - Workout counts (total, completed, planned, missed, skipped, and missed sessions the athlete let go — rendered on their own line only when there are any)

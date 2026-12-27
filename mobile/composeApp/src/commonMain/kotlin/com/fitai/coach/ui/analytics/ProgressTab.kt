@@ -121,7 +121,11 @@ private fun RecordsCard(
                         showLabel = false,
                     )
                 }
-                Text("Your best performances across all exercises", style = type.bodySm, color = colors.textMuted)
+                Text(
+                    "Your all-time best in each exercise you trained in the chosen dates",
+                    style = type.bodySm,
+                    color = colors.textMuted,
+                )
             }
             if (rows.isEmpty()) {
                 TabEmpty(

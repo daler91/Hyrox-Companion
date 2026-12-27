@@ -297,7 +297,7 @@ function formatPersonalRecords(insights: CoachingInsights): string | null {
   // set isn't from the canonical catalog — same <user_input>-breakout risk as
   // every other athlete-authored field in this file (see formatAthleteGoal).
   const entries = insights.personalRecords.map((pr) => `${sanitizeUserInput(pr.exercise)} ${pr.display}`);
-  let line = `PERSONAL RECORDS (recent bests): ${entries.join("; ")}.`;
+  let line = `PERSONAL RECORDS (bests of the last 10 weeks, with the all-time one where that is better): ${entries.join("; ")}.`;
   if (insights.prsThisWeek && insights.prsThisWeek > 0) {
     line += ` ${insights.prsThisWeek} new best${insights.prsThisWeek === 1 ? "" : "s"} this week — acknowledge it.`;
   }

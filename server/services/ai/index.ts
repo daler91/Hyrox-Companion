@@ -2,7 +2,7 @@ import { standingConstraintsText } from "@shared/athleteFacts";
 import { hasBodySystemLoadData } from "@shared/bodySystemLoad";
 import { addDaysToISODate as addDays, dayDiff } from "@shared/dateUtils";
 import { isRestLikePlanDay } from "@shared/planDayKind";
-import type { TrainingLoadOverview } from "@shared/schema";
+import type { PersonalRecordValue, TrainingLoadOverview } from "@shared/schema";
 import { getStoredDistanceUnit, standardizeWeightUnit } from "@shared/unitConversion";
 import { formatMinutes, minutes } from "@shared/units";
 
@@ -11,6 +11,7 @@ import type { CoachAbsence, TrainingContext } from "../../gemini/index";
 import { logger } from "../../logger";
 import { calculateStreak } from "../../routeUtils";
 import { storage } from "../../storage";
+import type { SlimLoggedExerciseSet } from "../../storage/shared";
 import { getLocalDateStrSafe } from "../../timezone";
 import {
   buildMovementPatternCoverage,
@@ -212,31 +213,55 @@ function resolveUnitPreferences(user: { weightUnit?: string | null; distanceUnit
   };
 }
 
+type PersonalRecords = ReturnType<typeof calculatePersonalRecords>;
+
+/**
+ * " (all-time 140kg, 2026-01-12)" beside a recent best that an older one beats,
+ * so the coach does not praise a 120 kg squat as a record. Nothing for a best
+ * time: the two may be for different distances, and a record does not say which.
+ */
+function allTimeNote(
+  recent: PersonalRecordValue,
+  allTime: PersonalRecordValue | undefined,
+  unit: string,
+): string {
+  if (!allTime || allTime.value <= recent.value) return "";
+  return ` (all-time ${allTime.value}${unit}, ${allTime.date})`;
+}
+
 /**
  * Pick the most coaching-relevant recent bests (last ~10 weeks of logged sets)
- * as display-ready strings. Prefers the estimated 1RM (or top weight) so the
- * model can anchor progressive overload, then fills with distance/time bests.
- * Capped to keep the prompt bounded.
+ * as display-ready strings, each with the all-time record when that is better.
+ * Prefers the estimated 1RM (or top weight) so the model can anchor progressive
+ * overload on current strength, then fills with distance/time bests. Capped to
+ * keep the prompt bounded.
  */
 function buildPersonalRecordSummaries(
-  prs: ReturnType<typeof calculatePersonalRecords>,
+  prs: PersonalRecords,
+  allTime: PersonalRecords,
   weightUnit: string,
   distanceUnit: string,
 ): Array<{ exercise: string; metric: string; display: string }> {
   const entries: Array<{ exercise: string; metric: string; display: string; sort: number }> = [];
+  const allTimeByExercise = new Map(Object.entries(allTime));
   for (const [key, pr] of Object.entries(prs)) {
     const exercise = pr.customLabel?.trim() || key.replace(/^custom:/, "").replaceAll("_", " ");
+    const best = allTimeByExercise.get(key);
     if (pr.estimated1RM) {
-      entries.push({ exercise, metric: "e1rm", display: `e1RM ${pr.estimated1RM.value}${weightUnit}`, sort: pr.estimated1RM.value });
+      const note = allTimeNote(pr.estimated1RM, best?.estimated1RM, weightUnit);
+      entries.push({ exercise, metric: "e1rm", display: `e1RM ${pr.estimated1RM.value}${weightUnit}${note}`, sort: pr.estimated1RM.value });
     } else if (pr.maxWeight) {
-      entries.push({ exercise, metric: "weight", display: `max weight ${pr.maxWeight.value}${weightUnit}`, sort: pr.maxWeight.value });
+      const note = allTimeNote(pr.maxWeight, best?.maxWeight, weightUnit);
+      entries.push({ exercise, metric: "weight", display: `max weight ${pr.maxWeight.value}${weightUnit}${note}`, sort: pr.maxWeight.value });
     } else if (pr.bestTime) {
       entries.push({ exercise, metric: "time", display: `best time ${formatMinutes(minutes(pr.bestTime.value))}`, sort: 0 });
     } else if (pr.maxDistance) {
       // Stored distance is metres for a km athlete and FEET for a miles athlete,
       // so the label has to follow the preference the way weightUnit already
       // does two lines up (audit H16).
-      entries.push({ exercise, metric: "distance", display: `max distance ${pr.maxDistance.value}${getStoredDistanceUnit(distanceUnit)}`, sort: 0 });
+      const unit = getStoredDistanceUnit(distanceUnit);
+      const note = allTimeNote(pr.maxDistance, best?.maxDistance, unit);
+      entries.push({ exercise, metric: "distance", display: `max distance ${pr.maxDistance.value}${unit}${note}`, sort: 0 });
     }
   }
   // Weighted lifts first (highest load = most overload-relevant), capped to 8.
@@ -270,11 +295,13 @@ type LoadWorkoutLogs = Awaited<ReturnType<typeof storage.analytics.getWorkoutLog
  * coach context: recent personal records / e1RM, PRs-this-week, plan
  * compliance, movement/muscle coverage gaps, deterministic race readiness and
  * load by body system. All reuse data already loaded by buildTrainingContext
- * (no extra IO) and every field self-suppresses when its signal is absent.
+ * (no extra IO here) and every field self-suppresses when its signal is absent.
  * Extracted to keep buildTrainingContext's complexity bounded.
  */
 function buildSupplementaryInsights(params: {
   loadExerciseSets: LoadExerciseSets;
+  /** Every set ever logged, slim: what a record is judged against. */
+  allTimeSets: SlimLoggedExerciseSet[];
   loadWorkoutLogs: LoadWorkoutLogs;
   loadGovernor: TrainingLoadOverview;
   sessionsDone: number;
@@ -286,6 +313,7 @@ function buildSupplementaryInsights(params: {
 }): Partial<NonNullable<TrainingContext["coachingInsights"]>> {
   const {
     loadExerciseSets,
+    allTimeSets,
     loadWorkoutLogs,
     loadGovernor,
     sessionsDone,
@@ -296,16 +324,24 @@ function buildSupplementaryInsights(params: {
     athlete,
   } = params;
 
-  // Recent bests (e1RM/weight/distance/time) + new-bests-this-week.
-  const personalRecordMap = calculatePersonalRecords(loadExerciseSets, { weightUnit, distanceUnit });
-  const personalRecords = buildPersonalRecordSummaries(personalRecordMap, weightUnit, distanceUnit);
+  // Recent bests (e1RM/weight/distance/time) + new-bests-this-week. A best is
+  // new only against the whole history: judged on these 70 days alone, a 120 kg
+  // squat was praised as a new best over the 140 kg of five months ago.
+  const recentBests = calculatePersonalRecords(loadExerciseSets, { weightUnit, distanceUnit });
+  const allTimeRecords = calculatePersonalRecords(allTimeSets, { weightUnit, distanceUnit });
+  const personalRecords = buildPersonalRecordSummaries(
+    recentBests,
+    allTimeRecords,
+    weightUnit,
+    distanceUnit,
+  );
   // "This week" means the athlete's calendar week, the same Monday-anchored
   // window the weekly volume, the review and the email all use. It used to be
   // `today-7 … today` INCLUSIVE of both ends — eight days — which both
   // overcounted and disagreed with the email's count of the same metric
   // (audit M3).
   const { thisMondayStr } = getMondayWeekBoundaries(new Date(), userTimezone);
-  const prsThisWeek = countPersonalRecordsInRange(personalRecordMap, thisMondayStr, today);
+  const prsThisWeek = countPersonalRecordsInRange(allTimeRecords, thisMondayStr, today);
 
   // Plan adherence over the window.
   let complianceSum = 0;
@@ -513,6 +549,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     upcomingDays,
     loadWorkoutLogs,
     loadExerciseSets,
+    allTimeSets,
     loadTags,
     annotations,
     activeFacts,
@@ -526,6 +563,10 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     storage.timeline.getUpcomingPlannedDays(userId, 7),
     storage.analytics.getWorkoutLogsByDateRange(userId, loadHistoryStart, today),
     storage.analytics.getAllExerciseSetsWithDates(userId, loadHistoryStart, today),
+    // Column-slim, as for the records page and the weekly email.
+    storage.analytics.getExerciseSetsForPersonalRecords(userId, undefined, today, {
+      onlyTraining: true,
+    }),
     storage.analytics.getExerciseLoadTags(),
     // Unbounded by date: an athlete accumulates a handful of these a year, so
     // the windowing is done in selectAbsencesForContext rather than paying for
@@ -650,6 +691,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // complexity bounded.
   const supplementaryInsights = buildSupplementaryInsights({
     loadExerciseSets: trainingSets,
+    allTimeSets,
     loadWorkoutLogs: trainingLogs,
     loadGovernor,
     sessionsDone,

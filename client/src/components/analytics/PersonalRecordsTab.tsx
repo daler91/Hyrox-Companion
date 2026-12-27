@@ -134,7 +134,7 @@ export function PersonalRecordsTab({ dateParams }: PersonalRecordsTabProps) {
             </Select>
           </div>
         </div>
-        <CardDescription>Your best performances across all exercises</CardDescription>
+        <CardDescription>Your all-time best in each exercise you trained in the chosen dates</CardDescription>
       </CardHeader>
       <CardContent>
         {(() => {

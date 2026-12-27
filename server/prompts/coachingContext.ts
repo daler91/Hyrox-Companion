@@ -134,7 +134,7 @@ export function buildStructuredPerformance(trainingContext: TrainingContext): st
   // so label them as exerciseSetFormatter labels each set (REFACTORING_REVIEW D1).
   const weightUnit = trainingContext.weightUnit;
   const distanceUnit = getStoredDistanceUnit(trainingContext.distanceUnit);
-  let section = `\n\nStructured Exercise Performance:`;
+  let section = `\n\nStructured Exercise Performance (over the sessions on the timeline, not all-time records):`;
   for (const [exercise, stats] of Object.entries(trainingContext.structuredExerciseStats)) {
     // A custom exercise is keyed `custom:<label>`, the athlete's own text.
     let line = `\n- ${sanitizeUserInput(exercise.replace(/^custom:/, ""))}: trained ${stats.count}x`;

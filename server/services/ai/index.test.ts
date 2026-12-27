@@ -63,6 +63,7 @@ vi.mock("../../storage", () => ({
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
       getAllExerciseSetsWithDates: vi.fn(),
+      getExerciseSetsForPersonalRecords: vi.fn(async () => []),
       getExerciseLoadTags: vi.fn(),
     },
     mafTests: { listTestResults: vi.fn(), listWorkoutAnalysis: vi.fn(), countTestResults: vi.fn() },
@@ -690,8 +691,17 @@ describe("buildTrainingContext", () => {
     expect(storage.mafTests.listTestResults).not.toHaveBeenCalled();
   });
 
-  it("derives recent personal records and PRs-this-week from the load-window sets", async () => {
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([
+  /** The same history for the 70-day read and the all-time one. */
+  function mockLoggedSets(sets: readonly Record<string, unknown>[], older: typeof sets = []) {
+    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue(sets as never);
+    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([
+      ...sets,
+      ...older,
+    ] as never);
+  }
+
+  it("derives recent personal records and PRs-this-week from the logged sets", async () => {
+    mockLoggedSets([
       {
         exerciseName: "back_squat",
         category: "strength",
@@ -705,7 +715,7 @@ describe("buildTrainingContext", () => {
         // weekly volume, the review and the email.
         date: "2026-06-15",
       },
-    ] as never);
+    ]);
 
     const ctx = await buildTrainingContext(USER_ID);
 
@@ -716,8 +726,43 @@ describe("buildTrainingContext", () => {
     expect(ctx.coachingInsights?.prsThisWeek).toBe(2);
   });
 
+  it("does not call this week's best a record when an older one beats it", async () => {
+    const squat = { exerciseName: "back_squat", category: "strength", reps: 1 };
+    const row = { exerciseName: "sled_push", category: "functional", distance: 50 };
+    mockLoggedSets(
+      [
+        { ...squat, weight: 120, workoutLogId: "w2", date: TODAY },
+        { ...row, workoutLogId: "w2", date: TODAY },
+      ],
+      [
+        // Five months ago: outside the 70 days the coach otherwise reads.
+        { ...squat, weight: 140, workoutLogId: "w1", date: "2026-01-12" },
+        { ...row, distance: 25, workoutLogId: "w1", date: "2026-01-12" },
+      ],
+    );
+
+    const insights = (await buildTrainingContext(USER_ID)).coachingInsights;
+
+    expect(insights?.personalRecords).toEqual([
+      {
+        exercise: "back squat",
+        metric: "weight",
+        display: "max weight 120kg (all-time 140kg, 2026-01-12)",
+      },
+      { exercise: "sled push", metric: "distance", display: "max distance 50m" },
+    ]);
+    // The longer sled push is the one new record; the squat is none.
+    expect(insights?.prsThisWeek).toBe(1);
+    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(
+      USER_ID,
+      undefined,
+      TODAY,
+      { onlyTraining: true },
+    );
+  });
+
   it("excludes a record set in the previous calendar week from PRs-this-week", async () => {
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([
+    mockLoggedSets([
       {
         exerciseName: "back_squat",
         category: "strength",
@@ -726,7 +771,7 @@ describe("buildTrainingContext", () => {
         workoutLogId: "w1",
         date: "2026-06-14", // Sunday: last week, though only one day ago.
       },
-    ] as never);
+    ]);
 
     const ctx = await buildTrainingContext(USER_ID);
 

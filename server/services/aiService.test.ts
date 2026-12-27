@@ -29,6 +29,7 @@ vi.mock("../storage", () => ({
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
       getAllExerciseSetsWithDates: vi.fn(),
+      getExerciseSetsForPersonalRecords: vi.fn(async () => []),
       getExerciseLoadTags: vi.fn(),
     },
     timelineAnnotations: {
