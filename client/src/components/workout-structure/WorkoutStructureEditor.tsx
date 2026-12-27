@@ -406,6 +406,7 @@ function SetupNumberField({
       <Input
         id={id}
         type="number"
+        inputMode="numeric"
         min={min}
         max={max}
         value={value ?? ""}
@@ -550,6 +551,7 @@ const MovementRow = memo(function MovementRow({
           id={durationId}
           className="h-8 w-24"
           type="number"
+          inputMode="numeric"
           min={0}
           placeholder="Sec"
           value={step.durationSeconds ?? ""}
@@ -960,6 +962,7 @@ function ResultNumberField({
       <Input
         id={id}
         type="number"
+        inputMode="numeric"
         min={0}
         aria-label={ariaLabel}
         placeholder={placeholder}

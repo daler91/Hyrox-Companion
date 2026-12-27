@@ -58,10 +58,10 @@ export default function ImportPreviewDialog({
               <table className="w-full text-sm">
                 <thead className="bg-muted/50">
                   <tr>
-                    <th className="text-left p-2 font-medium">Week</th>
-                    <th className="text-left p-2 font-medium">Day</th>
-                    <th className="text-left p-2 font-medium">Focus</th>
-                    <th className="text-left p-2 font-medium">Main Workout</th>
+                    <th scope="col" className="text-left p-2 font-medium">Week</th>
+                    <th scope="col" className="text-left p-2 font-medium">Day</th>
+                    <th scope="col" className="text-left p-2 font-medium">Focus</th>
+                    <th scope="col" className="text-left p-2 font-medium">Main Workout</th>
                   </tr>
                 </thead>
                 <tbody>
