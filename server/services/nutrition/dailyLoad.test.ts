@@ -76,7 +76,7 @@ describe("fetchTrainingLoadWindow", () => {
       expect.objectContaining({ currentDate: DATE, historyFrom: "2026-04-20" }),
     );
     // Nothing of the future when includeFuture is false.
-    expect(storage.plans.getActivePlan).not.toHaveBeenCalled();
+    expect(vi.mocked(storage.plans).getActivePlan.mock.calls).toEqual([]);
     expect(w.upcoming).toEqual([]);
     expect(w.phase).toBeNull();
   });
@@ -132,16 +132,19 @@ describe("a session planned for the day and not done yet", () => {
     logs: Record<string, unknown>[] = [],
     logged = 0,
   ) => {
-    vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue(days as never);
-    vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue(logs as never);
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue(days as never);
+    vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue(logs as never);
     vi.mocked(calculateTrainingLoad).mockReturnValue({ dailyLoads: [load(DATE, logged)] } as never);
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
-    vi.mocked(storage.users.getUser).mockResolvedValue({ weightUnit: "kg", distanceUnit: "km" } as never);
-    vi.mocked(storage.plans.getActivePlan).mockResolvedValue(undefined);
+    vi.mocked(storage.users).getUser.mockResolvedValue({
+      weightUnit: "kg",
+      distanceUnit: "km",
+    } as never);
+    vi.mocked(storage.plans).getActivePlan.mockResolvedValue(undefined);
   });
 
   /** The day's load as each kind of target reads it, which must agree. */
@@ -197,13 +200,10 @@ describe("a session planned for the day and not done yet", () => {
   it("asks for every open session up to the last day, and the days it pre-loads for", async () => {
     setUp([]);
     await fetchFuelledLoads("u1", DATE, NEXT);
-    expect(storage.timeline.getUpcomingPlannedDays).toHaveBeenLastCalledWith("u1", undefined, NEXT);
+    const timeline = vi.mocked(storage.timeline);
+    expect(timeline.getUpcomingPlannedDays.mock.lastCall).toEqual(["u1", undefined, NEXT]);
     await fetchTrainingLoadWindows("u1", [DATE, NEXT], { includeFuture: true });
-    expect(storage.timeline.getUpcomingPlannedDays).toHaveBeenLastCalledWith(
-      "u1",
-      undefined,
-      "2026-06-25",
-    );
+    expect(timeline.getUpcomingPlannedDays.mock.lastCall).toEqual(["u1", undefined, "2026-06-25"]);
   });
 });
 

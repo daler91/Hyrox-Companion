@@ -72,11 +72,17 @@ export function LastTimeRow({
         : [],
     [scaledHistory, currentWorkoutLogId],
   );
-  const lastSession = recentSessions[0] ?? null;
-  const previousSets = useMemo(() => {
-    const [last, ...earlier] = recentSessions;
-    return last && previousAtThisLoad(last.sets, earlier.map((session) => session.sets));
-  }, [recentSessions]);
+  const lastSession = recentSessions.at(0) ?? null;
+  const previousSets = useMemo(
+    () =>
+      lastSession
+        ? previousAtThisLoad(
+            lastSession.sets,
+            recentSessions.slice(1).map((session) => session.sets),
+          )
+        : undefined,
+    [lastSession, recentSessions],
+  );
 
   const prescription = useMemo(
     () =>

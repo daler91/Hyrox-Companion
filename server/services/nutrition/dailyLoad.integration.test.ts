@@ -20,8 +20,6 @@ const YESTERDAY = addDaysToISODate(TODAY, -1);
 const IN_TEN_DAYS = addDaysToISODate(TODAY, 10);
 
 describe("the load a day is fuelled for (integration)", () => {
-  let dayIds: Record<string, string>;
-
   beforeEach(async () => {
     await resetIntegrationDb();
     await seedUser(ATHLETE);
@@ -40,11 +38,7 @@ describe("the load a day is fuelled for (integration)", () => {
       expectedDurationMin: 60,
       expectedRpe: 8,
     });
-    const rows = await db
-      .insert(planDays)
-      .values([day(YESTERDAY), day(TODAY), day(IN_TEN_DAYS)])
-      .returning();
-    dayIds = Object.fromEntries(rows.map((row) => [row.scheduledDate, row.id]));
+    await db.insert(planDays).values([day(YESTERDAY), day(TODAY), day(IN_TEN_DAYS)]);
   });
 
   afterAll(async () => {
@@ -69,20 +63,24 @@ describe("the load a day is fuelled for (integration)", () => {
   });
 
   it("goes by the log once the session is done, and by nothing once it is skipped", async () => {
+    const [done] = await db
+      .update(planDays)
+      .set({ status: "completed" })
+      .where(eq(planDays.scheduledDate, TODAY))
+      .returning();
     await db.insert(workoutLogs).values({
       userId: ATHLETE,
-      planDayId: dayIds[TODAY],
+      planDayId: done.id,
       date: TODAY,
       focus: "Intervals",
       mainWorkout: "Cut short",
       duration: minutes(20),
       rpe: 5,
     });
-    await db.update(planDays).set({ status: "completed" }).where(eq(planDays.id, dayIds[TODAY]));
     await db
       .update(planDays)
       .set({ status: "skipped" })
-      .where(eq(planDays.id, dayIds[IN_TEN_DAYS]));
+      .where(eq(planDays.scheduledDate, IN_TEN_DAYS));
 
     const loads = await loadsByDate();
     expect(loads.get(TODAY)).toBeGreaterThan(0);

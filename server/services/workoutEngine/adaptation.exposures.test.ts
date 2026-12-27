@@ -38,7 +38,7 @@ interface Done {
  * still to come. Only the last one is new; `leaveOut` takes days off the plan.
  */
 function afterDoing(done: Record<string, Done>, leaveOut: readonly string[] = [], today?: string) {
-  const days = PLAN.filter((day) => done[day.id]).map((day) => {
+  const days = PLAN.filter((day) => day.id in done).map((day) => {
     const { rpe = 8, reps = DONE, load = day.sets[0].weight ?? 0 } = done[day.id];
     return { day, rpe, reps, load };
   });

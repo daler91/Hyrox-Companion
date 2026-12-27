@@ -27,11 +27,12 @@ export function calculateTrainingStats(timeline: TimelineEntry[]) {
       completedWorkouts++;
     } else if (entry.status === "planned") {
       plannedWorkouts++;
-    } else if (entry.status === "missed") {
+    } else if (entry.status === "missed" && entry.recovery === "let_go") {
       // Missed and then let go on purpose (missed-session recovery): the
       // athlete adjusted the plan, so it is neither a miss nor in the rate.
-      if (entry.recovery === "let_go") letGoWorkouts++;
-      else missedWorkouts++;
+      letGoWorkouts++;
+    } else if (entry.status === "missed") {
+      missedWorkouts++;
     } else if (entry.status === "skipped") {
       skippedWorkouts++;
     }

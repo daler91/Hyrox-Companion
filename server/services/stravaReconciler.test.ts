@@ -247,7 +247,7 @@ describe("reconcileStravaActivities", () => {
       const reps = Array.from({ length: 6 }, () =>
         makeExerciseSet({ planDayId: day.id, exerciseName: "interval_run", distance: 800, distanceUnit: "m" }),
       );
-      vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([day]);
+      vi.mocked(storage.plans).listOpenPlanDaysForDates.mockResolvedValue([day]);
       vi.mocked(loadOwnedChildren).mockImplementation(async (_tx, owner) =>
         owner === "planDayId" ? { ...NO_CHILDREN, setsByOwner: new Map([[day.id, reps]]) } : NO_CHILDREN,
       );
@@ -257,7 +257,7 @@ describe("reconcileStravaActivities", () => {
     });
 
     it("reads it from the text of a day with no table", async () => {
-      vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([
+      vi.mocked(storage.plans).listOpenPlanDaysForDates.mockResolvedValue([
         planDay({ focus: "Long Run", mainWorkout: "90 min easy", expectedDurationMin: null }),
       ]);
 
@@ -276,7 +276,7 @@ describe("reconcileStravaActivities", () => {
         distance: 4000,
         distanceUnit: "m",
       });
-      vi.mocked(storage.workouts.listDeviceUnlinkedLogsForDates).mockResolvedValue([log]);
+      vi.mocked(storage.workouts).listDeviceUnlinkedLogsForDates.mockResolvedValue([log]);
       vi.mocked(loadOwnedChildren).mockImplementation(async (_tx, owner) =>
         owner === "workoutLogId"
           ? { ...NO_CHILDREN, setsByOwner: new Map([[log.id, [cutShort]]]) }
@@ -292,7 +292,7 @@ describe("reconcileStravaActivities", () => {
     });
 
     it("asks for no table when every row has a duration of its own", async () => {
-      vi.mocked(storage.plans.listOpenPlanDaysForDates).mockResolvedValue([planDay()]);
+      vi.mocked(storage.plans).listOpenPlanDaysForDates.mockResolvedValue([planDay()]);
       await outcomeOf(item(stravaRun()));
       expect(vi.mocked(loadOwnedChildren).mock.calls.map(([, , ids]) => ids)).toEqual([[], []]);
     });

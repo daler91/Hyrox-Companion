@@ -438,7 +438,10 @@ describe("buildTrainingContext", () => {
     const restDay = { planDayId: "pd-1", date: "2026-06-16", focus: "Rest", mainWorkout: "Complete rest" };
     const session = { planDayId: "pd-2", date: "2026-06-17", focus: "Legs", mainWorkout: "Squats" };
     nutritionMock.mockResolvedValue({ windowDays: 14, loggedDaysCount: 2 } as never);
-    vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([restDay, session] as never);
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([
+      restDay,
+      session,
+    ] as never);
 
     await buildTrainingContext(USER_ID);
 
@@ -448,7 +451,7 @@ describe("buildTrainingContext", () => {
 
   it("gives no next-session fuelling with only rest days ahead", async () => {
     nutritionMock.mockResolvedValue({ windowDays: 14, loggedDaysCount: 2 } as never);
-    vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([
       { planDayId: "pd-1", date: "2026-06-16", focus: "Rest", mainWorkout: "Complete rest" },
     ] as never);
 

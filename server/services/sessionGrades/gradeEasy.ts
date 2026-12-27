@@ -251,6 +251,20 @@ function easyPartPace(pace: number, easyFast: number, finish: PlannedFinish): nu
   return easyKm > 0 ? (easyMinutes * 60) / easyKm : Math.max(pace, easyFast);
 }
 
+/** What the whole-run heart rate says of the easy part, against the easy ceiling. */
+function summaryHrVerdict(
+  avgHr: number,
+  maxHr: number | null,
+  ceiling: number,
+  finish: PlannedFinish | null,
+): EasyVerdict {
+  const easyHr = finish ? easyPartHr(avgHr, maxHr, finish) : avgHr;
+  if (easyHr > ceiling) return "too_hard";
+  // With a planned finish the peak belongs to it and says nothing of the rest.
+  if (!finish && maxHr !== null && maxHr > ceiling + SUMMARY_PEAK_TOLERANCE_BPM) return "crept_up";
+  return "on_target";
+}
+
 /**
  * Whole-run averages, when there is no stream. A planned harder finish is in
  * them, and its peak HR and quicker average graded a long run done exactly as
@@ -269,17 +283,7 @@ export function gradeEasySummary(summary: SummaryMetrics, ctx: GradeContext): Gr
 
   if (summary.avgHr !== null && ceiling !== null) {
     metrics.avgHr = roundTo(summary.avgHr);
-    const easyHr = finish ? easyPartHr(summary.avgHr, summary.maxHr, finish) : summary.avgHr;
-    let verdict: EasyVerdict = "on_target";
-    if (easyHr > ceiling) verdict = "too_hard";
-    // With a planned finish the peak belongs to it and says nothing of the rest.
-    else if (
-      !finish &&
-      summary.maxHr !== null &&
-      summary.maxHr > ceiling + SUMMARY_PEAK_TOLERANCE_BPM
-    ) {
-      verdict = "crept_up";
-    }
+    const verdict = summaryHrVerdict(summary.avgHr, summary.maxHr, ceiling, finish);
     const peak =
       verdict === "crept_up" && summary.maxHr !== null ? `HR peaked at ${bpm(summary.maxHr)}, well above easy.` : null;
     return {

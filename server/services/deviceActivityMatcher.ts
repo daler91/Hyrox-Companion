@@ -63,11 +63,14 @@ export interface MatchCandidate {
   localStartMinutes: number | null;
 }
 
+/** What a pair was compared on. A signal is absent when either side has nothing to compare. */
+export type MatchSignals = Partial<Record<keyof typeof WEIGHTS | "name" | "total", number>>;
+
 export interface CandidateScore {
   candidate: MatchCandidate;
   score: number;
   /** Per-signal breakdown, for logs and tests. */
-  signals: Record<string, number>;
+  signals: MatchSignals;
 }
 
 export type MatchOutcome = "link" | "suggest" | "none";
@@ -333,7 +336,7 @@ const MIN_LINK_MIN_WITHOUT_LENGTH = 20;
 function longEnoughToBeSession(
   movingMin: number,
   candidate: MatchCandidate,
-  signals: Readonly<Record<string, number>>,
+  signals: Readonly<MatchSignals>,
 ): boolean {
   const ownDistance = candidate.distanceMeters ? signals.distance : undefined;
   if (signals.duration !== undefined || ownDistance !== undefined) return true;
@@ -447,7 +450,7 @@ export function scoreCandidate(
     candidate.mainWorkout,
     candidate.accessory,
   );
-  const signals: Record<string, number> = {};
+  const signals: MatchSignals = {};
   let weighted = 0;
   let weightSum = 0;
 

@@ -306,7 +306,7 @@ describe("nutrition routes", () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
       vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
-      vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([]);
+      vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([]);
       const res = await getSummary();
       // No logged workouts ⇒ UTSS 0; the scaling path still runs (scaled: true).
       expect(res.body.effectiveTarget).toMatchObject({ scaled: true, utss: 0, carbDeltaG: 0, carbG: 200 });
@@ -323,10 +323,10 @@ describe("nutrition routes", () => {
         id: "t1", userId: "test_user", calories: 2000, proteinG: 150, carbG: 200, fatG: 60,
         periodizationEnabled: true, referenceUtss: 50, carbGramsPerUtss: 2, effectiveFrom: "2026-06-01",
       });
-      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
+      vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([]);
       vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
-      vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([
+      vi.mocked(storage.analytics).getExerciseLoadTags.mockResolvedValue([]);
+      vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([
         { date: "2026-06-07", focus: "Intervals", mainWorkout: "6 x 800 m", expectedDurationMin: 60, expectedRpe: 8, structureBlocks: [], exerciseSets: [] },
       ] as never);
 

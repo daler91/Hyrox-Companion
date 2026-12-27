@@ -228,7 +228,8 @@ function thresholdText(ctx: SessionContext): string {
   const { runs } = fitQualityRuns(ctx);
   const { reps, amount, recovery } = runs.threshold;
   const target = zoneOrEffort(ctx, "threshold", "threshold effort (RPE 7-8, comfortably hard)");
-  const work = `${reps} x ${amount} min ${target}${reps > 1 ? ` with ${recovery}` : ""}`;
+  const between = reps > 1 ? ` with ${recovery}` : "";
+  const work = `${reps} x ${amount} min ${target}${between}`;
   return `${runs.warmUp.before}, ${work}, ${runs.warmUp.after} (~${distanceText(thresholdKm(runs, ctx), ctx.distanceUnit)})`;
 }
 

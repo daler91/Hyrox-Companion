@@ -69,9 +69,7 @@ export function calculateStats(timeline: TimelineEntry[]): TrainingStats {
   let totalElapsed = 0;
   let completedElapsedCount = 0;
 
-  for (const entry of timeline) {
-    if (isRestDayEntry(entry)) continue;
-
+  for (const entry of timeline.filter((candidate) => !isRestDayEntry(candidate))) {
     // Check if in current week
     if (isDateInRange(entry.date, startOfWeekStr, endOfWeekStr)) {
       totalThisWeek++;

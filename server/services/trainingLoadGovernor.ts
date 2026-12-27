@@ -47,14 +47,23 @@ function hasExercise(workout: UpcomingWorkoutForLoad, names: ReadonlySet<string>
 const RUN_WORDS =
   /\b(?:runs?|running|jogs?|jogging|sprint(?:s|ing)?|track|fartleks?|simulations?)\b/;
 /** Hard work in any sport: a run only when the text names no other. */
-const INTENSITY_WORDS =
-  /\b(?:sprint(?:s|ing)?|intervals?|track|hills?|threshold|tempo|fartleks?|vo2(?:\s?max)?|zone\s*[45]|z[45]|race[\s-]pace|simulations?)\b/;
-const OTHER_WORK_WORDS =
-  /\b(?:ski(?:erg)?|row(?:s|er|ing)?|(?:air|watt)?bik(?:e|es|ing)|cycl(?:e|es|ing)|rid(?:e|es|ing)|swim(?:s|ming)?|erg|elliptical|sleds?|squats?|deadlifts?|lunges?|press(?:es)?|strength)\b/;
+const INTENSITY_WORDS = [
+  /\b(?:sprint(?:s|ing)?|intervals?|track|hills?|threshold|tempo|fartleks?|simulations?)\b/,
+  /\b(?:vo2|vo2\s?max|zone\s*[45]|z[45]|race[\s-]pace)\b/,
+];
+const OTHER_WORK_WORDS = [
+  /\b(?:ski(?:erg)?|row(?:s|er|ing)?|swim(?:s|ming)?|erg|elliptical)\b/,
+  /\b(?:(?:air|watt)?bik(?:e|es|ing)|cycl(?:e|es|ing)|rid(?:e|es|ing))\b/,
+  /\b(?:sleds?|squats?|deadlifts?|lunges?|press(?:es)?|strength)\b/,
+];
 const STRENGTH_WORDS = /\b(?:squats?|deadlifts?|lunges?|leg press(?:es)?|sleds?|strength)\b/;
 const HIGH_TAX_WORDS =
   /\b(?:(?:heavy|max|1rm|failure|amraps?|high[-\s]?volume|hard|threshold)\b|90\s?%)/;
 const BRAKING_WORDS = /\b(?:downhills?|long runs?|road runs?|hard descents?)\b/;
+
+function namesAny(text: string, words: readonly RegExp[]): boolean {
+  return words.some((pattern) => pattern.test(text));
+}
 
 function isStrengthWorkout(workout: UpcomingWorkoutForLoad): boolean {
   return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "strength")) ||
@@ -112,12 +121,17 @@ function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
   }
   if (details.length > 0) return RUN_WORDS.test(workout.focus.toLowerCase());
   const text = workoutText(workout);
-  return RUN_WORDS.test(text) || (INTENSITY_WORDS.test(text) && !OTHER_WORK_WORDS.test(text));
+  return (
+    RUN_WORDS.test(text) || (namesAny(text, INTENSITY_WORDS) && !namesAny(text, OTHER_WORK_WORDS))
+  );
 }
 
 /** Hard work of any kind, which is what the overall-load (ACWR) rules act on. */
 function isHighIntensity(workout: UpcomingWorkoutForLoad): boolean {
-  return hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) || INTENSITY_WORDS.test(workoutText(workout));
+  return (
+    hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) ||
+    namesAny(workoutText(workout), INTENSITY_WORDS)
+  );
 }
 
 /**
@@ -131,7 +145,11 @@ function isHighIntensityRun(workout: UpcomingWorkoutForLoad): boolean {
   if (!isRunningWorkout(workout)) return false;
   return workoutText(workout)
     .split(/[.,;\n+&]|\bthen\b/)
-    .some((part) => INTENSITY_WORDS.test(part) && (RUN_WORDS.test(part) || !OTHER_WORK_WORDS.test(part)));
+    .some(
+      (part) =>
+        namesAny(part, INTENSITY_WORDS) &&
+        (RUN_WORDS.test(part) || !namesAny(part, OTHER_WORK_WORDS)),
+    );
 }
 
 function isBrakingRun(workout: UpcomingWorkoutForLoad): boolean {

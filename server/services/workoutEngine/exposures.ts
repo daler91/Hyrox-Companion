@@ -225,7 +225,7 @@ export function readExposures(input: AdaptationInput): LiftExposures {
     (set) => isAdaptableSet(set) && implementFor(set.exerciseName) !== "bodyweight",
   );
   for (const [exercise, sets] of groupBy(logged, loggedLift)) {
-    for (const [id, session] of groupBy(sets, (set) => set.workoutLogId ?? null)) {
+    for (const [id, session] of groupBy(sets, (set) => set.workoutLogId)) {
       const top = loggedLoad(session, unit);
       if (!top) continue;
       const { date } = session[0];

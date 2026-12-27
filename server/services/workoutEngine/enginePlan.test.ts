@@ -88,15 +88,16 @@ describe("buildWorkoutEnginePlan", () => {
       );
       // Race week holds no programme of its own.
       for (const [index, week] of plan.weeks.slice(0, -1).entries()) {
-        const { phase, deload } = plan.outline[index];
-        const volume = plan.runVolume[index];
+        const outline = plan.outline.at(index);
+        const volume = plan.runVolume.at(index);
+        if (!outline || !volume) throw new Error(`nothing planned for week ${index + 1}`);
         const written = week.sessions
           .filter((session) => session.kind.endsWith("_run"))
           .map((session) => {
             const text = describeSession(session.kind, {
               lens: "running",
-              phase,
-              deload,
+              phase: outline.phase,
+              deload: outline.deload,
               paces: plan.paces,
               volume,
               distanceUnit: "km",
