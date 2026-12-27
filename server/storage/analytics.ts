@@ -508,6 +508,32 @@ export class AnalyticsStorage {
   }
 
   /**
+   * The rest days among the plan days that logs dated `[from, to]` are linked
+   * to: work done on them is not work that was due. Read from the plan day,
+   * because a log assigned to one keeps its own title.
+   */
+  async getLoggedRestDayIds(userId: string, from?: string, to?: string): Promise<string[]> {
+    const days = await db
+      .selectDistinct({
+        id: planDays.id,
+        focus: planDays.focus,
+        mainWorkout: planDays.mainWorkout,
+      })
+      .from(workoutLogs)
+      .innerJoin(planDays, eq(workoutLogs.planDayId, planDays.id))
+      .where(
+        and(
+          eq(workoutLogs.userId, userId),
+          from ? gte(workoutLogs.date, from) : undefined,
+          to ? lte(workoutLogs.date, to) : undefined,
+        ),
+      );
+    return days
+      .filter((day) => isRestLikePlanDay(day.focus, day.mainWorkout))
+      .map((day) => day.id);
+  }
+
+  /**
    * The weekly summary email's counts (its only caller — `processWeeklySummary`
    * reports the most recently COMPLETED week, which the excused split below
    * relies on: with every day of the week in the past, "held out of missed by a

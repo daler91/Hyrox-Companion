@@ -32,6 +32,7 @@ vi.mock("../../storage", () => ({
       // Denominator for "Avg Adherence" (audit H10). Defaults to 0 so the
       // existing cases, which have no plan, keep exercising the no-plan path.
       getDueSessionCount: vi.fn(async () => 0),
+      getLoggedRestDayIds: vi.fn(async () => []),
     },
     users: {
       getUser: vi.fn(),
