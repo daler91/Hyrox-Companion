@@ -63,6 +63,12 @@ export const SUMMARY_PEAK_TOLERANCE_BPM = 8;
 /** Summary fallback without HR: average pace this much faster than easy is too hard / crept. */
 export const SUMMARY_EASY_TOO_FAST = 0.05;
 export const SUMMARY_EASY_CREPT_FAST = 0.02;
+/**
+ * Summary fallback: how quick a planned harder finish may have been, against the
+ * fast end of easy. Threshold pace is 0.83 of it (workoutEngine/running.ts) and
+ * the steady finish the plan engine writes is 0.88.
+ */
+export const SUMMARY_FINISH_PACE_RATIO = 0.85;
 
 // ── Threshold runs (workSegments.ts, gradeThreshold.ts) ─────────────────────
 

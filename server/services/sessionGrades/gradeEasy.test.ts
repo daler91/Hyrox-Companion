@@ -109,6 +109,41 @@ describe("gradeEasySummary", () => {
     expect(at(330).easy?.avgPaceSecPerKm).toBe(330);
   });
 
+  describe("with a planned harder finish", () => {
+    // An hour as written: 40 min at 6:02/km, then the last 20 at 5:10/km.
+    const km = (40 * 60) / 362 + (20 * 60) / 310;
+    const asWritten = { durationMin: 60, avgSpeed: (km * 1000) / 3600 };
+    const finish = ctx({ hardFinishMinutes: 20 });
+
+    it("is on target when the run went as written, on HR or on pace", () => {
+      const onHr = gradeEasySummary(summary({ ...asWritten, avgHr: 146, maxHr: 165 }), finish);
+      expect(onHr.verdict).toBe("on_target");
+      expect(onHr.evidence.join(" ")).toMatch(/harder finish \(last 20 min\) is allowed for/);
+      expect(gradeEasySummary(summary(asWritten), finish).verdict).toBe("on_target");
+      // The same averages with no finish planned are a run that crept up.
+      expect(gradeEasySummary(summary({ avgHr: 146, maxHr: 165 }), ctx()).verdict).toBe("crept_up");
+      expect(gradeEasySummary(summary(asWritten), ctx()).verdict).toBe("crept_up");
+    });
+
+    it("still marks down what the finish cannot account for", () => {
+      const hot = summary({ durationMin: 60, avgHr: 160, maxHr: 170 });
+      expect(gradeEasySummary(hot, finish).verdict).toBe("too_hard");
+      const quick = summary({ durationMin: 60, avgSpeed: 1000 / 320 });
+      expect(gradeEasySummary(quick, finish).verdict).toBe("too_hard");
+    });
+
+    it("makes no allowance on a run too short to have reached it", () => {
+      const cutShort = summary({ durationMin: 22, avgHr: 140, maxHr: 170 });
+      expect(gradeEasySummary(cutShort, finish).verdict).toBe("crept_up");
+    });
+
+    it("does not call a slow run quick when the finish is nearly all of it", () => {
+      const mostlyFinish = summary({ durationMin: 65, avgSpeed: 1000 / 600 });
+      const grade = gradeEasySummary(mostlyFinish, ctx({ hardFinishMinutes: 60 }));
+      expect(grade.verdict).toBe("on_target");
+    });
+  });
+
   it("ignores pace when speed is not trusted, or when there is none", () => {
     const untrusted = gradeEasySummary(summary({ avgSpeed: 3 }), ctx({ speedTrusted: false }));
     const zero = gradeEasySummary(summary({ avgSpeed: 0 }), ctx());

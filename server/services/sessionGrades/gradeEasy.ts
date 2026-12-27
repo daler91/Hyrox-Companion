@@ -22,6 +22,7 @@ import {
   MIN_EASY_RUN_S,
   SUMMARY_EASY_CREPT_FAST,
   SUMMARY_EASY_TOO_FAST,
+  SUMMARY_FINISH_PACE_RATIO,
   SUMMARY_PEAK_TOLERANCE_BPM,
 } from "./constants";
 import { bpm, fmtPace, fmtPaceRange, hrBasisNote, pickEvidence } from "./evidence";
@@ -219,24 +220,73 @@ export function gradeEasyStream(samples: SessionStreamSamples, ctx: GradeContext
   );
 }
 
+/** A long run's planned harder finish, which whole-run averages cannot leave out. */
+interface PlannedFinish {
+  finishMinutes: number;
+  easyMinutes: number;
+}
+
+/** Null without a planned finish, or when the run was too short to have reached it. */
+function plannedFinish(summary: SummaryMetrics, ctx: GradeContext): PlannedFinish | null {
+  const finishMinutes = ctx.hardFinishMinutes;
+  if (!finishMinutes || summary.durationMin === null) return null;
+  const easyMinutes = summary.durationMin - finishMinutes;
+  return easyMinutes * 60 >= MIN_EASY_RUN_S ? { finishMinutes, easyMinutes } : null;
+}
+
+/** The easy part's average HR if the finish was run at the highest HR of the run: its lowest. */
+function easyPartHr(avgHr: number, maxHr: number | null, finish: PlannedFinish): number {
+  if (maxHr === null || maxHr <= avgHr) return avgHr;
+  const { finishMinutes, easyMinutes } = finish;
+  return (avgHr * (easyMinutes + finishMinutes) - maxHr * finishMinutes) / easyMinutes;
+}
+
+/** The easy part's pace if the finish was as quick as a planned one gets: its slowest. */
+function easyPartPace(pace: number, easyFast: number, finish: PlannedFinish): number {
+  const { finishMinutes, easyMinutes } = finish;
+  const finishPace = Math.min(pace, easyFast * SUMMARY_FINISH_PACE_RATIO);
+  const km = ((easyMinutes + finishMinutes) * 60) / pace;
+  const easyKm = km - (finishMinutes * 60) / finishPace;
+  // Nothing left over: the finish accounts for the whole distance.
+  return easyKm > 0 ? (easyMinutes * 60) / easyKm : Math.max(pace, easyFast);
+}
+
+/**
+ * Whole-run averages, when there is no stream. A planned harder finish is in
+ * them, and its peak HR and quicker average graded a long run done exactly as
+ * written "crept up". The finish gets the benefit of the doubt: the run is
+ * marked down only for what it cannot account for.
+ */
 export function gradeEasySummary(summary: SummaryMetrics, ctx: GradeContext): GradeOutcome {
   const { targets } = ctx;
+  const finish = plannedFinish(summary, ctx);
+  const finishNote = finish
+    ? `The planned harder finish (last ${finish.finishMinutes} min) is allowed for.`
+    : null;
   const metrics = emptyMetrics(roundTo(summary.durationMin ?? 0), null);
   const averagesNote = "Graded on whole-run averages — the detailed stream is not in yet.";
   const ceiling = targets.easyCeilingHr;
 
   if (summary.avgHr !== null && ceiling !== null) {
     metrics.avgHr = roundTo(summary.avgHr);
+    const easyHr = finish ? easyPartHr(summary.avgHr, summary.maxHr, finish) : summary.avgHr;
     let verdict: EasyVerdict = "on_target";
-    if (summary.avgHr > ceiling) verdict = "too_hard";
-    else if (summary.maxHr !== null && summary.maxHr > ceiling + SUMMARY_PEAK_TOLERANCE_BPM) verdict = "crept_up";
+    if (easyHr > ceiling) verdict = "too_hard";
+    // With a planned finish the peak belongs to it and says nothing of the rest.
+    else if (
+      !finish &&
+      summary.maxHr !== null &&
+      summary.maxHr > ceiling + SUMMARY_PEAK_TOLERANCE_BPM
+    ) {
+      verdict = "crept_up";
+    }
     const peak =
       verdict === "crept_up" && summary.maxHr !== null ? `HR peaked at ${bpm(summary.maxHr)}, well above easy.` : null;
     return {
       verdict,
       evidence: pickEvidence([
         `HR averaged ${bpm(summary.avgHr)} against an easy ceiling of ${bpm(ceiling)}.`,
-        peak,
+        peak ?? finishNote,
         averagesNote,
       ]),
       confidence: "low",
@@ -251,7 +301,8 @@ export function gradeEasySummary(summary: SummaryMetrics, ctx: GradeContext): Gr
   if (easyPace && ctx.speedTrusted && summary.avgSpeed && summary.avgSpeed > 0) {
     const pace = 1000 / summary.avgSpeed;
     metrics.avgPaceSecPerKm = roundTo(pace);
-    const quicker = (easyPace.fast - pace) / easyPace.fast;
+    const easyPart = finish ? easyPartPace(pace, easyPace.fast, finish) : pace;
+    const quicker = (easyPace.fast - easyPart) / easyPace.fast;
     let verdict: EasyVerdict = "on_target";
     if (quicker > SUMMARY_EASY_TOO_FAST) verdict = "too_hard";
     else if (quicker > SUMMARY_EASY_CREPT_FAST) verdict = "crept_up";
@@ -259,6 +310,7 @@ export function gradeEasySummary(summary: SummaryMetrics, ctx: GradeContext): Gr
       verdict,
       evidence: pickEvidence([
         `Averaged ${fmtPace(pace, ctx.distanceUnit)}; your easy range is ${fmtPaceRange(easyPace, ctx.distanceUnit)}.`,
+        finishNote,
         averagesNote,
       ]),
       confidence: "low",
