@@ -685,7 +685,7 @@ Aggregates the user's training state from two windows that `buildTrainingContext
 
 The context carries:
 - Workout counts (total, completed, planned, missed, skipped, and missed sessions the athlete let go — rendered on their own line only when there are any)
-- Completion rate (completed ÷ completed + missed + skipped; let-go sessions are in neither) and current streak
+- Completion rate (the plan's sessions done ÷ those done, missed or skipped; let-go sessions and workouts logged beside the plan are in neither half; null, shown as "n/a", when no planned session has come due) and current streak
 - The 10 most recent completed workouts, with exercise details (the auto-coach prompts list all 10, the chat prompt the latest 7)
 - Upcoming planned workouts (the next 7 planned days), each with its priority tier (key, supporting or optional) — the auto-coach's suggestion prompt tells it to protect key sessions and trim optional ones first when a week has to get lighter
 - Exercise breakdown (completed workouts per functional exercise named in the focus text, or per focus when none is named)

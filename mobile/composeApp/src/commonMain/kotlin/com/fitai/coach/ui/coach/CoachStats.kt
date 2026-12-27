@@ -52,9 +52,10 @@ data class TrainingStats(
 /**
  * Port of `calculateStats`: this Monday-to-Sunday week's sessions and those
  * done, the planned ones from [today] on, and the completion rate. The rate
- * counts only days that have finished: not today, not days inside a declared
- * absence (excused), and not a missed session the athlete let go. A plan's
- * rest days (the server's dayKind) are not sessions, so nothing counts them.
+ * counts only the plan's sessions, on days that have finished: not today, not
+ * days inside a declared absence (excused), not a missed session the athlete
+ * let go, and not a workout done beside the plan. A plan's rest days (the
+ * server's dayKind) are not sessions, so nothing counts them.
  */
 fun calculateStats(timeline: List<TimelineEntry>, today: String): TrainingStats {
     val entries = timeline.filter { it.dayKind != TimelineEntry.DayKind.Rest }
@@ -63,7 +64,7 @@ fun calculateStats(timeline: List<TimelineEntry>, today: String): TrainingStats 
     val rateStart = addDaysToIsoDate(today, -COMPLETION_RATE_WINDOW_DAYS)
     val thisWeek = entries.filter { it.date in weekStart..weekEnd }
     // Finished days only: before today, from the window's first day.
-    val due = entries.filter { it.date >= rateStart && it.date < today && !isExcused(it) }
+    val due = entries.filter { it.date >= rateStart && it.date < today && !isExcused(it) && !isUnplannedLog(it) }
     return TrainingStats(
         workoutsThisWeek = thisWeek.size,
         completedThisWeek = thisWeek.count(::isDone),
@@ -73,6 +74,9 @@ fun calculateStats(timeline: List<TimelineEntry>, today: String): TrainingStats 
 }
 
 private fun isDone(entry: TimelineEntry): Boolean = entry.status == TimelineEntry.Status.Completed
+
+/** Port of `isUnplannedLog`: a workout the plan never asked for. Every plan session carries a priority, and nothing else does. */
+private fun isUnplannedLog(entry: TimelineEntry): Boolean = entry.type == TimelineEntry.Type.Logged && entry.priority == null
 
 /** Not held against the rate: a day inside a declared absence, or a missed session the athlete let go. */
 private fun isExcused(entry: TimelineEntry): Boolean = entry.excused == true || entry.recovery == TimelineEntry.Recovery.LetGo

@@ -160,6 +160,31 @@ describe("calculateStats", () => {
       expect(stats.completionRate).toBe(50);
     });
 
+    it("scores the plan's sessions, not the workouts done beside it", () => {
+      const missed: Partial<TimelineEntry>[] = [
+        { date: "2024-05-13", type: "planned", status: "missed", priority: "key" },
+        { date: "2024-05-14", type: "planned", status: "missed", priority: "optional" },
+      ];
+      const extra: Partial<TimelineEntry>[] = [
+        { date: "2024-05-13", type: "logged", status: "completed" },
+        { date: "2024-05-14", type: "logged", status: "completed" },
+      ];
+      const done: Partial<TimelineEntry> = {
+        date: "2024-05-10",
+        type: "logged",
+        status: "completed",
+        priority: "supporting",
+      };
+
+      expect(calculateStatsFor([...missed, ...extra])).toMatchObject({
+        completedThisWeek: 2,
+        completionRate: 0, // was 50%
+      });
+      expect(calculateStatsFor([...missed, ...extra, done]).completionRate).toBe(33);
+      // Training without a plan has no rate; it read as 100%.
+      expect(calculateStatsFor(extra).completionRate).toBeNull();
+    });
+
     // CL59 (CODEBASE_ANALYSIS_2026-10-03): the rate scored every loaded past
     // day, so each "Load older workouts" page moved it. It now scores the
     // last 4 weeks (Apr 17 – May 14 here), which the first page holds.

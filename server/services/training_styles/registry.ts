@@ -49,13 +49,6 @@ function buildStructuredFields(
   upcomingWorkouts: UpcomingWorkout[],
 ) {
   const phase = getPhaseKey(trainingContext);
-  const completed = trainingContext.completedWorkouts ?? 0;
-  const attempted =
-    completed + (trainingContext.missedWorkouts ?? 0) + (trainingContext.skippedWorkouts ?? 0);
-  const completionRate =
-    attempted > 0
-      ? Math.round((completed / attempted) * 100)
-      : Math.round(trainingContext.completionRate ?? 0);
 
   return {
     trainingStyleId: styleId,
@@ -77,7 +70,9 @@ function buildStructuredFields(
         ? { mafTrend: trainingContext.mafTrend }
         : {}),
       complianceStats: {
-        completionRatePct: completionRate,
+        // The context's own rate. Worked out again here from `completedWorkouts`, it
+        // counted the workouts done beside the plan. Null: nothing has come due.
+        completionRatePct: trainingContext.completionRate,
         currentStreak: trainingContext.currentStreak,
         fatigueFlag: trainingContext.coachingInsights?.fatigueFlag ?? false,
         undertrainingFlag: trainingContext.coachingInsights?.undertrainingFlag ?? false,

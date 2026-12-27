@@ -1,4 +1,4 @@
-import { isRestDayEntry } from "@shared/planDayKind";
+import { isRestDayEntry, isUnplannedLog } from "@shared/planDayKind";
 import { pooledPercentage, roundOrNull } from "@shared/ratio";
 import type { TimelineEntry } from "@shared/schema";
 
@@ -32,9 +32,9 @@ export interface TrainingStats {
   completedThisWeek: number;
   plannedUpcoming: number;
   /**
-   * Completion rate over the days among `timeline` that finished in the last
-   * `COMPLETION_RATE_WINDOW_DAYS` days, as a percentage. `null` when nothing
-   * came due in that window — a brand-new athlete has no rate, and rendering
+   * Completion rate of the plan's sessions among `timeline` whose day finished
+   * in the last `COMPLETION_RATE_WINDOW_DAYS` days, as a percentage. `null` when
+   * none came due in that window — a brand-new athlete has no rate, and rendering
    * that as 0% reads as total failure rather than "no data".
    */
   completionRate: number | null;
@@ -96,7 +96,11 @@ export function calculateStats(timeline: TimelineEntry[]): TrainingStats {
     // Nor does a missed session the athlete let go: dropping it was a decision
     // about the plan, and the card already reads "Let go", not "Missed". And
     // only the last 4 weeks, which every loaded view holds (CL59).
+    //
+    // A workout done beside the plan is in neither half: five of them read as
+    // 50% next to five missed sessions, and the weekly email said 0%.
     if (
+      !isUnplannedLog(entry) &&
       entry.date >= rateWindowStartStr &&
       entry.date < todayStr &&
       !entry.excused &&

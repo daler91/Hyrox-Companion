@@ -1,6 +1,6 @@
 import { dayDiff } from "@shared/dateUtils";
-import { isRestDayEntry } from "@shared/planDayKind";
-import { pooledRatio } from "@shared/ratio";
+import { isRestDayEntry, isUnplannedLog } from "@shared/planDayKind";
+import { pooledPercentage, pooledRatio, roundOrNull } from "@shared/ratio";
 import type { UnitPreferences } from "@shared/unitConversion";
 
 import type { TrainingContext } from "../../gemini/index";
@@ -11,6 +11,7 @@ import type { TimelineEntry } from "./types";
 
 export function calculateTrainingStats(timeline: TimelineEntry[]) {
   let completedWorkouts = 0;
+  let planSessionsDone = 0;
   let plannedWorkouts = 0;
   let missedWorkouts = 0;
   let skippedWorkouts = 0;
@@ -25,6 +26,7 @@ export function calculateTrainingStats(timeline: TimelineEntry[]) {
     if (isRestDayEntry(entry)) continue;
     if (entry.status === "completed") {
       completedWorkouts++;
+      if (!isUnplannedLog(entry)) planSessionsDone++;
     } else if (entry.status === "planned") {
       plannedWorkouts++;
     } else if (entry.status === "missed" && entry.recovery === "let_go") {
@@ -39,8 +41,11 @@ export function calculateTrainingStats(timeline: TimelineEntry[]) {
   }
 
   const totalWorkouts = completedWorkouts + plannedWorkouts + missedWorkouts + skippedWorkouts + letGoWorkouts;
-  const denominator = completedWorkouts + missedWorkouts + skippedWorkouts;
-  const completionRate = denominator > 0 ? Math.round((completedWorkouts / denominator) * 100) : 0;
+  // Of the plan's sessions that came due, how many were done: the rate the
+  // weekly email gives. Workouts beside the plan are in neither half, or five
+  // of them hid five missed sessions behind a 50%. Null when nothing came due.
+  const planSessionsDue = planSessionsDone + missedWorkouts + skippedWorkouts;
+  const completionRate = roundOrNull(pooledPercentage(planSessionsDone, planSessionsDue), 0);
 
   return {
     completedWorkouts,

@@ -191,14 +191,18 @@ describe("chat system prompt — parity with the auto-coach prompt", () => {
       completedWorkouts: 0,
       missedWorkouts: 0,
       skippedWorkouts: 0,
-      completionRate: 0,
+      completionRate: null,
     });
-    expect(buildSystemPrompt(fresh)).toContain("Completion rate: n/a (no sessions have been due yet)");
+    expect(buildSystemPrompt(fresh)).toContain(
+      "Completion rate: n/a (no planned sessions have been due yet)",
+    );
     expect(buildSuggestionsPrompt(fresh, [createMockUpcomingWorkout()], "Sub-90 half")).toContain(
-      "Completion rate: n/a (no sessions have been due yet)",
+      "Completion rate: n/a (no planned sessions have been due yet)",
     );
     // A real 0% — sessions were due and none were done — still reads as 0%.
-    expect(buildSystemPrompt({ ...fresh, missedWorkouts: 3 })).toContain("Completion rate: 0%");
+    expect(buildSystemPrompt({ ...fresh, missedWorkouts: 3, completionRate: 0 })).toContain(
+      "Completion rate: 0% of the planned sessions that came due",
+    );
   });
 });
 

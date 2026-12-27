@@ -62,14 +62,16 @@ export function buildUnitsContext(trainingContext: TrainingContext): string {
 }
 
 /**
- * The completion rate, or "n/a" when no session has been due yet. The rate is
- * completed / (completed + missed + skipped), which is 0 / 0 for a brand-new
- * plan — rendered as "0%", it invited a day-one lecture about consistency.
+ * The completion rate, or "n/a" when no planned session has been due yet:
+ * rendered as "0%", a brand-new plan invited a day-one lecture about
+ * consistency. It names the planned sessions because the "Completed" count
+ * beside it holds the workouts done beside the plan too.
  */
 export function formatCompletionRate(trainingContext: TrainingContext): string {
-  const due =
-    trainingContext.completedWorkouts + trainingContext.missedWorkouts + trainingContext.skippedWorkouts;
-  return due === 0 ? "n/a (no sessions have been due yet)" : `${trainingContext.completionRate}%`;
+  const rate = trainingContext.completionRate;
+  return rate == null
+    ? "n/a (no planned sessions have been due yet)"
+    : `${rate}% of the planned sessions that came due`;
 }
 
 /** Missed sessions the athlete chose to let go, when there are any. Already out of "Missed" and the rate. */

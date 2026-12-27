@@ -65,6 +65,19 @@ class CoachStatsTest {
     }
 
     @Test
+    fun theRateScoresThePlansSessionsNotTheWorkoutsDoneBesideIt() {
+        fun logged(date: String, priority: TimelineEntry.Priority?) =
+            entry(date, TimelineEntry.Status.Completed).copy(type = TimelineEntry.Type.Logged, priority = priority)
+        val missed = listOf(entry("2026-11-16", TimelineEntry.Status.Missed), entry("2026-11-17", TimelineEntry.Status.Missed))
+        val extra = listOf(logged("2026-11-16", priority = null), logged("2026-11-17", priority = null))
+
+        assertEquals(0, calculateStats(missed + extra, TODAY).completionRate)
+        assertEquals(2, calculateStats(missed + extra, TODAY).completedThisWeek)
+        assertEquals(33, calculateStats(missed + extra + logged("2026-11-14", TimelineEntry.Priority.Key), TODAY).completionRate)
+        assertNull(calculateStats(extra, TODAY).completionRate)
+    }
+
+    @Test
     fun aPlansRestDaysAreNotSessions() {
         fun rest(date: String, status: TimelineEntry.Status) = entry(date, status).copy(dayKind = TimelineEntry.DayKind.Rest)
         val stats = calculateStats(

@@ -118,7 +118,12 @@ export interface TrainingContext {
    * lapse. Optional so contexts built without it read as none.
    */
   letGoWorkouts?: number;
-  completionRate: number;
+  /**
+   * Of the plan's sessions that came due, the whole percent done. Workouts
+   * logged beside the plan are in `completedWorkouts` and not in this. Null when
+   * no planned session has come due, which is no rate rather than 0%.
+   */
+  completionRate: number | null;
   currentStreak: number;
   /**
    * The athlete's local calendar date ("YYYY-MM-DD") at context-build time,

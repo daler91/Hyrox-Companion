@@ -73,7 +73,7 @@ describe("buildTrainingContext", () => {
       missedWorkouts: 0,
       skippedWorkouts: 0,
       letGoWorkouts: 0,
-      completionRate: 0,
+      completionRate: null,
       currentStreak: 0,
       currentDate: "2026-01-15",
       // An unset preference resolves to the column defaults (tech debt #50).
