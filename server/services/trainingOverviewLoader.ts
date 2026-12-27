@@ -13,7 +13,12 @@ import type { TrainingOverview, User, WorkoutLog } from "@shared/schema";
 
 import { storage } from "../storage";
 import { getLocalDateStrSafe } from "../timezone";
-import { calculateTrainingOverview, type DistanceSet, type ExerciseSetWithDate } from "./analyticsService";
+import {
+  calculateTrainingOverview,
+  type DistanceSet,
+  type DueSessions,
+  type ExerciseSetWithDate,
+} from "./analyticsService";
 import { trainingLoadAthlete } from "./trainingLoad/types";
 
 /** Add (or subtract) whole calendar days to a YYYY-MM-DD string, in UTC. */
@@ -79,6 +84,20 @@ export function resolveAdherenceWindow(
     if (log.date > latest) latest = log.date;
   }
   return { from: from ?? earliest, to: to ?? latest };
+}
+
+/** The sessions due in a window and the logs on them; none without a window. */
+async function loadDueSessions(
+  userId: string,
+  window: { from: string; to: string } | null | undefined,
+  dueThrough: string,
+): Promise<DueSessions | undefined> {
+  if (!window) return undefined;
+  const [count, logs] = await Promise.all([
+    storage.analytics.getDueSessionCount(userId, window.from, window.to, dueThrough),
+    storage.analytics.getDueSessionLogs(userId, window.from, window.to, dueThrough),
+  ]);
+  return { count, logs };
 }
 
 type RangeFetcher<T> = (userId: string, from?: string, to?: string) => Promise<T>;
@@ -239,15 +258,9 @@ export async function assembleTrainingOverview(
   const settings = overviewAthleteSettings(user);
   const athleteToday = getLocalDateStrSafe(new Date(), settings.userTimezone);
   const adherenceWindow = resolveAdherenceWindow(from, to, workoutLogs, athleteToday);
-  const [dueSessionCount, previousDueSessionCount, restDayIds] = await Promise.all([
-    adherenceWindow
-      ? storage.analytics.getDueSessionCount(userId, adherenceWindow.from, adherenceWindow.to, loadCurrentDate)
-      : Promise.resolve(undefined),
-    previousWindow
-      ? storage.analytics.getDueSessionCount(userId, previousWindow.from, previousWindow.to, loadCurrentDate)
-      : Promise.resolve(undefined),
-    // Both windows' logs: the previous one ends where the selected one starts.
-    storage.analytics.getLoggedRestDayIds(userId, previousWindow?.from ?? from, to),
+  const [dueSessions, previousDueSessions] = await Promise.all([
+    loadDueSessions(userId, adherenceWindow, loadCurrentDate),
+    loadDueSessions(userId, previousWindow, loadCurrentDate),
   ]);
 
   const previousExerciseSets = resolvePreviousSets(previousWindow, fetchedPreviousSets, wideSets);
@@ -256,9 +269,8 @@ export async function assembleTrainingOverview(
     // Pass the selected window through so rest weeks at either end of it are
     // counted rather than dropped (audit H7, M10).
     period: { ...(from ? { from } : {}), ...(to ? { to } : {}) },
-    ...(dueSessionCount != null ? { dueSessionCount } : {}),
-    ...(previousDueSessionCount != null ? { previousDueSessionCount } : {}),
-    restDayIds: new Set(restDayIds),
+    ...(dueSessions ? { dueSessions } : {}),
+    ...(previousDueSessions ? { previousDueSessions } : {}),
     ...(previousExerciseSets ? { previousExerciseSets } : {}),
     ...settings,
     loadTags,

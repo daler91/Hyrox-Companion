@@ -93,21 +93,10 @@ describe("Avg Adherence counts plan days, not logs (C7)", () => {
   });
 
   it("never reports more than 100%", () => {
-    // A session completed during a declared travel week is held out of the due
-    // count but still carries its compliancePct: 12 due + 3 excused, all done
-    // in full, read 125%.
+    // The count and the logs are two reads: sessions logged between them are in
+    // the second only.
     const logs = Array.from({ length: 15 }, (_, i) => ({ compliancePct: 100, planDayId: `day-${i}` }));
     expect(computeAdherencePct(logs, 12)).toBe(100);
-  });
-
-  it.each([100, null])("leaves work logged on a rest day out, at compliance %s", (compliancePct) => {
-    // Four of five sessions done in full, and an easy spin on the rest day.
-    // Counting the spin would read 100%: no due session is behind it.
-    const logs = [
-      ...Array.from({ length: 4 }, (_, i) => ({ compliancePct: 100, planDayId: `day-${i}` })),
-      { compliancePct, planDayId: "rest-day" },
-    ];
-    expect(computeAdherencePct(logs, 5, new Set(["rest-day"]))).toBe(80);
   });
 
   // Compliance compares exercise tables, so a session prescribed as text only,
@@ -149,7 +138,12 @@ describe("Avg Adherence counts plan days, not logs (C7)", () => {
       makeWorkoutLog({ id: "am", date: "2026-01-13", planDayId: "day-1", compliancePct: 100 }),
       makeWorkoutLog({ id: "pm", date: "2026-01-13", planDayId: "day-1", compliancePct: 90 }),
     ];
+    const adherence = (options: Parameters<typeof calculateTrainingOverview>[3]) => {
+      const { currentStats, previousStats } = calculateTrainingOverview(logs, [], logs, options);
+      return [currentStats.avgCompliancePct, previousStats?.avgCompliancePct];
+    };
 
-    expect(calculateTrainingOverview(logs, [], undefined, { dueSessionCount: 1 }).currentStats.avgCompliancePct).toBe(100);
+    expect(adherence({ dueSessions: { count: 1, logs } })).toEqual([100, null]);
+    expect(adherence({ previousDueSessions: { count: 2, logs } })).toEqual([null, 50]);
   });
 });

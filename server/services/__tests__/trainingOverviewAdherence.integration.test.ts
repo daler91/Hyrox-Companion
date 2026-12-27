@@ -1,4 +1,4 @@
-import { planDays, trainingPlans, users } from "@shared/schema";
+import { planDays, timelineAnnotations, trainingPlans, users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -129,5 +129,56 @@ describe("assembleTrainingOverview all-time adherence (real Postgres)", () => {
     // The same days as the previous window of the month after.
     const nextMonth = await assembleTrainingOverview(ALICE, "2026-07-01", "2026-07-30");
     expect(nextMonth.previousStats?.avgCompliancePct).toBe(63);
+  });
+
+  // The sessions due and the ones done are the same plan days. Picked by the
+  // log's date, a session done early or during an absence made up for a missed
+  // one, and one done late was never done.
+  describe("goes by the day a session was planned for", () => {
+    const doneSession = async (scheduledDate: string, loggedOn: string) => {
+      const [planDay] = await db
+        .insert(planDays)
+        .values({
+          planId,
+          weekNumber: 1,
+          dayName: "Monday",
+          focus: "Easy Run",
+          mainWorkout: "6 km easy",
+          scheduledDate,
+          status: "completed",
+        })
+        .returning();
+      await seedWorkoutLog(ALICE, loggedOn, { planDayId: planDay.id, planId, compliancePct: 100 });
+    };
+    const adherence = async (from?: string, to?: string) =>
+      (await assembleTrainingOverview(ALICE, from, to)).currentStats.avgCompliancePct;
+
+    it("leaves tomorrow's session, done today, out until tomorrow", async () => {
+      await doneSession("2026-07-01", "2026-06-30");
+
+      expect(await adherence()).toBe(57);
+      vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
+      // Five of eight.
+      expect(await adherence()).toBe(63);
+    });
+
+    it("counts a session done after the range in the range it was planned for", async () => {
+      await doneSession("2026-06-14", "2026-06-16");
+
+      // Five of the seven due by the 14th.
+      expect(await adherence("2026-06-01", "2026-06-14")).toBe(71);
+    });
+
+    it("leaves out a session done during a declared absence", async () => {
+      await db.insert(timelineAnnotations).values({
+        userId: ALICE,
+        type: "travel",
+        startDate: "2026-06-08",
+        endDate: "2026-06-08",
+      });
+
+      // Three of the six left: the one done while away makes up for no miss.
+      expect(await adherence()).toBe(50);
+    });
   });
 });

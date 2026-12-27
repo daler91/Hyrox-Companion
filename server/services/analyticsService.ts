@@ -936,20 +936,14 @@ export interface TrainingOverviewOptions {
    */
   period?: Period;
   /**
-   * Plan sessions DUE in the window, and the same for the previous window.
-   * The denominator for "Avg Adherence" — see the note at its call site and
-   * `storage.analytics.getDueSessionCount` (audit H10). Omitted when the
-   * caller cannot supply it, in which case adherence is withheld rather than
-   * computed over the wrong population.
+   * Plan sessions DUE in the window with the logs on them, and the same for the
+   * previous window: what "Avg Adherence" is measured over — see the note at
+   * its call site and `storage.analytics.getDueSessionCount` (audit H10).
+   * Omitted when the caller cannot supply it, in which case adherence is
+   * withheld rather than computed over the wrong population.
    */
-  dueSessionCount?: number;
-  previousDueSessionCount?: number;
-  /**
-   * The plan's rest days that a log of either window is linked to. The due
-   * counts above leave rest days out, so adherence must leave out work done on
-   * them too.
-   */
-  restDayIds?: ReadonlySet<string>;
+  dueSessions?: DueSessions;
+  previousDueSessions?: DueSessions;
   /**
    * The previous window's sets, for the weekly-mileage delta.
    *
@@ -977,7 +971,11 @@ export interface TrainingOverviewOptions {
 /** What adherence reads of a log. */
 type AdherenceLog = Partial<Pick<WorkoutLog, "compliancePct" | "planDayId">>;
 
-const NO_REST_DAYS: ReadonlySet<string> = new Set();
+/** How many of the plan's sessions were due, and the logs on those sessions. */
+export interface DueSessions {
+  count: number;
+  logs: readonly AdherenceLog[];
+}
 
 /**
  * What a session that was done counts as when nothing measured how closely it
@@ -990,7 +988,9 @@ const NO_REST_DAYS: ReadonlySet<string> = new Set();
 const UNMEASURED_SESSION_PCT = 100;
 
 /**
- * Mean adherence across the sessions that were due, as a percentage.
+ * Mean adherence across the sessions that were due, as a percentage. The logs
+ * are those on the due sessions (`storage.analytics.getDueSessionLogs`), so
+ * work on a rest day or on a session not yet due makes up for no missed one.
  *
  * Null when the caller could not tell us how many were due, or when none were:
  * an athlete with no plan has no adherence, and showing one is the same class
@@ -999,20 +999,17 @@ const UNMEASURED_SESSION_PCT = 100;
 export function computeAdherencePct(
   logs: readonly AdherenceLog[],
   dueSessionCount: number | undefined,
-  restDayIds: ReadonlySet<string> = NO_REST_DAYS,
 ): number | null {
   if (dueSessionCount == null) return null;
   // The denominator counts plan DAYS, so the numerator must too: an AM and a
   // PM log linked to one day added both percentages against one due session.
-  // Each day contributes its best log, and the result is capped at 100 because
-  // the due count also leaves out days a declared absence covers even when
-  // they were completed, which the logs here cannot see — C7
-  // (CODEBASE_ANALYSIS_2026-10-03). A rest day is never due either, so work
-  // logged on one must not make up for a session that was missed.
+  // Each day contributes its best log, and the result is capped at 100: the
+  // count and the logs are two reads, and a session logged between them is in
+  // only one — C7 (CODEBASE_ANALYSIS_2026-10-03).
   const bestByPlanDay = new Map<string, number>();
   const unmeasuredDays = new Set<string>();
   for (const log of logs) {
-    if (!log.planDayId || restDayIds.has(log.planDayId)) continue;
+    if (!log.planDayId) continue;
     const measured = bestByPlanDay.get(log.planDayId);
     if (typeof log.compliancePct === "number") {
       bestByPlanDay.set(log.planDayId, Math.max(measured ?? 0, log.compliancePct));
@@ -1030,6 +1027,11 @@ export function computeAdherencePct(
   return adherencePct == null ? null : Math.min(adherencePct, 100);
 }
 
+/** Withheld when the caller could not say which sessions were due. */
+function adherenceOf(due: DueSessions | undefined): number | null {
+  return due ? computeAdherencePct(due.logs, due.count) : null;
+}
+
 export function calculateTrainingOverview(
   workoutLogs: WorkoutLog[],
   exerciseSets: ExerciseSetWithDate[],
@@ -1038,9 +1040,8 @@ export function calculateTrainingOverview(
 ): TrainingOverview {
   const {
     period,
-    dueSessionCount,
-    previousDueSessionCount,
-    restDayIds,
+    dueSessions,
+    previousDueSessions,
     previousExerciseSets,
     weeklyGoal = 5,
     loadTags = [],
@@ -1103,7 +1104,7 @@ export function calculateTrainingOverview(
   // (persistAdherenceSnapshot takes a planDayId), and computeAdherencePct
   // counts it once per plan day (C7). A due session with no log contributes 0,
   // which is the point.
-  currentStats.avgCompliancePct = computeAdherencePct(workoutLogs, dueSessionCount, restDayIds);
+  currentStats.avgCompliancePct = adherenceOf(dueSessions);
 
   // Previous-period stats are optional — the route handler omits them
   // when the user picked "all time" (no lower bound → no meaningful
@@ -1118,11 +1119,7 @@ export function calculateTrainingOverview(
           .summaries,
         periodDays,
       );
-      stats.avgCompliancePct = computeAdherencePct(
-        previousWorkoutLogs,
-        previousDueSessionCount,
-        restDayIds,
-      );
+      stats.avgCompliancePct = adherenceOf(previousDueSessions);
       return stats;
     })()
     : undefined;

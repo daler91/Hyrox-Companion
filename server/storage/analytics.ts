@@ -129,6 +129,28 @@ function countDays(rows: readonly { count: number }[]): number {
   return rows.reduce((total, row) => total + row.count, 0);
 }
 
+/** A log on a session that was due, as adherence reads it. */
+export type DueSessionLog = { planDayId: string; compliancePct: number | null };
+
+/**
+ * The plan days due in [from, to]; {@link AnalyticsStorage.getDueSessionCount}
+ * says what due means. Rest days are left to the caller ({@link sessionsOnly}).
+ */
+function dueSession(userId: string, from: string, to: string, dueThrough: string): SQL | undefined {
+  return and(
+    eq(trainingPlans.userId, userId),
+    sql`${planDays.scheduledDate} >= ${from}`,
+    sql`${planDays.scheduledDate} <= ${to}`,
+    planDayWithinPlanLifetime(),
+    or(
+      inArray(planDays.status, ["completed", "missed", "skipped"]),
+      and(eq(planDays.status, "planned"), sql`${planDays.scheduledDate} <= ${dueThrough}`),
+    ),
+    not(planDayLetGo()),
+    not(absenceDeclaredForPlanDay(db, userId)),
+  );
+}
+
 export class AnalyticsStorage {
   // ⚡ Bolt Performance Optimization: exercise_load_tags is static reference
   // data (per-exercise biomechanical multipliers, keyed by exerciseName) with
@@ -489,48 +511,38 @@ export class AnalyticsStorage {
       })
       .from(planDays)
       .innerJoin(trainingPlans, eq(planDays.planId, trainingPlans.id))
-      .where(
-        and(
-          eq(trainingPlans.userId, userId),
-          sql`${planDays.scheduledDate} >= ${from}`,
-          sql`${planDays.scheduledDate} <= ${to}`,
-          planDayWithinPlanLifetime(),
-          or(
-            inArray(planDays.status, ["completed", "missed", "skipped"]),
-            and(eq(planDays.status, "planned"), sql`${planDays.scheduledDate} <= ${dueThrough}`),
-          ),
-          not(planDayLetGo()),
-          not(absenceDeclaredForPlanDay(db, userId)),
-        ),
-      )
+      .where(dueSession(userId, from, to, dueThrough))
       .groupBy(planDays.focus, planDays.mainWorkout);
     return countDays(sessionsOnly(rows));
   }
 
   /**
-   * The rest days among the plan days that logs dated `[from, to]` are linked
-   * to: work done on them is not work that was due. Read from the plan day,
-   * because a log assigned to one keeps its own title.
+   * The logs on the sessions {@link getDueSessionCount} counts, whatever day
+   * they were done on: adherence's other half. Picked by the log's own date,
+   * tomorrow's session done today was done before it was due and hid a missed
+   * one, and a session done the day after the window closed read as never done.
    */
-  async getLoggedRestDayIds(userId: string, from?: string, to?: string): Promise<string[]> {
-    const days = await db
-      .selectDistinct({
-        id: planDays.id,
+  async getDueSessionLogs(
+    userId: string,
+    from: string,
+    to: string,
+    dueThrough: string,
+  ): Promise<DueSessionLog[]> {
+    const rows = await db
+      .select({
+        planDayId: planDays.id,
         focus: planDays.focus,
         mainWorkout: planDays.mainWorkout,
+        compliancePct: workoutLogs.compliancePct,
       })
-      .from(workoutLogs)
-      .innerJoin(planDays, eq(workoutLogs.planDayId, planDays.id))
-      .where(
-        and(
-          eq(workoutLogs.userId, userId),
-          from ? gte(workoutLogs.date, from) : undefined,
-          to ? lte(workoutLogs.date, to) : undefined,
-        ),
-      );
-    return days
-      .filter((day) => isRestLikePlanDay(day.focus, day.mainWorkout))
-      .map((day) => day.id);
+      .from(planDays)
+      .innerJoin(trainingPlans, eq(planDays.planId, trainingPlans.id))
+      .innerJoin(
+        workoutLogs,
+        and(eq(workoutLogs.planDayId, planDays.id), eq(workoutLogs.userId, userId)),
+      )
+      .where(dueSession(userId, from, to, dueThrough));
+    return sessionsOnly(rows).map(({ planDayId, compliancePct }) => ({ planDayId, compliancePct }));
   }
 
   /**

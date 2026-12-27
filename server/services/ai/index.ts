@@ -11,6 +11,7 @@ import type { CoachAbsence, TrainingContext } from "../../gemini/index";
 import { logger } from "../../logger";
 import { calculateStreak } from "../../routeUtils";
 import { storage } from "../../storage";
+import type { DueSessionLog } from "../../storage/analytics";
 import type { SlimLoggedExerciseSet } from "../../storage/shared";
 import { getLocalDateStrSafe } from "../../timezone";
 import {
@@ -306,16 +307,14 @@ type LoadWorkoutLogs = Awaited<ReturnType<typeof storage.analytics.getWorkoutLog
  * How closely the athlete followed the plan, over the sessions that came DUE:
  * Analytics' Avg Adherence. Averaged over the sessions they logged, a session
  * never done was missing from its own rate, so 2 done of 10 told the coach 100%
- * and it added work to a plan the athlete could not keep. A rest day is never
- * due, so a run logged on one makes up for no missed session.
+ * and it added work to a plan the athlete could not keep.
  */
 function planCompliance(
-  planLogs: LoadWorkoutLogs,
+  dueLogs: readonly DueSessionLog[],
   dueSessions: number,
-  restDayIds: readonly string[],
 ): NonNullable<TrainingContext["coachingInsights"]>["compliance"] {
   if (dueSessions < MIN_SESSIONS_FOR_COMPLIANCE) return undefined;
-  const avgPct = computeAdherencePct(planLogs, dueSessions, new Set(restDayIds));
+  const avgPct = computeAdherencePct(dueLogs, dueSessions);
   return avgPct == null ? undefined : { avgPct, dueSessions, windowDays: LOAD_HISTORY_DAYS };
 }
 
@@ -328,12 +327,10 @@ function planCompliance(
  * Extracted to keep buildTrainingContext's complexity bounded.
  */
 function buildSupplementaryInsights(params: {
-  /** Every log of the window, walks included: one may have done a planned session. */
-  planLogs: LoadWorkoutLogs;
   /** How many of the plan's sessions came due in the window. */
   dueSessionCount: number;
-  /** The rest days among the plan days those logs are on. */
-  restDayIds: readonly string[];
+  /** The logs on those sessions, walks included: one may have done a planned session. */
+  dueSessionLogs: readonly DueSessionLog[];
   loadExerciseSets: LoadExerciseSets;
   /** Every set ever logged, slim: what a record is judged against. */
   allTimeSets: SlimLoggedExerciseSet[];
@@ -347,9 +344,8 @@ function buildSupplementaryInsights(params: {
   athlete: AthleteLoadContext;
 }): Partial<NonNullable<TrainingContext["coachingInsights"]>> {
   const {
-    planLogs,
     dueSessionCount,
-    restDayIds,
+    dueSessionLogs,
     loadExerciseSets,
     allTimeSets,
     loadWorkoutLogs,
@@ -381,7 +377,7 @@ function buildSupplementaryInsights(params: {
   const { thisMondayStr } = getMondayWeekBoundaries(new Date(), userTimezone);
   const prsThisWeek = countPersonalRecordsInRange(allTimeRecords, thisMondayStr, today);
 
-  const compliance = planCompliance(planLogs, dueSessionCount, restDayIds);
+  const compliance = planCompliance(dueSessionLogs, dueSessionCount);
 
   // Movement-pattern / muscle-group balance gaps (distinct from station gaps).
   // History is sessions done: the plan's future days are not history (AI11).
@@ -577,7 +573,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     loadExerciseSets,
     allTimeSets,
     dueSessionCount,
-    restDayIds,
+    dueSessionLogs,
     loadTags,
     annotations,
     activeFacts,
@@ -598,7 +594,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     // A session still open today is not due yet: the athlete has the evening.
     // One done today is completed, so it is due as well as done.
     storage.analytics.getDueSessionCount(userId, loadHistoryStart, today, addDays(today, -1)),
-    storage.analytics.getLoggedRestDayIds(userId, loadHistoryStart, today),
+    storage.analytics.getDueSessionLogs(userId, loadHistoryStart, today, addDays(today, -1)),
     storage.analytics.getExerciseLoadTags(),
     // Unbounded by date: an athlete accumulates a handful of these a year, so
     // the windowing is done in selectAbsencesForContext rather than paying for
@@ -727,9 +723,8 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // Each self-suppresses when absent. Extracted to keep this function's
   // complexity bounded.
   const supplementaryInsights = buildSupplementaryInsights({
-    planLogs: loadWorkoutLogs,
     dueSessionCount,
-    restDayIds,
+    dueSessionLogs,
     loadExerciseSets: trainingSets,
     allTimeSets,
     loadWorkoutLogs: trainingLogs,
