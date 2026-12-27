@@ -559,7 +559,7 @@ describe("buildSuggestionsPrompt — input inclusion regression guard", () => {
     avgCarbG: 280,
     avgFatG: 80,
     target: { calories: 2600, proteinG: 180, carbG: 300, fatG: 75 },
-    highLoadDays: [{ date: "2026-04-15", utss: 95, calories: 2100, proteinG: 130 }],
+    highLoadDays: [{ date: "2026-04-15", utss: 95, intake: { calories: 2100, proteinG: 130 } }],
     lowMicros: ["Iron 32%"],
   };
 

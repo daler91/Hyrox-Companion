@@ -53,12 +53,27 @@ function buildTargetLine(target: NutritionCtx["target"]): string | null {
   return parts.length > 0 ? `- Daily target: ${parts.join(", ")}.` : null;
 }
 
+/**
+ * A training day nobody logged food on read "0 kcal, 0g protein", beside an
+ * instruction to call out high-load days that look under-fuelled. Shared with
+ * the nutrition-insights prompt.
+ */
+export const NO_FOOD_LOGGED = "no food logged";
+export const NO_FOOD_LOGGED_CAVEAT =
+  "Where no food was logged the intake is unknown, not zero: never call that day under-fuelled.";
+
 function buildHighLoadLine(highLoadDays: NutritionCtx["highLoadDays"]): string | null {
   if (highLoadDays.length === 0) return null;
   const days = highLoadDays
-    .map((d) => `${d.date} (UTSS ${d.utss}: ${d.calories} kcal, ${d.proteinG}g protein)`)
+    .map(({ date, utss, intake }) => {
+      const eaten = intake
+        ? `${intake.calories} kcal, ${intake.proteinG}g protein`
+        : NO_FOOD_LOGGED;
+      return `${date} (UTSS ${utss}: ${eaten})`;
+    })
     .join("; ");
-  return `- Highest training-load days — ${days}.`;
+  const caveat = highLoadDays.some((day) => !day.intake) ? ` ${NO_FOOD_LOGGED_CAVEAT}` : "";
+  return `- Highest training-load days — ${days}.${caveat}`;
 }
 
 /**

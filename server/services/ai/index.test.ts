@@ -801,9 +801,9 @@ describe("buildTrainingContext", () => {
       });
       // Both sides go by the same sessions, and one still open today is not due.
       const window = [USER_ID, LOAD_START, TODAY, "2026-06-14"];
-      const { getDueSessionCount, getDueSessionLogs } = vi.mocked(storage.analytics);
-      expect(getDueSessionCount.mock.calls).toContainEqual(window);
-      expect(getDueSessionLogs.mock.calls).toContainEqual(window);
+      const analytics = vi.mocked(storage.analytics);
+      expect(analytics.getDueSessionCount.mock.calls).toContainEqual(window);
+      expect(analytics.getDueSessionLogs.mock.calls).toContainEqual(window);
     });
 
     // Work beside the plan, on a rest day or on a session not yet due hid a

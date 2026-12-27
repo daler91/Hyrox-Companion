@@ -49,8 +49,7 @@ export async function buildNutritionTrainingContext(
     highLoadDays: summary.highLoadDays.slice(0, 3).map((d) => ({
       date: d.date,
       utss: d.utss,
-      calories: d.calories,
-      proteinG: d.protein,
+      intake: d.intake && { calories: d.intake.calories, proteinG: d.intake.protein },
     })),
     lowMicros: summary.lowMicros.map((m) => `${m.label} ${m.pctRdi}%`),
     // The prompt names this day: micros are judged on the latest complete

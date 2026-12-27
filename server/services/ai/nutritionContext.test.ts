@@ -21,10 +21,10 @@ function summary(overrides: Partial<NutritionSummary> = {}): NutritionSummary {
     avgLoggedDay: { calories: 2400, protein: 160, carb: 270, fat: 78 },
     target: { calories: 2600, proteinG: 180, carbG: 300, fatG: 75 },
     highLoadDays: [
-      { date: "2026-06-05", utss: 90, calories: 2200, protein: 140 },
-      { date: "2026-06-04", utss: 80, calories: 2500, protein: 170 },
-      { date: "2026-06-03", utss: 70, calories: 2300, protein: 150 },
-      { date: "2026-06-02", utss: 60, calories: 2100, protein: 130 },
+      { date: "2026-06-05", utss: 90, intake: { calories: 2200, protein: 140 } },
+      { date: "2026-06-04", utss: 80, intake: { calories: 2500, protein: 170 } },
+      { date: "2026-06-03", utss: 70, intake: { calories: 2300, protein: 150 } },
+      { date: "2026-06-02", utss: 60, intake: { calories: 2100, protein: 130 } },
     ],
     hasTrainingLoad: true,
     microDate: "2026-06-07",
@@ -75,8 +75,7 @@ describe("buildNutritionTrainingContext", () => {
     expect(ctx?.highLoadDays[0]).toEqual({
       date: "2026-06-05",
       utss: 90,
-      calories: 2200,
-      proteinG: 140,
+      intake: { calories: 2200, proteinG: 140 },
     });
   });
 

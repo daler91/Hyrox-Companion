@@ -16,8 +16,8 @@ const FULL: NutritionCoachContext = {
   avgFatG: 80,
   target: { calories: 2600, proteinG: 180, carbG: 300, fatG: 75 },
   highLoadDays: [
-    { date: "2026-06-05", utss: 92, calories: 2200, proteinG: 140 },
-    { date: "2026-06-02", utss: 78, calories: 2600, proteinG: 175 },
+    { date: "2026-06-05", utss: 92, intake: { calories: 2200, proteinG: 140 } },
+    { date: "2026-06-02", utss: 78, intake: { calories: 2600, proteinG: 175 } },
   ],
   lowMicros: ["Iron 32%", "Vitamin D 18%"],
   microDate: "2026-06-07",
@@ -46,6 +46,21 @@ describe("buildNutritionSection", () => {
     expect(out).toContain("Daily target: 2600 kcal, 180g protein, 300g carbs, 75g fat.");
     expect(out).toContain("2026-06-05 (UTSS 92: 2200 kcal, 140g protein)");
     expect(out).toContain("Iron 32%, Vitamin D 18%");
+  });
+
+  // It read "0 kcal, 0g protein", and the coach is told to flag under-fuelling
+  // on these very days.
+  it("says a training day has no food logged, not that nothing was eaten", () => {
+    const highLoadDays = [
+      { date: "2026-06-05", utss: 92, intake: null },
+      { date: "2026-06-02", utss: 78, intake: { calories: 2600, proteinG: 175 } },
+    ];
+    expect(buildNutritionSection(ctx({ ...FULL, highLoadDays }))).toContain(
+      "2026-06-05 (UTSS 92: no food logged); 2026-06-02 (UTSS 78: 2600 kcal, 175g protein). " +
+        "Where no food was logged the intake is unknown, not zero: never call that day under-fuelled.",
+    );
+    // Nothing to caution about when every day has its food.
+    expect(buildNutritionSection(ctx(FULL))).not.toContain("unknown");
   });
 
   // C8 (CODEBASE_ANALYSIS_2026-10-03): micros are judged on the latest complete

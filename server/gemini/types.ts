@@ -81,8 +81,15 @@ export interface NutritionCoachContext {
     carbG: number | null;
     fatG: number | null;
   };
-  /** Up to 3 highest training-load days with that day's intake (to spot under-fuelling). */
-  highLoadDays: Array<{ date: string; utss: number; calories: number; proteinG: number }>;
+  /**
+   * Up to 3 highest training-load days with that day's intake (to spot
+   * under-fuelling), null when no food was logged that day.
+   */
+  highLoadDays: Array<{
+    date: string;
+    utss: number;
+    intake: { calories: number; proteinG: number } | null;
+  }>;
   /** `microDate`'s tracked micronutrients below 50% of reference intake, formatted e.g. "Iron 32%". */
   lowMicros: string[];
   /** The day the micros were judged on: the latest complete logged day. Absent when there is none. */
