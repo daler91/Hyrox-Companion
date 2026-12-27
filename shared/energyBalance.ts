@@ -75,6 +75,9 @@ export interface EnergyBalanceSummary {
 // so measured workout calories stack on top without double-counting training.
 const NEAT_MULTIPLIER = ACTIVITY_MULTIPLIERS.sedentary;
 
+/** Stands in for an activity level the athlete has not set. */
+const ASSUMED_ACTIVITY_LEVEL = "moderate";
+
 function hasBmrInputs(
   input: EnergyBalanceInput,
 ): input is EnergyBalanceInput & { bodyweightKg: number; heightCm: number; ageYears: number } {
@@ -140,8 +143,8 @@ function resolveEnergyOut(input: EnergyBalanceInput, bmr: number, measured: numb
   const reasonCodes = measured > 0 ? ["measured_active_kcal"] : [];
   if (input.activityLevel == null) reasonCodes.push("assumed_moderate_activity");
   reasonCodes.push("typical_day_activity_estimate");
-  const level = input.activityLevel ?? "moderate";
-  const multiplier = ACTIVITY_MULTIPLIERS[level];
+  const level = input.activityLevel ?? ASSUMED_ACTIVITY_LEVEL;
+  const multiplier = ACTIVITY_MULTIPLIERS[input.activityLevel ?? ASSUMED_ACTIVITY_LEVEL];
   // Above daily living, matching the measured path's definition — not above
   // BMR, which double-counted the non-exercise baseline (H14).
   const estimated = share * Math.max(0, bmr * multiplier - living);

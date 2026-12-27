@@ -142,8 +142,9 @@ describe("withExpectedEffort", () => {
       "km",
     );
 
-    const { durationMin, rpe } = card.sessionEstimate!;
-    expect(rpe).not.toBeNull();
+    const durationMin = card.sessionEstimate?.durationMin;
+    const rpe = card.sessionEstimate?.rpe;
+    expect([durationMin, rpe]).toEqual([expect.any(Number), expect.any(Number)]);
     expect(days.map((d) => [d.expectedDurationMin, d.expectedRpe])).toEqual([
       [durationMin, rpe],
       [durationMin, 7],
