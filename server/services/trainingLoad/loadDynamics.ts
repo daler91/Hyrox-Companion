@@ -134,9 +134,50 @@ function computeMonotonyStrain(
   return { monotony, strain: round(total * monotony, 1) };
 }
 
-export function resolveAcwrZone(acwr: number | null, chronicAvg: number): LoadGovernorAcwrZone {
+const UNDERTRAINING_BELOW = 0.8;
+
+/**
+ * The last seven days' load against the athlete's usual week: the mean of the
+ * last four, or of the whole weeks since their first log when there are fewer.
+ * Null when neither holds any load.
+ */
+function weekAgainstUsual(
+  days: Map<string, DailyTrainingLoad>,
+  endDate: string,
+  firstLogDate: string,
+): number | null {
+  let lastWeek = 0;
+  let total = 0;
+  let weeks = 0;
+  while (weeks < 4 && addDays(endDate, -(weeks * 7 + 6)) >= firstLogDate) {
+    for (let offset = weeks * 7; offset < (weeks + 1) * 7; offset++) {
+      total += days.get(addDays(endDate, -offset))?.utss ?? 0;
+    }
+    weeks += 1;
+    if (weeks === 1) lastWeek = total;
+  }
+  return total > 0 ? lastWeek / (total / weeks) : null;
+}
+
+/**
+ * `weekRatio` ({@link weekAgainstUsual}) has to agree before a low ratio counts
+ * as undertraining. The acute EWMA halves in under three days, so the rest days
+ * of an ordinary week sink it on their own: after twelve identical weeks a
+ * Monday-Friday athlete closed every Sunday at 0.75 and one training three days
+ * a week at 0.77, and the on-ramp then cut their next sessions. Seven days
+ * always hold one of each weekday, so a steady week reads 1.0 on any of them,
+ * while a missed week reads low at once. The high side is left to the ratio
+ * alone: a spike should show the day it happens.
+ */
+export function resolveAcwrZone(
+  acwr: number | null,
+  chronicAvg: number,
+  weekRatio: number | null = null,
+): LoadGovernorAcwrZone {
   if (acwr == null || chronicAvg <= 0) return "insufficient_data";
-  if (acwr < 0.8) return "undertraining";
+  if (acwr < UNDERTRAINING_BELOW) {
+    return weekRatio == null || weekRatio < UNDERTRAINING_BELOW ? "undertraining" : "sweet_spot";
+  }
   if (acwr <= 1.3) return "sweet_spot";
   if (acwr <= 1.5) return "yellow";
   return "danger";
@@ -233,6 +274,8 @@ export function applyLoadDynamics(
     day.tsb = round(chronicEwma - acuteEwma, 1);
     const acwr = chronic > 0 ? round(acute / chronic, 2) : null;
     day.acwr = acwr;
-    day.zone = resolveAcwrZone(acwr, chronic);
+    const isLow = acwr != null && acwr < UNDERTRAINING_BELOW;
+    const weekRatio = isLow ? weekAgainstUsual(days, date, firstLogDate) : null;
+    day.zone = resolveAcwrZone(acwr, chronic, weekRatio);
   }
 }

@@ -256,20 +256,36 @@ function buildRestrictions(
   return restrictions;
 }
 
+/**
+ * The day whose closing values describe the athlete now: today once something
+ * is logged, yesterday until then. An unlogged today has 0 UTSS like a rest
+ * day, but it is not over: a steady Monday-Friday athlete read ACWR 0.60
+ * before Monday's session and 0.91 after it, so what the governor did to the
+ * plan depended on the hour the coach ran.
+ */
+function lastClosedDay(
+  allDays: Map<string, DailyTrainingLoad>,
+  currentDate: string,
+  loggedToday: boolean,
+): DailyTrainingLoad {
+  return getOrCreateDay(allDays, loggedToday ? currentDate : addDays(currentDate, -1));
+}
+
 function buildOverview(
   allDays: Map<string, DailyTrainingLoad>,
   currentDate: string,
   rangeStart: string,
+  loggedToday: boolean,
   athlete?: AthleteLoadContext,
 ): TrainingLoadOverview {
   const currentDay = getOrCreateDay(allDays, currentDate);
-  // acuteAvg/chronicAvg are today's EWMA fatigue/fitness. applyLoadDynamics is the
+  const closedDay = lastClosedDay(allDays, currentDate, loggedToday);
+  // acuteAvg/chronicAvg are the EWMA fatigue/fitness. applyLoadDynamics is the
   // single source of truth for the ratio, zone, TSB and monotony (including the
-  // new-athlete history guard), so we read them straight off today's record.
-  const acuteAvg = round(currentDay.acuteEwma ?? 0, 1);
-  const chronicAvg = round(currentDay.chronicEwma ?? 0, 1);
-  const acwr = currentDay.acwr;
-  const zone = currentDay.zone;
+  // new-athlete history guard), so we read them straight off that day's record.
+  const acuteAvg = round(closedDay.acuteEwma ?? 0, 1);
+  const chronicAvg = round(closedDay.chronicEwma ?? 0, 1);
+  const { acwr, zone } = closedDay;
   const activeRestrictions = buildRestrictions(allDays, currentDate, zone);
   const flaggedVectors = [
     ...new Set(activeRestrictions.flatMap((r) => (r.vector ? [r.vector] : []))),
@@ -280,19 +296,21 @@ function buildOverview(
       : addDays(currentDate, -(TREND_DAYS - 1));
   const trend = dateRange(trendStart, currentDate).map((date) => {
     const day = getOrCreateDay(allDays, date);
+    // The chart ends on the same values as the card above it.
+    const closed = date === currentDate ? closedDay : day;
     return {
       date,
       utss: round(day.utss, 1),
-      acwr: day.acwr,
-      zone: day.zone,
-      tsb: day.tsb,
-      monotony: day.monotony,
-      strain: day.strain,
+      acwr: closed.acwr,
+      zone: closed.zone,
+      tsb: closed.tsb,
+      monotony: closed.monotony,
+      strain: closed.strain,
       hrTss: day.hrTss,
       hrZone: day.hrZone,
       tss: day.tss,
-      acuteEwma: day.acuteEwma,
-      chronicEwma: day.chronicEwma,
+      acuteEwma: closed.acuteEwma,
+      chronicEwma: closed.chronicEwma,
     };
   });
 
@@ -302,10 +320,10 @@ function buildOverview(
     chronicAvg,
     acwr,
     zone,
-    tsb: currentDay.tsb,
-    monotony: currentDay.monotony,
-    strain: currentDay.strain,
-    monotonyZone: monotonyZone(currentDay.monotony),
+    tsb: closedDay.tsb,
+    monotony: closedDay.monotony,
+    strain: closedDay.strain,
+    monotonyZone: monotonyZone(closedDay.monotony),
     hrTss: currentDay.hrTss,
     hrZone: currentDay.hrZone,
     tss: currentDay.tss,
@@ -577,6 +595,7 @@ export function calculateTrainingLoad(
     options.historyFrom > addDays(currentDate, -(EWMA_WARMUP_DAYS - 1)) &&
     (firstLogDate == null || firstLogDate >= options.historyFrom);
   applyLoadDynamics(allDays, rangeStart, currentDate, truncated ? null : firstLogDate);
+  const loggedToday = workoutLogs.some((log) => log.date === currentDate);
 
   return {
     // ⚡ Bolt Performance Optimization:
@@ -587,6 +606,6 @@ export function calculateTrainingLoad(
       if (a.date > b.date) return 1;
       return 0;
     }),
-    overview: buildOverview(allDays, currentDate, rangeStart, athlete),
+    overview: buildOverview(allDays, currentDate, rangeStart, loggedToday, athlete),
   };
 }

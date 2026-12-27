@@ -106,6 +106,10 @@ export interface TrainingLoadRestriction {
   rationale: string;
 }
 
+/**
+ * The athlete's load now. Until something is logged today, the averages, ratio,
+ * zone, Form, monotony and strain are yesterday's closing values.
+ */
 export interface TrainingLoadOverview {
   currentUtss: number;
   /** Acute fatigue: 7-day EWMA of UTSS. */

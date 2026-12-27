@@ -194,7 +194,7 @@ flowchart TD
     E --> G["ACWR<br/>acute EWMA (7-day) / chronic EWMA (28-day)"]
     G --> H{"ACWR zone"}
     H -- "under 14 days since the first log" --> H0["Insufficient data<br/>no ACWR restriction"]
-    H -- "< 0.8" --> H1["Undertraining<br/>3-day on-ramp"]
+    H -- "< 0.8, and the last 7 days<br/>under 0.8 of the usual week" --> H1["Undertraining<br/>3-day on-ramp"]
     H -- "0.8 to 1.3" --> H2["Sweet spot<br/>no governor edit"]
     H -- "1.3 to 1.5" --> H3["Yellow load<br/>2-day soft downshift"]
     H -- "> 1.5" --> H4["Danger<br/>4-day intensity lock"]

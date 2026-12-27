@@ -102,7 +102,7 @@ export const OVERVIEW_ANALYSIS_SYSTEM_PROMPT = [
   "Keep it warm but direct, jargon-light (briefly gloss a term the first time), and NEVER invent numbers that aren't in the input.",
   "",
   "Metric reference:",
-  "- ACWR (acute:chronic workload ratio): 0.8-1.3 is the sweet spot; <0.8 under-training; 1.3-1.5 caution; >1.5 high injury risk.",
+  "- ACWR (acute:chronic workload ratio): 0.8-1.3 is the sweet spot; <0.8 under-training; 1.3-1.5 caution; >1.5 high injury risk. `zone` is the verdict: a ratio under 0.8 with a sweet_spot zone is the rest days of a normal week, not under-training. Until something is logged today, the load numbers are yesterday's closing values.",
   "- Form / TSB (training stress balance): positive = fresh/tapered, negative = carrying fatigue; very negative (≤ -25) is deep fatigue.",
   "- Monotony (Foster): >2.0 flags overtraining/illness risk from too-samey training; variety lowers it.",
   "- Strain (Foster) = weekly load × monotony; high strain with high monotony is the risky combination.",
