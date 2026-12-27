@@ -77,7 +77,28 @@ describe("rest days are never counted as sessions", () => {
   it("in the sessions a day's meals are planned around", async () => {
     expect(await storage.analytics.getPlannedDaysForDate(ATHLETE, SUNDAY)).toEqual([]);
     expect(await storage.analytics.getPlannedDaysForDate(ATHLETE, "2026-06-15")).toEqual([
-      { focus: "Long Run", expectedDurationMin: 95, expectedRpe: null, plannedTimeOfDayMin: null },
+      {
+        planDayId: expect.any(String),
+        focus: "Long Run",
+        expectedDurationMin: 95,
+        expectedRpe: null,
+        plannedTimeOfDayMin: null,
+      },
     ]);
+  });
+
+  // The timeline shows the race in the stored session's place, so the meals are
+  // not planned around the session it replaced.
+  it("but a race on one is", async () => {
+    await db
+      .update(trainingPlans)
+      .set({ raceDate: SUNDAY })
+      .where(eq(trainingPlans.userId, ATHLETE));
+
+    expect(await storage.analytics.getPlannedDaysForDate(ATHLETE, SUNDAY)).toMatchObject([
+      { planDayId: null, expectedDurationMin: null },
+    ]);
+    // And the day after it is for recovery, whatever long run was planned.
+    expect(await storage.analytics.getPlannedDaysForDate(ATHLETE, "2026-06-15")).toEqual([]);
   });
 });

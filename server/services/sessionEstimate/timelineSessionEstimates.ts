@@ -2,6 +2,7 @@ import { estimatePlannedSession } from "@shared/plannedSessionEstimate";
 import type { TimelineEntry, User } from "@shared/schema";
 
 import { storage } from "../../storage";
+import type { PlannedDayToFuel } from "../../storage/analytics";
 import { getRunPaceRatio } from "./runPace";
 
 /** A plan day still to come: the cards the fuelling chip sits on (the web's isPlannedTimelineEntry). */
@@ -47,4 +48,41 @@ export async function withSessionEstimates(
         }
       : entry,
   );
+}
+
+/**
+ * The same planned sessions with the duration and RPE the athlete left unset
+ * filled from the estimate their Timeline cards use. The Nutrition page took
+ * each for an hour of moderate work instead: an easy 25-minute run asked for
+ * 30 g of carbs before it and 53 g after, where its card said 0 g and 16 g.
+ */
+export async function withExpectedEffort(
+  userId: string,
+  days: PlannedDayToFuel[],
+  distanceUnit: string | null | undefined,
+): Promise<PlannedDayToFuel[]> {
+  const ids = days
+    .filter((day) => day.expectedDurationMin == null || day.expectedRpe == null)
+    .flatMap((day) => day.planDayId ?? []);
+  if (ids.length === 0) return days;
+
+  const [sets, blocks, runPaceRatio] = await Promise.all([
+    storage.workouts.getExerciseSetsByPlanDays(ids, userId),
+    storage.workouts.getWorkoutStructuresByPlanDays(ids),
+    getRunPaceRatio(userId),
+  ]);
+  return days.map((day) => {
+    if (day.planDayId == null) return day;
+    const estimate = estimatePlannedSession({
+      structureBlocks: blocks.get(day.planDayId),
+      exerciseSets: sets.get(day.planDayId),
+      distanceUnit: distanceUnit ?? "km",
+      runPaceRatio,
+    });
+    return {
+      ...day,
+      expectedDurationMin: day.expectedDurationMin ?? estimate.durationMin,
+      expectedRpe: day.expectedRpe ?? estimate.rpe,
+    };
+  });
 }

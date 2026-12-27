@@ -18,6 +18,7 @@ import type { TrainingLoadSet } from "../services/trainingLoad/types";
 import { absenceDeclaredForPlanDay, noAbsenceDeclaredForUserDate } from "./absenceGuard";
 import { planDayLetGo } from "./letGoGuard";
 import { planDayWithinPlanLifetime } from "./planRetirement";
+import { deriveRaceDayOverride } from "./raceDayView";
 import { type LoggedExerciseSetWithDate, MAX_WORKOUT_LOGS_PER_QUERY, queryExerciseSetsWithDates, querySlimExerciseSetsWithDates, type SlimLoggedExerciseSet } from "./shared";
 
 /** A not-yet-logged plan day on a given date, as the session brief email reads it. */
@@ -127,6 +128,16 @@ function sessionsOnly<T extends Pick<PlanDay, "focus" | "mainWorkout">>(days: re
 
 function countDays(rows: readonly { count: number }[]): number {
   return rows.reduce((total, row) => total + row.count, 0);
+}
+
+/** A planned session a day's meals are fuelled for. */
+export interface PlannedDayToFuel {
+  /** Whose exercises describe the session; null when the race replaces them. */
+  planDayId: string | null;
+  focus: string;
+  expectedDurationMin: number | null;
+  expectedRpe: number | null;
+  plannedTimeOfDayMin: number | null;
 }
 
 /** A log on a session that was due, as adherence reads it. */
@@ -398,18 +409,22 @@ export class AnalyticsStorage {
    * lifetime guard keeps them from fuelling a session the athlete no longer
    * has (AI17, CODEBASE_ANALYSIS_2026-10-03). A rest day is `planned` too, and
    * is no session to fuel: it got the pre-workout carbs of an hour's training.
+   * Race day and the days around it read as the timeline shows them
+   * ({@link deriveRaceDayOverride}), without the session they replace.
    */
-  async getPlannedDaysForDate(userId: string, date: string): Promise<{ focus: string; expectedDurationMin: number | null; expectedRpe: number | null; plannedTimeOfDayMin: number | null }[]> {
+  async getPlannedDaysForDate(userId: string, date: string): Promise<PlannedDayToFuel[]> {
     // Same join-scoping as getMissedWorkoutsForDate: this one is hit on every
     // meal-log request, where the in-memory filter made a single user's meal
     // log scan all users' planned days for that date.
     const days = await db
       .select({
+        id: planDays.id,
         focus: planDays.focus,
         mainWorkout: planDays.mainWorkout,
         expectedDurationMin: planDays.expectedDurationMin,
         expectedRpe: planDays.expectedRpe,
         plannedTimeOfDayMin: planDays.plannedTimeOfDayMin,
+        raceDate: trainingPlans.raceDate,
       })
       .from(planDays)
       .innerJoin(trainingPlans, eq(planDays.planId, trainingPlans.id))
@@ -421,11 +436,18 @@ export class AnalyticsStorage {
           planDayWithinPlanLifetime(),
         ),
       );
-    return sessionsOnly(days).map((d) => ({
+    const shown = days.map(({ raceDate, ...day }) => {
+      const race = deriveRaceDayOverride(date, raceDate);
+      if (!race) return { ...day, planDayId: day.id };
+      const { focus, mainWorkout } = race;
+      return { ...day, focus, mainWorkout, planDayId: null, expectedDurationMin: null, expectedRpe: null };
+    });
+    return sessionsOnly(shown).map((d) => ({
+      planDayId: d.planDayId,
       focus: d.focus,
-      expectedDurationMin: d.expectedDurationMin ?? null,
-      expectedRpe: d.expectedRpe ?? null,
-      plannedTimeOfDayMin: d.plannedTimeOfDayMin ?? null,
+      expectedDurationMin: d.expectedDurationMin,
+      expectedRpe: d.expectedRpe,
+      plannedTimeOfDayMin: d.plannedTimeOfDayMin,
     }));
   }
 

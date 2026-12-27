@@ -163,6 +163,7 @@ describe("retired plans' remaining days stay out of the week's counts (real Post
 
     expect(days).toEqual([
       {
+        planDayId: expect.any(String),
         focus: "New long run",
         expectedDurationMin: 90,
         expectedRpe: null,
