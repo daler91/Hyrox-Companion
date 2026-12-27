@@ -203,6 +203,32 @@ describe("fetchUsdaFoodDetail", () => {
     ]);
   });
 
+  // One ounce logged three: SR Legacy foods put the unit in the modifier, and
+  // its amount was dropped.
+  it("keeps a portion's amount wherever USDA puts the unit", async () => {
+    const undetermined = { id: 9999, name: "undetermined" };
+    fetchMock.mockResolvedValue(
+      detail({
+        foodPortions: [
+          { gramWeight: 85, amount: 3, modifier: "oz", measureUnit: undetermined },
+          { gramWeight: 58, amount: 0.5, modifier: "cup", measureUnit: undetermined },
+          { gramWeight: 165, amount: 1, modifier: "sliced", measureUnit: { name: "cup" } },
+          // Survey foods: the words say it all, and the modifier is a code.
+          { gramWeight: 101, portionDescription: "1 small", modifier: "61667" },
+          { gramWeight: 12, amount: 1, modifier: "61667", measureUnit: undetermined },
+          { gramWeight: 28, modifier: "slice", measureUnit: undetermined },
+        ],
+      }),
+    );
+    expect((await fetchUsdaFoodDetail("123"))?.portions).toEqual([
+      { label: "3 oz", grams: 85 },
+      { label: "0.5 cup", grams: 58 },
+      { label: "1 cup sliced", grams: 165 },
+      { label: "1 small", grams: 101 },
+      { label: "slice", grams: 28 },
+    ]);
+  });
+
   it("returns no portions when the food has none", async () => {
     fetchMock.mockResolvedValue(detail({}));
     expect((await fetchUsdaFoodDetail("123"))?.portions).toEqual([]);

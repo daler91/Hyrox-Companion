@@ -297,14 +297,25 @@ async function fetchUsdaDetail<T>(fdcId: string, opts: { signal?: AbortSignal })
   );
 }
 
+/**
+ * What a portion's grams weigh, quantity included. Survey foods say it in full
+ * in `portionDescription` ("1 cup"), with a numeric code for a modifier. The
+ * others send an `amount` beside a unit, and SR Legacy foods put that unit in
+ * the modifier: 3 "oz" at 85 g, which lost its 3 and read "oz = 85 g".
+ */
 function portionLabel(p: UsdaFoodPortion): string | null {
   const description = p.portionDescription?.trim();
   if (description) return description;
-  const unit = p.measureUnit?.name?.trim();
-  if (typeof p.amount === "number" && unit && unit.toLowerCase() !== "undetermined") {
-    return `${p.amount} ${unit}`;
-  }
-  return p.modifier?.trim() || null;
+  const unit = p.measureUnit?.name?.trim() ?? "";
+  const modifier = p.modifier?.trim() ?? "";
+  const measure = [
+    unit.toLowerCase() === "undetermined" ? "" : unit,
+    /^\d+$/u.test(modifier) ? "" : modifier,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (!measure) return null;
+  return typeof p.amount === "number" && p.amount > 0 ? `${p.amount} ${measure}` : measure;
 }
 
 /** A detail response's named portions, e.g. "1 cup" → grams; skips any without a positive weight or a label. */

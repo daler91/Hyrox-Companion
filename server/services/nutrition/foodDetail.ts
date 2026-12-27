@@ -66,7 +66,8 @@ function usdaGaps(food: Food, servings: FoodWithServingsResponse["servings"]): U
   if (food.source !== "usda" || !food.sourceId) return null;
   const gaps = {
     fdcId: food.sourceId,
-    portions: servings.length === 0,
+    // The athlete's own portions don't fill it: they hid USDA's from them.
+    portions: servings.every((serving) => serving.createdByUserId !== null),
     micros: !hasMicros(food.micros),
   };
   return gaps.portions || gaps.micros ? gaps : null;
@@ -75,9 +76,9 @@ function usdaGaps(food: Food, servings: FoodWithServingsResponse["servings"]): U
 /**
  * What a USDA detail read came back without. The marker stores this, a fact
  * about the USDA record, rather than what the opening user's food still
- * lacked: that depends on who opened it (their personal servings count) and on
- * whether the backfill writes landed, and another user's open must not skip a
- * read that could fill its own gaps.
+ * lacked: that depends on what was cached by then and on whether the backfill
+ * writes landed, and a later open must not skip a read that could fill its own
+ * gaps.
  */
 interface UsdaDetailLacks {
   readonly noPortions: boolean;
@@ -142,7 +143,9 @@ async function enrichFromUsda(
 
   const servings =
     gaps.portions && detail.portions.length > 0
-      ? await storage.nutrition.cacheServings(id, detail.portions)
+      ? [...initialServings, ...(await storage.nutrition.cacheServings(id, detail.portions))].sort(
+          (a, b) => a.grams - b.grams,
+        )
       : initialServings;
   const enriched = gaps.micros ? await saveUsdaMicros(food, detail.food) : food;
   const lacks = detailLacks(detail);
