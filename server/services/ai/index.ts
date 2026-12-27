@@ -596,6 +596,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
       onlyTraining: true,
     }),
     // A session still open today is not due yet: the athlete has the evening.
+    // One done today is completed, so it is due as well as done.
     storage.analytics.getDueSessionCount(userId, loadHistoryStart, today, addDays(today, -1)),
     storage.analytics.getLoggedRestDayIds(userId, loadHistoryStart, today),
     storage.analytics.getExerciseLoadTags(),

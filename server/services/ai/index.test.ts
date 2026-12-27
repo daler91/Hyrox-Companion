@@ -696,8 +696,8 @@ describe("buildTrainingContext", () => {
 
   /** The same history for the 70-day read and the all-time one. */
   function mockLoggedSets(sets: readonly Record<string, unknown>[], older: typeof sets = []) {
-    vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue(sets as never);
-    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([
+    vi.mocked(storage.analytics).getAllExerciseSetsWithDates.mockResolvedValue(sets as never);
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue([
       ...sets,
       ...older,
     ] as never);
@@ -756,12 +756,9 @@ describe("buildTrainingContext", () => {
     ]);
     // The longer sled push is the one new record; the squat is none.
     expect(insights?.prsThisWeek).toBe(1);
-    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(
-      USER_ID,
-      undefined,
-      TODAY,
-      { onlyTraining: true },
-    );
+    expect(
+      vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mock.calls,
+    ).toContainEqual([USER_ID, undefined, TODAY, { onlyTraining: true }]);
   });
 
   it("excludes a record set in the previous calendar week from PRs-this-week", async () => {
@@ -792,8 +789,8 @@ describe("buildTrainingContext", () => {
     });
 
     it("is measured over the sessions that were due, not the ones logged", async () => {
-      vi.mocked(storage.analytics.getDueSessionCount).mockResolvedValueOnce(10);
-      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
+      vi.mocked(storage.analytics).getDueSessionCount.mockResolvedValueOnce(10);
+      vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([
         doneSession("pd-1", 100),
         // A walk that did a planned session has done it all the same.
         { ...doneSession("pd-2", 100), countsAsTraining: false },
@@ -810,20 +807,20 @@ describe("buildTrainingContext", () => {
         windowDays: 70,
       });
       // Today's session is not due while today lasts.
-      expect(storage.analytics.getDueSessionCount).toHaveBeenCalledWith(
+      expect(vi.mocked(storage.analytics).getDueSessionCount.mock.calls).toContainEqual([
         USER_ID,
         LOAD_START,
         TODAY,
         "2026-06-14",
-      );
+      ]);
     });
 
     // Analytics leaves the rest day out of the same figure. Counted, the run on
     // it hid the missed session from the coach.
     it("lets work logged on a rest day make up for no missed session", async () => {
-      vi.mocked(storage.analytics.getDueSessionCount).mockResolvedValueOnce(4);
-      vi.mocked(storage.analytics.getLoggedRestDayIds).mockResolvedValueOnce(["pd-rest"]);
-      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
+      vi.mocked(storage.analytics).getDueSessionCount.mockResolvedValueOnce(4);
+      vi.mocked(storage.analytics).getLoggedRestDayIds.mockResolvedValueOnce(["pd-rest"]);
+      vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([
         ...["pd-1", "pd-2", "pd-3"].map((id) => doneSession(id, 100)),
         { planDayId: "pd-rest", compliancePct: null, focus: "Easy Run", mainWorkout: "5 km" },
       ] as never);
@@ -831,16 +828,20 @@ describe("buildTrainingContext", () => {
       const { coachingInsights } = await buildTrainingContext(USER_ID);
 
       expect(coachingInsights?.compliance?.avgPct).toBe(75);
-      expect(storage.analytics.getLoggedRestDayIds).toHaveBeenCalledWith(USER_ID, LOAD_START, TODAY);
+      expect(vi.mocked(storage.analytics).getLoggedRestDayIds.mock.calls).toContainEqual([
+        USER_ID,
+        LOAD_START,
+        TODAY,
+      ]);
     });
 
     it("says nothing without a plan, or in its first days", async () => {
-      vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
+      vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([
         doneSession("pd-1", 60),
       ] as never);
 
       expect((await buildTrainingContext(USER_ID)).coachingInsights?.compliance).toBeUndefined();
-      vi.mocked(storage.analytics.getDueSessionCount).mockResolvedValueOnce(2);
+      vi.mocked(storage.analytics).getDueSessionCount.mockResolvedValueOnce(2);
       expect((await buildTrainingContext(USER_ID)).coachingInsights?.compliance).toBeUndefined();
     });
   });

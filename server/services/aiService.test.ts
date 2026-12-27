@@ -136,10 +136,10 @@ describe("buildTrainingContext", () => {
   });
 
   it("does not coach twelve synced dog walks as twelve days of training", async () => {
-    vi.mocked(storage.plans.getActivePlan).mockResolvedValue(undefined);
-    vi.mocked(storage.users.getUser).mockResolvedValue({ weeklyGoal: 4 } as never);
+    vi.mocked(storage.plans).getActivePlan.mockResolvedValue(undefined);
+    vi.mocked(storage.users).getUser.mockResolvedValue({ weeklyGoal: 4 } as never);
     vi.setSystemTime(new Date("2026-01-15T12:00:00Z"));
-    vi.mocked(storage.timeline.getTimeline).mockResolvedValue(
+    vi.mocked(storage.timeline).getTimeline.mockResolvedValue(
       Array.from({ length: 12 }, (_, i) => ({
         type: "logged",
         status: "completed",

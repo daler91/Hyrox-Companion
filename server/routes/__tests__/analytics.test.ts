@@ -722,7 +722,7 @@ describe("GET /api/v1/personal-records", () => {
   const record = (value: number, date: string) => ({ value, date, workoutLogId: `log-${date}` });
 
   it("lists the exercises trained in the dates, with their all-time records", async () => {
-    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue(history);
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue(history);
 
     const response = await request(app).get(
       "/api/v1/personal-records?from=2026-04-01&to=2026-06-30",
@@ -738,16 +738,13 @@ describe("GET /api/v1/personal-records", () => {
       },
     });
     // The whole history, so the cache entry is the undated request's.
-    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(
-      "test_user_id",
-      undefined,
-      undefined,
-      { onlyTraining: true },
-    );
+    expect(
+      vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mock.calls,
+    ).toContainEqual(["test_user_id", undefined, undefined, { onlyTraining: true }]);
   });
 
   it("gives the records as they stood at the end of the dates", async () => {
-    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue([
       loggedSet("back_squat", 150, "2026-07-20"),
       ...history,
     ]);
@@ -759,10 +756,10 @@ describe("GET /api/v1/personal-records", () => {
   });
 
   it("reads every set in the athlete's current unit", async () => {
-    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue(history);
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue(history);
     // Read per request so a unit switch shows on the next call instead of
     // after the sets cache's TTL (audit L4).
-    vi.mocked(storage.users.getUser).mockResolvedValue({
+    vi.mocked(storage.users).getUser.mockResolvedValue({
       id: "test_user_id",
       weightUnit: "lbs",
       distanceUnit: "miles",
@@ -784,7 +781,7 @@ describe("GET /api/v1/personal-records", () => {
   });
 
   it("should return 500 when storage throws an error", async () => {
-    vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockRejectedValue(
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockRejectedValue(
       new Error("Database error"),
     );
 
@@ -822,7 +819,7 @@ describe("Analytics date clamp uses the athlete's today, not the UTC date (C4)",
     async (to) => {
       const set = (weight: number, date: string) =>
         ({ exerciseName: "back_squat", category: "strength", weight, workoutLogId: date, date }) as never;
-      vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([
+      vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue([
         set(200, "2026-10-04"),
         set(120, "2026-10-03"),
         set(110, "2026-10-02"),
