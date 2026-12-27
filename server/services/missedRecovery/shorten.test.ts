@@ -12,6 +12,8 @@ function set(id: string, overrides: Partial<ShortenableSet> = {}): ShortenableSe
     sortOrder: 0,
     reps: null,
     plannedReps: null,
+    weight: null,
+    plannedWeight: null,
     distance: null,
     plannedDistance: null,
     time: null,
@@ -53,6 +55,75 @@ describe("planShortenedPrescription", () => {
     expect(plan.setUpdates).toEqual([{ id: "run", plannedDistance: 6000, plannedTime: 36 }]);
     expect(plan.changes).toEqual([{ label: "Long Run", from: "10 km", to: "6 km" }]);
     expect(plan.remainingSets[0]).toMatchObject({ plannedDistance: 6000, plannedTime: 36 });
+  });
+
+  it("scales each part of a run written as several, instead of keeping only its warm-up", () => {
+    const run = (id: string, setNumber: number, overrides: Partial<ShortenableSet>) =>
+      set(id, { exerciseName: "run", setNumber, ...overrides });
+    const plan = planShortenedPrescription(
+      [
+        run("warm-up", 1, { plannedDistance: 2000 }),
+        run("main", 2, { plannedDistance: 10000, plannedTime: 50 }),
+      ],
+      KM,
+    );
+    expect(plan.deleteSetIds).toEqual([]);
+    expect(plan.setUpdates).toEqual([
+      { id: "warm-up", plannedDistance: 1200 },
+      { id: "main", plannedDistance: 6000, plannedTime: 30 },
+    ]);
+    expect(plan.changes).toEqual([
+      { label: "Run", from: "2 km", to: "1.2 km" },
+      { label: "Run", from: "10 km", to: "6 km" },
+    ]);
+    // The same when one part is written by distance and the other by time.
+    const mixed = planShortenedPrescription(
+      [run("warm-up", 1, { plannedDistance: 2000 }), run("main", 2, { plannedTime: 40 })],
+      KM,
+    );
+    expect(mixed.setUpdates).toEqual([
+      { id: "warm-up", plannedDistance: 1200 },
+      { id: "main", plannedTime: 24 },
+    ]);
+  });
+
+  it("cuts the reps of an interval session and leaves its warm-up", () => {
+    const rows = [2000, 1000, 1000, 1000, 1000, 1000].map((plannedDistance, index) =>
+      set(`r${index}`, { exerciseName: "run", setNumber: index + 1, plannedDistance }),
+    );
+    const plan = planShortenedPrescription(rows, KM);
+    expect(plan.deleteSetIds).toEqual(["r4", "r5"]);
+    expect(plan.changes).toEqual([{ label: "Run", from: "6 sets", to: "4 sets" }]);
+  });
+
+  it.each([
+    { name: "a ramp to three working sets", weights: [60, 80, 100, 100, 100], kept: [80, 100, 100] },
+    { name: "a ramp to one top set", weights: [60, 70, 80, 90, 100], kept: [80, 90, 100] },
+    { name: "one warm-up and one working set", weights: [60, 100], kept: [100] },
+    { name: "a back-off set", weights: [100, 100, 100, 60], kept: [100, 100] },
+    { name: "sets of one weight", weights: [100, 100, 100, 100, 100], kept: [100, 100, 100] },
+  ])("drops the lightest sets first: $name", ({ weights, kept }) => {
+    const rows = weights.map((plannedWeight, index) =>
+      set(`s${index}`, { setNumber: index + 1, plannedReps: 5, plannedWeight }),
+    );
+    const plan = planShortenedPrescription(rows, KM);
+    expect(plan.remainingSets.map((row) => row.plannedWeight)).toEqual(kept);
+    expect(plan.deleteSetIds).toHaveLength(weights.length - kept.length);
+  });
+
+  it("keeps the pace of a short effort, whose time is not a whole number of minutes", () => {
+    const ski = set("ski", { exerciseName: "skierg", plannedDistance: 500, plannedTime: 2.1 });
+    const [update] = planShortenedPrescription([ski], KM).setUpdates;
+    // 2:06 per 500 m before and after; whole minutes made it 1:40.
+    expect(update).toEqual({ id: "ski", plannedDistance: 300, plannedTime: 1.26 });
+  });
+
+  it("scales a time under five minutes in 5-second steps", () => {
+    const hold = (plannedTime: number) =>
+      planShortenedPrescription([set("p", { exerciseName: "plank", plannedTime })], KM);
+    expect(hold(1).changes).toEqual([{ label: "Plank", from: "1 min", to: "35 s" }]);
+    expect(hold(4).changes).toEqual([{ label: "Plank", from: "4 min", to: "2:25 min" }]);
+    expect(hold(1).setUpdates).toEqual([{ id: "p", plannedTime: 0.58 }]);
   });
 
   it("rounds a scaled distance in feet to tenths of a mile for a miles athlete", () => {

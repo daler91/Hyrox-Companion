@@ -954,8 +954,10 @@ Carry out the athlete's choice for a missed session
   and `missedOn` set to the date it was missed. It records what it changed in
   `recoveryUndo`, as `shorten` does.
 - `shorten` does the same with `recovery: "shortened"` and cuts the prescription
-  to about 60%: the last sets of each exercise are dropped, a single continuous
-  effort is scaled down, and timed structure blocks are left alone. When the
+  to about 60%: the last sets of each exercise are dropped (the lightest first
+  when they differ in weight), a continuous effort is scaled down at its own
+  pace, and so is each part of a run written as several of different lengths,
+  and timed structure blocks are left alone. When the
   table can't show the cut, `expectedDurationMin` is pinned to the shorter
   length and the notes gain a line saying how much of the session to do.
 - `let_go` leaves the session on its day as `missed` with `recovery: "let_go"`;

@@ -12,9 +12,11 @@ import { type Minutes, minutes } from "@shared/units";
  * "Shorten it": the missed session, cut to about {@link SHORTEN_KEEP_FRACTION}
  * of its work, as edits to the plan day's prescribed exercise table.
  *
- * Only whole-number decisions a coach would make are taken. An exercise with
- * several sets loses its last ones (five intervals become three); a single
- * continuous effort — a 10 km run, a 2 km row, 100 wall balls — is scaled.
+ * Only decisions a coach would make are taken. An exercise with several like
+ * sets loses its last ones (five intervals become three), one that ramps up in
+ * weight loses its lightest first, and a continuous effort — a 10 km run, a
+ * 2 km row, 100 wall balls — is scaled, each one when they differ in length (a
+ * warm-up, the main run and a cool-down).
  * Sets inside a timed structure block (EMOM, AMRAP, intervals) are left
  * alone: dropping rows out of a block would break the structure it describes,
  * so the athlete gets a note to stop early instead. Nothing here reads or
@@ -36,6 +38,8 @@ export interface ShortenableSet {
   readonly sortOrder: number | null;
   readonly reps: number | null;
   readonly plannedReps: number | null;
+  readonly weight: number | null;
+  readonly plannedWeight: number | null;
   readonly distance: number | null;
   readonly plannedDistance: number | null;
   readonly time: number | null;
@@ -110,7 +114,28 @@ function formatStoredDistance(value: number, stamp: string | null, athleteDistan
 }
 
 function formatMinutesShort(value: number): string {
-  return `${Math.round(value)} min`;
+  const seconds = Math.round(value * 60);
+  if (seconds < 60) return `${seconds} s`;
+  const rest = seconds % 60;
+  const whole = Math.floor(seconds / 60);
+  return rest === 0 ? `${whole} min` : `${whole}:${String(rest).padStart(2, "0")} min`;
+}
+
+/**
+ * A scaled time a person would set: whole minutes from five up, 5-second steps
+ * below. Whole minutes throughout left a one-minute plank uncut.
+ */
+function roundScaledTime(value: number): number {
+  return value >= 5 ? Math.round(value) : toHundredths(Math.max(5, Math.round(value * 12) * 5) / 60);
+}
+
+/**
+ * Minutes to the hundredth, under a second: a distance effort's time keeps its
+ * pace, and the value reads back from its `real` column as it was written,
+ * which undoing the cut compares it with.
+ */
+function toHundredths(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 /** `value` through `scale` when it is set, as-is otherwise. */
@@ -158,13 +183,15 @@ function scaleSingleSet(
   athleteDistanceUnit: string,
 ): ScaledSingle | null {
   const label = exerciseLabel(set);
-  const scaleTime = (value: number) => Math.max(1, Math.round(value * keep));
 
   const distance = positive(set.plannedDistance) ? set.plannedDistance : set.distance;
   if (positive(distance)) {
     const next = roundScaledDistance(distance * keep, set.distanceUnit, athleteDistanceUnit);
     if (next >= distance) return null;
-    // A distance effort with a time target keeps its pace: the time scales too.
+    // A distance effort with a time target keeps its pace: the time scales by
+    // what the distance did. In whole minutes, a 500 m ski in 2:06 came back as
+    // 300 m in 1:00, from 2:06 to 1:40 per 500 m.
+    const scaleTime = (value: number) => toHundredths(value * (next / distance));
     const scaled = {
       plannedDistance: scaledOr(set.plannedDistance, () => next),
       distance: scaledOr(set.distance, () => next),
@@ -184,7 +211,7 @@ function scaleSingleSet(
 
   const time = positive(set.plannedTime) ? set.plannedTime : set.time;
   if (positive(time)) {
-    const next = scaleTime(time);
+    const next = roundScaledTime(time * keep);
     if (next >= time) return null;
     const scaled = { plannedTime: scaledOr(set.plannedTime, () => next), time: scaledOr(set.time, () => next) };
     return {
@@ -234,30 +261,105 @@ interface GroupCut {
   readonly remaining: readonly ShortenableSet[];
 }
 
-/** One exercise's cut: its last sets dropped, or — a single continuous effort — the effort scaled down. */
+/** Every effort scaled on its own; one too small to scale stays as written. */
+function scaleEach(sets: readonly ShortenableSet[], keep: number, distanceUnit: string): GroupCut {
+  const cuts = sets.map((set) => ({ set, scaled: scaleSingleSet(set, keep, distanceUnit) }));
+  return {
+    deleteSetIds: [],
+    setUpdates: cuts.flatMap(({ scaled }) => (scaled ? [scaled.update] : [])),
+    changes: cuts.flatMap(({ scaled }) => (scaled ? [scaled.change] : [])),
+    remaining: cuts.map(({ set, scaled }) => scaled?.remaining ?? set),
+  };
+}
+
+function prescribed(planned: number | null, logged: number | null): number {
+  if (positive(planned)) return planned;
+  return positive(logged) ? logged : 0;
+}
+
+/** The first of `sets`, cut like any repeated set. */
+function firstShare(sets: readonly ShortenableSet[], keep: number): ShortenableSet[] {
+  return sets.slice(0, Math.max(1, Math.round(sets.length * keep)));
+}
+
+/**
+ * A lift whose sets differ in weight: the heaviest sets are cut like any
+ * others, and the rest of the share goes to the heaviest of the lighter ones.
+ * Keeping the first sets left a squat of 60, 80, 100, 100, 100 kg its warm-up
+ * and one set of the work. Null when the sets do not differ.
+ */
+function heaviestShare(ordered: readonly ShortenableSet[], keep: number): ShortenableSet[] | null {
+  const weightOf = (set: ShortenableSet) => prescribed(set.plannedWeight, set.weight);
+  const top = Math.max(...ordered.map(weightOf));
+  const lighter = ordered.filter((set) => weightOf(set) < top);
+  if (lighter.length === 0) return null;
+  const working = firstShare(
+    ordered.filter((set) => weightOf(set) === top),
+    keep,
+  );
+  const rest = Math.max(0, firstShare(ordered, keep).length - working.length);
+  // Of equally heavy ones the last: a ramp ends on the set before the work.
+  const leadIn = [...lighter].reverse().sort((a, b) => weightOf(b) - weightOf(a));
+  return [...working, ...leadIn.slice(0, rest)];
+}
+
+/** How long an effort is, by whichever measure it is written in. Null for a set of reps alone. */
+function effortLength(set: ShortenableSet): { by: "distance" | "time"; size: number } | null {
+  const distance = prescribed(set.plannedDistance, set.distance);
+  if (distance > 0) return { by: "distance", size: distance };
+  const time = prescribed(set.plannedTime, set.time);
+  return time > 0 ? { by: "time", size: time } : null;
+}
+
+/**
+ * Runs, rows and holds: the sets to keep when they are reps of one length (a
+ * warm-up of another length stays), or "scale" when they are the parts of one
+ * session. Dropping the last of "run 2 km, run 10 km" left the warm-up and no
+ * run. Null for sets not all measured by distance or time.
+ */
+function repsOrParts(
+  ordered: readonly ShortenableSet[],
+  keep: number,
+): ShortenableSet[] | "scale" | null {
+  const efforts = ordered.flatMap((set) => {
+    const length = effortLength(set);
+    return length ? [{ set, ...length }] : [];
+  });
+  if (efforts.length < ordered.length) return null;
+  if (new Set(efforts.map(({ by }) => by)).size > 1) return "scale";
+  const total = efforts.reduce((sum, { size }) => sum + size, 0);
+  // The reps are the length most of the work is done at.
+  const rep = efforts.find(({ size }) => {
+    const like = efforts.filter((effort) => effort.size === size);
+    return like.length > 1 && like.length * size > total / 2;
+  });
+  if (!rep) return "scale";
+  const setsOf = (isRep: boolean) =>
+    efforts.filter(({ size }) => (size === rep.size) === isRep).map(({ set }) => set);
+  return [...setsOf(false), ...firstShare(setsOf(true), keep)];
+}
+
+/** One exercise's cut: sets dropped, or its continuous efforts scaled down. */
 function cutGroup(group: readonly ShortenableSet[], keep: number, distanceUnit: string): GroupCut {
   const ordered = [...group].sort(bySetOrder);
   const first = ordered.at(0);
   if (!first) return { deleteSetIds: [], setUpdates: [], changes: [], remaining: [] };
+  if (ordered.length === 1) return scaleEach(ordered, keep, distanceUnit);
 
-  if (ordered.length === 1) {
-    const scaled = scaleSingleSet(first, keep, distanceUnit);
-    if (!scaled) return { deleteSetIds: [], setUpdates: [], changes: [], remaining: [first] };
-    return { deleteSetIds: [], setUpdates: [scaled.update], changes: [scaled.change], remaining: [scaled.remaining] };
-  }
-
-  const keepCount = Math.max(1, Math.round(ordered.length * keep));
-  const dropped = ordered.slice(keepCount);
+  const share = heaviestShare(ordered, keep) ?? repsOrParts(ordered, keep);
+  if (share === "scale") return scaleEach(ordered, keep, distanceUnit);
+  const kept = new Set(share ?? firstShare(ordered, keep));
+  const dropped = ordered.filter((set) => !kept.has(set));
   const change: RecoveryShortenChange = {
     label: exerciseLabel(first),
     from: `${ordered.length} sets`,
-    to: `${keepCount} ${keepCount === 1 ? "set" : "sets"}`,
+    to: `${kept.size} ${kept.size === 1 ? "set" : "sets"}`,
   };
   return {
     deleteSetIds: dropped.map((set) => set.id),
     setUpdates: [],
     changes: dropped.length > 0 ? [change] : [],
-    remaining: ordered.slice(0, keepCount),
+    remaining: ordered.filter((set) => kept.has(set)),
   };
 }
 
