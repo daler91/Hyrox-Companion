@@ -167,7 +167,7 @@ export const MAX_WORKOUT_LOGS_PER_QUERY = 5000;
  * which sessions exist, or the PR table and the progression chart start
  * describing different histories.
  */
-function loggedSetScope(
+export function loggedSetScope(
   userId: string,
   filters?: { from?: string; to?: string; onlyTraining?: boolean },
 ): SQL[] {

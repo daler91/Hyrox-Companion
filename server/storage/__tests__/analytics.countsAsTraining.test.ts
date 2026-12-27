@@ -46,7 +46,7 @@ describe("counts_as_training", () => {
     // passed the whole time. Assert on the file that actually runs.
     const route = readFileSync("server/routes/analytics.ts", "utf8");
     for (const call of [
-      "getAllExerciseSetsWithDates",
+      "getTrainingLoadSets",
       "getExerciseSetsForPersonalRecords",
       "getWorkoutLogsByDateRange",
     ]) {

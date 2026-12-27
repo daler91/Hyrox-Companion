@@ -12,8 +12,9 @@ import { addDaysToISODate } from "@shared/dateUtils";
 import type { TrainingOverview, User, WorkoutLog } from "@shared/schema";
 
 import { storage } from "../storage";
+import type { TrainingLoadSetRow } from "../storage/analytics";
 import { getLocalDateStrSafe } from "../timezone";
-import { calculateTrainingOverview, type DistanceSet, type ExerciseSetWithDate } from "./analyticsService";
+import { calculateTrainingOverview, type DistanceSet } from "./analyticsService";
 import { trainingLoadAthlete } from "./trainingLoad/types";
 
 /** Add (or subtract) whole calendar days to a YYYY-MM-DD string, in UTC. */
@@ -86,13 +87,12 @@ type RangeFetcher<T> = (userId: string, from?: string, to?: string) => Promise<T
 /** Pluggable data sources so the route can inject its coalescing caches. */
 export interface TrainingOverviewFetchers {
   workoutLogs: RangeFetcher<WorkoutLog[]>;
-  exerciseSets: RangeFetcher<ExerciseSetWithDate[]>;
+  exerciseSets: RangeFetcher<TrainingLoadSetRow[]>;
   /**
    * Column-slim sets, used only for the previous window's mileage delta.
    *
-   * Slim on purpose: that window needs distance and a unit stamp, nothing the
-   * fat relational projection adds, and this path already pays for one fat
-   * sets fetch. Frequently it costs nothing at all — see the coverage check at
+   * Slim on purpose: that window needs distance and a unit stamp, none of the
+   * load columns `exerciseSets` reads. Frequently it costs nothing at all — see the coverage check at
    * the call site.
    */
   slimExerciseSets: RangeFetcher<DistanceSet[]>;
@@ -104,7 +104,7 @@ const defaultFetchers: TrainingOverviewFetchers = {
   workoutLogs: (userId, from, to) =>
     storage.analytics.getWorkoutLogsByDateRange(userId, from, to, { onlyTraining: true }),
   exerciseSets: (userId, from, to) =>
-    storage.analytics.getAllExerciseSetsWithDates(userId, from, to, { onlyTraining: true }),
+    storage.analytics.getTrainingLoadSets(userId, from, to, { onlyTraining: true }),
   slimExerciseSets: (userId, from, to) =>
     storage.analytics.getExerciseSetsForPersonalRecords(userId, from, to, { onlyTraining: true }),
 };
@@ -118,7 +118,7 @@ const defaultFetchers: TrainingOverviewFetchers = {
  * "Last 30 days" compares against days 30-59, well inside it. Only a range
  * long enough to start before the load window (90 days and up) puts the
  * previous window out of reach, and that one pays for the column-slim
- * projection rather than a second fat relational fetch.
+ * projection rather than a second wide relational fetch.
  *
  * Returns undefined when there is nothing to fetch, which tells the caller to
  * slice the sets it already has.
@@ -140,7 +140,7 @@ function fetchPreviousSetsIfUncovered(
 function resolvePreviousSets(
   previousWindow: PreviousWindow | null,
   fetched: DistanceSet[] | undefined,
-  wideSets: readonly ExerciseSetWithDate[],
+  wideSets: readonly TrainingLoadSetRow[],
 ): DistanceSet[] | undefined {
   if (previousWindow === null) return undefined;
   return (
@@ -212,9 +212,9 @@ export async function assembleTrainingOverview(
     ]);
 
   let workoutLogs: WorkoutLog[];
-  let allSets: ExerciseSetWithDate[];
+  let allSets: TrainingLoadSetRow[];
   let loadWorkoutLogs: WorkoutLog[];
-  let loadExerciseSets: ExerciseSetWithDate[];
+  let loadExerciseSets: TrainingLoadSetRow[];
   if (from !== undefined && from > loadHistoryStart) {
     // The selected window starts after the load window, so `wide*` above
     // fetched the load window (the wider of the two) — the selected window is

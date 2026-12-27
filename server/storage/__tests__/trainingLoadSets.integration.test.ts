@@ -2,14 +2,15 @@ import { exerciseSets } from "@shared/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "../../db";
+import { calculateTrainingOverview } from "../../services/analyticsService";
 import { calculateTrainingLoad } from "../../services/trainingLoadService";
 import { storage } from "../index";
 import { resetIntegrationDb, seedUser, seedWorkoutLog } from "./integrationDb";
 
 /**
  * getTrainingLoadSets against the REAL schema. It replaces the full-row
- * getAllExerciseSetsWithDates for the nutrition load, so it must feed the
- * engine the same sets and produce the same scores.
+ * getAllExerciseSetsWithDates for the nutrition load and the Training Overview,
+ * so it must feed them the same sets and produce the same numbers.
  */
 describe("AnalyticsStorage.getTrainingLoadSets (real Postgres)", () => {
   const ALICE = "loadsets-alice";
@@ -59,5 +60,22 @@ describe("AnalyticsStorage.getTrainingLoadSets (real Postgres)", () => {
 
     expect(fromSlim).toEqual(calculateTrainingLoad(logs, full, tags, options));
     expect(fromSlim.dailyLoads.some((day) => day.utss > 0)).toBe(true);
+  });
+
+  it("builds the same all-time Training Overview as the full rows, training sessions only", async () => {
+    const onlyTraining = { onlyTraining: true };
+    const [logs, slim, full, loadTags] = await Promise.all([
+      storage.analytics.getWorkoutLogsByDateRange(ALICE, undefined, undefined, onlyTraining),
+      storage.analytics.getTrainingLoadSets(ALICE, undefined, undefined, onlyTraining),
+      storage.analytics.getAllExerciseSetsWithDates(ALICE, undefined, undefined, onlyTraining),
+      storage.analytics.getExerciseLoadTags(),
+    ]);
+    const options = { loadTags, trainingLoadInput: { currentDate: TO } };
+
+    // No bounds: the days either side of the window are in, the walk is not.
+    expect(slim.map((set) => set.date).sort()).toEqual(["2026-04-30", FROM, FROM, "2026-05-11"]);
+    const overview = calculateTrainingOverview(logs, slim, undefined, options);
+    expect(overview).toEqual(calculateTrainingOverview(logs, full, undefined, options));
+    expect(overview.categoryTotals.strength).toEqual({ count: 3, totalSets: 4 });
   });
 });

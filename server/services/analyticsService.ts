@@ -33,6 +33,7 @@ import {
 } from "@shared/unitConversion";
 
 import { calculateStreak } from "../routeUtils";
+import type { TrainingLoadSetRow } from "../storage/analytics";
 import type { LoggedExerciseSetWithDate, SlimLoggedExerciseSet } from "../storage/shared";
 import { getLocalDateStrSafe } from "../timezone";
 import { calculateBodySystemLoad } from "./trainingLoad/bodySystemLoad";
@@ -665,7 +666,7 @@ function buildWeeklySummaries(
 }
 
 function buildCategoryTotals(
-  exerciseSets: ExerciseSetWithDate[],
+  exerciseSets: readonly Pick<ExerciseSetWithDate, "workoutLogId" | "category">[],
 ): Record<string, { count: number; totalSets: number }> {
   const categoryTotals: Record<string, { count: number; totalSets: number }> = {};
   const exercisesByCategory = new Map<string, Set<string>>();
@@ -746,7 +747,7 @@ function calculateDaysSince(lastTrained: string | null, todayStr: string): numbe
 }
 
 export function buildMovementPatternCoverage(
-  exerciseSets: ExerciseSetWithDate[],
+  exerciseSets: readonly CoverageSourceSet[],
   todayStr: string,
 ): MovementPatternCoverage[] {
   const patternStats = new Map<MovementPattern, {
@@ -791,7 +792,7 @@ export function buildMovementPatternCoverage(
 }
 
 export function buildMuscleGroupCoverage(
-  exerciseSets: ExerciseSetWithDate[],
+  exerciseSets: readonly CoverageSourceSet[],
   todayStr: string,
 ): MuscleGroupCoverage[] {
   const muscleStats = new Map<HeatMapMuscle, {
@@ -943,7 +944,7 @@ export interface TrainingOverviewOptions {
   loadTags?: ExerciseLoadTag[];
   trainingLoadInput?: {
     workoutLogs?: WorkoutLog[];
-    exerciseSets?: ExerciseSetWithDate[];
+    exerciseSets?: TrainingLoadSetRow[];
     currentDate?: string;
   };
   userTimezone?: string;
@@ -1011,7 +1012,7 @@ export function computeAdherencePct(
 
 export function calculateTrainingOverview(
   workoutLogs: WorkoutLog[],
-  exerciseSets: ExerciseSetWithDate[],
+  exerciseSets: TrainingLoadSetRow[],
   previousWorkoutLogs?: WorkoutLog[],
   options: TrainingOverviewOptions = {},
 ): TrainingOverview {

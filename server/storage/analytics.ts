@@ -18,7 +18,7 @@ import type { TrainingLoadSet } from "../services/trainingLoad/types";
 import { absenceDeclaredForPlanDay, noAbsenceDeclaredForUserDate } from "./absenceGuard";
 import { planDayLetGo } from "./letGoGuard";
 import { planDayWithinPlanLifetime } from "./planRetirement";
-import { type LoggedExerciseSetWithDate, MAX_WORKOUT_LOGS_PER_QUERY, queryExerciseSetsWithDates, querySlimExerciseSetsWithDates, type SlimLoggedExerciseSet } from "./shared";
+import { type LoggedExerciseSetWithDate, loggedSetScope, MAX_WORKOUT_LOGS_PER_QUERY, queryExerciseSetsWithDates, querySlimExerciseSetsWithDates, type SlimLoggedExerciseSet } from "./shared";
 
 /** A not-yet-logged plan day on a given date, as the session brief email reads it. */
 export interface PlannedSessionForDate {
@@ -70,15 +70,17 @@ async function getRunPaceSamples(userId: string, from: string): Promise<RunPaceS
  * so a field added there fails to compile here until it is selected below. Most
  * are optional on that type, so a missing column would otherwise go unnoticed.
  */
-export type TrainingLoadSetRow = { workoutLogId: string } & Pick<
+export type TrainingLoadSetRow = { workoutLogId: string; date: string } & Pick<
   ExerciseSet,
   Exclude<keyof TrainingLoadSet, "id" | "setNumber" | "workoutLogId">
 >;
 
 /**
  * The columns `calculateTrainingLoad` reads from the sets logged in
- * `[from, to]`. Every session counts here, as in getAllExerciseSetsWithDates
- * without `onlyTraining`: the nutrition load must see walks and yoga too.
+ * `[from, to]`, with the session's date. Every session counts by default, as in
+ * getAllExerciseSetsWithDates: the nutrition load must see walks and yoga too.
+ * The Training Overview, whose other rollups read a subset of these columns,
+ * passes `onlyTraining`, and no bounds for "All time".
  *
  * ⚡ Bolt: the nutrition load read all 30-odd `exercise_sets` columns, notes and
  * four JSON ones included. On local Postgres 16, 750 sets over 70 days went from
@@ -86,10 +88,15 @@ export type TrainingLoadSetRow = { workoutLogId: string } & Pick<
  * query: a flat join was faster on a large table but slower than the full rows
  * on a small one, where Postgres hash-joins the whole `exercise_sets` table.
  */
-async function getTrainingLoadSets(userId: string, from: string, to: string): Promise<TrainingLoadSetRow[]> {
+async function getTrainingLoadSets(
+  userId: string,
+  from?: string,
+  to?: string,
+  options?: { onlyTraining?: boolean },
+): Promise<TrainingLoadSetRow[]> {
   const logs = await db.query.workoutLogs.findMany({
-    where: and(eq(workoutLogs.userId, userId), gte(workoutLogs.date, from), lte(workoutLogs.date, to)),
-    columns: { id: true },
+    where: and(...loggedSetScope(userId, { from, to, onlyTraining: options?.onlyTraining })),
+    columns: { id: true, date: true },
     with: {
       exerciseSets: {
         columns: {
@@ -114,7 +121,7 @@ async function getTrainingLoadSets(userId: string, from: string, to: string): Pr
     // which the load calculation reads beside this and which warns when it is hit.
     limit: MAX_WORKOUT_LOGS_PER_QUERY,
   });
-  return logs.flatMap((log) => log.exerciseSets.map((set) => ({ ...set, workoutLogId: log.id })));
+  return logs.flatMap((log) => log.exerciseSets.map((set) => ({ ...set, workoutLogId: log.id, date: log.date })));
 }
 
 /**

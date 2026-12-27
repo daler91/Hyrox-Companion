@@ -25,7 +25,7 @@ vi.mock("../../storage", () => ({
   storage: {
     analytics: {
       getExerciseLoadTags: vi.fn(async () => []),
-      getAllExerciseSetsWithDates: vi.fn(async () => []),
+      getTrainingLoadSets: vi.fn(async () => []),
       getExerciseSetsForPersonalRecords: vi.fn(async () => []),
       getWorkoutLogsByDateRange: vi.fn(async () => []),
       getPlanDaysByDateRange: vi.fn(async () => []),
@@ -373,7 +373,7 @@ describe("Analytics Routes", () => {
       });
 
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(calculateTrainingOverview).mockReturnValue(mockOverview);
 
       const response = await request(app).get("/api/v1/training-overview");
@@ -384,7 +384,7 @@ describe("Analytics Routes", () => {
       expect(storage.analytics.getWorkoutLogsByDateRange).toHaveBeenCalledWith("test_user_id", undefined, undefined, {
         onlyTraining: true,
       });
-      expect(storage.analytics.getAllExerciseSetsWithDates).toHaveBeenCalledWith("test_user_id", undefined, undefined, {
+      expect(storage.analytics.getTrainingLoadSets).toHaveBeenCalledWith("test_user_id", undefined, undefined, {
         onlyTraining: true,
       });
       expect(storage.analytics.getExerciseLoadTags).toHaveBeenCalled();
@@ -397,7 +397,7 @@ describe("Analytics Routes", () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
         { id: "log-1", userId: "test_user_id", date: "2026-02-01", mainWorkout: "Legacy: row 3x500m" },
       ]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([
         { id: "set-1", workoutLogId: "log-1", exerciseName: "SkiErg", reps: null, distance: "1000", date: "2026-02-01" },
       ]);
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview({
@@ -425,7 +425,7 @@ describe("Analytics Routes", () => {
     });
     it("should pass date params to storage", async () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview());
 
       const response = await request(app).get("/api/v1/training-overview?from=2026-01-01&to=2026-03-31");
@@ -438,7 +438,7 @@ describe("Analytics Routes", () => {
 
     it("fetches a same-length previous window when `from` is set", async () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview({
         previousStats: zeroStats,
       }));
@@ -463,7 +463,7 @@ describe("Analytics Routes", () => {
 
     it("skips the previous-window fetch when `from` is absent", async () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview());
 
       await request(app).get("/api/v1/training-overview");
@@ -479,7 +479,7 @@ describe("Analytics Routes", () => {
 
     it("passes the user's weekly goal into the overview calculator", async () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.users.getUser).mockResolvedValue({ weeklyGoal: 7 });
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview({
         weeklyGoal: 7,
@@ -507,7 +507,7 @@ describe("Analytics Routes", () => {
 
     it("passes the user's weight unit into the overview calculator", async () => {
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getTrainingLoadSets).mockResolvedValue([]);
       vi.mocked(storage.users.getUser).mockResolvedValue({ weeklyGoal: 5, weightUnit: "lbs" });
       vi.mocked(calculateTrainingOverview).mockReturnValue(makeTrainingOverview());
 
