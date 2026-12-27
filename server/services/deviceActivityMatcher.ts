@@ -310,7 +310,7 @@ const MIN_AUTO_LINK_TYPE = 0.55;
  */
 const UNCONFIRMED_SCORE_CAP = DEFAULT_MATCH_THRESHOLDS.autoLink - 0.01;
 
-/** The least of a session's estimated length a recording of it covers. */
+/** The least of a session's length, known or estimated, a recording of it covers. */
 const MIN_SHARE_OF_SESSION = 0.5;
 
 /**
@@ -328,18 +328,30 @@ const MIN_LINK_MIN_WITHOUT_LENGTH = 20;
  * warm-up jog completed "6 x 800 m" at 1.00 and left the 9 km session itself
  * unlinked, and a 15-minute commute completed "Z2 ride 90 min".
  *
+ * A row that does have a duration or a logged distance is held to those. They
+ * are scored too, but a short recording at the planned time and under the
+ * session's name still scored a link: a 16-minute run for a 37-minute session.
+ * Covering half of either is enough, as one of the two may be mistyped.
+ *
  * A distance read from the text settles it only when there is no estimate: the
  * one distance a tempo day names can be its 2 km warm-up. And nothing here is
  * held against a recording that is too LONG, since the estimate leaves out the
  * warm-ups and rests nobody wrote down.
  */
 function longEnoughToBeSession(
-  movingMin: number,
+  activity: DeviceActivityInput,
   candidate: MatchCandidate,
   signals: Readonly<MatchSignals>,
 ): boolean {
-  const ownDistance = candidate.distanceMeters ? signals.distance : undefined;
-  if (signals.duration !== undefined || ownDistance !== undefined) return true;
+  const movingMin = activity.movingTimeSec / 60;
+  const ownShares: number[] = [];
+  if (candidate.durationMin && signals.duration !== undefined) {
+    ownShares.push(movingMin / candidate.durationMin);
+  }
+  if (candidate.distanceMeters && signals.distance !== undefined) {
+    ownShares.push(activity.distanceMeters / candidate.distanceMeters);
+  }
+  if (ownShares.length > 0) return Math.max(...ownShares) >= MIN_SHARE_OF_SESSION;
   if (candidate.estimatedMin != null) {
     return movingMin >= candidate.estimatedMin * MIN_SHARE_OF_SESSION;
   }
@@ -504,7 +516,7 @@ export function scoreCandidate(
   if (type < TYPE_DAMPING_FLOOR) score *= type / TYPE_DAMPING_FLOOR;
   if (
     !sportConfirmsLink(deviceKind, prescriptionKind, type) ||
-    !longEnoughToBeSession(movingMin, candidate, signals)
+    !longEnoughToBeSession(activity, candidate, signals)
   ) {
     score = Math.min(score, UNCONFIRMED_SCORE_CAP);
   }

@@ -372,6 +372,36 @@ describe("a recording too short to be the session", () => {
     expect(decideMatch(jog, [{ ...shakeout, estimatedMin: 17 }]).outcome).toBe("link");
   });
 
+  it("holds a recording to half of the day's own duration, however well the rest fits", () => {
+    const planned = { ...intervals, durationMin: 37, localStartMinutes: 6 * 60 + 45 };
+    const recorded = (min: number) => ({
+      ...session,
+      name: `${planned.focus} ${planned.mainWorkout}`,
+      movingTimeSec: min * 60,
+      distanceMeters: min * 180,
+    });
+    expect(decideMatch(recorded(16), [planned]).outcome).toBe("suggest");
+    expect(decideMatch(recorded(19), [planned]).outcome).toBe("link");
+  });
+
+  it("holds a recording to half of a logged distance too", () => {
+    const logged = candidate({
+      kind: "workout_log",
+      focus: "Threshold",
+      mainWorkout: "",
+      durationMin: null,
+      distanceMeters: 12_000,
+      localStartMinutes: 6 * 60 + 30,
+    });
+    const recorded = (distanceMeters: number) =>
+      activity({ name: "Threshold", movingTimeSec: distanceMeters / 3, distanceMeters });
+    expect(decideMatch(recorded(4000), [logged]).outcome).toBe("suggest");
+    expect(decideMatch(recorded(11_000), [logged]).outcome).toBe("link");
+    // The whole distance was covered, so the duration typed beside it is off.
+    const mistyped = { ...logged, durationMin: 150 };
+    expect(decideMatch(recorded(12_000), [mistyped]).outcome).toBe("link");
+  });
+
   it("holds nothing against a recording longer than the estimate", () => {
     expect(decideMatch({ ...session, movingTimeSec: 75 * 60 }, [intervals]).outcome).toBe("link");
   });
