@@ -624,6 +624,41 @@ describe("computeProgressionFlags", () => {
     expect(flags[0]).toMatchObject({ flag: "plateau" });
   });
 
+  it("follows each exercise the athlete named on its own", () => {
+    const custom = (customLabel: string | null, weight: number) =>
+      makeSet({ exerciseName: "custom", customLabel, weight });
+    const session = (date: string, ...exerciseSets: ReturnType<typeof makeSet>[]) =>
+      makeEntry({ date, exerciseSets });
+
+    // Three different lifts on three days: one "custom" regressed 100kg to 5kg.
+    expect(
+      flagsInKg([
+        session("2026-06-01", custom("Zercher squat", 100)),
+        session("2026-06-05", custom("Landmine press", 40)),
+        session("2026-06-10", custom("constructor", 5)),
+      ]).map((f) => [f.exercise, f.flag]),
+    ).toEqual([
+      ["Zercher squat", "new"],
+      ["Landmine press", "new"],
+      ["constructor", "new"],
+    ]);
+
+    // A real trend is still seen, whatever else the sessions held.
+    expect(
+      flagsInKg([
+        session("2026-06-01", custom("Zercher squat", 90), custom(null, 200)),
+        session("2026-06-05", custom("Zercher squat", 95), custom(null, 20)),
+        session("2026-06-10", custom("Zercher squat", 100), custom(null, 2)),
+      ]),
+    ).toEqual([
+      {
+        exercise: "Zercher squat",
+        flag: "progressing",
+        detail: "Weight increased from 90kg to 100kg over last 3 sessions",
+      },
+    ]);
+  });
+
   it("falls back to time progression when there is no weight data", () => {
     const flags = flagsInKg([
       timeEntry("2026-06-01", 40),

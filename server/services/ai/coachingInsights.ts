@@ -18,6 +18,7 @@ import { formatMinutes, minutes, minutesToSeconds, unitless } from "@shared/unit
 import type { TrainingContext } from "../../gemini/index";
 import { addDaysLocal, getLocalDateStrSafe } from "../../timezone";
 import { sanitizeUserInput } from "../../utils/sanitize";
+import { getExerciseKey } from "../analyticsService";
 import { getMondayWeekBoundaries } from "../weeklyProgress";
 import type { TimelineEntry } from "./types";
 
@@ -209,15 +210,27 @@ function setWeightInDisplayUnit(es: ExerciseSet, weightUnit: string): number {
   return storedWeightToDisplay(es.weight, { weightUnit: es.weightUnit }, { weightUnit });
 }
 
+/** The exercise key of every custom exercise logged without a name: nothing says two of them are the same. */
+const UNNAMED_CUSTOM = "custom";
+
+/**
+ * One session's best efforts per exercise, keyed as the PR tracker keys them
+ * (`custom:<label>`). Keyed on `exerciseName`, every exercise the athlete named
+ * was one called "custom": a 100 kg zercher squat, a 40 kg landmine press and a
+ * 5 kg cuban rotation read as one lift "regressing from 100kg to 5kg". A Map,
+ * because a label may be any word, "constructor" included.
+ */
 function aggregateExercisePeaks(
   exerciseSets: NonNullable<TimelineEntry["exerciseSets"]>,
   weightUnit: string,
   distanceUnit: string,
-): Record<string, Omit<SessionEffort, "date">> {
-  const perExercise: Record<string, Omit<SessionEffort, "date">> = {};
+): Map<string, Omit<SessionEffort, "date">> {
+  const perExercise = new Map<string, Omit<SessionEffort, "date">>();
   for (const es of exerciseSets) {
-    if (!perExercise[es.exerciseName]) perExercise[es.exerciseName] = {};
-    const pe = perExercise[es.exerciseName];
+    const key = getExerciseKey(es);
+    if (key === UNNAMED_CUSTOM) continue;
+    const pe = perExercise.get(key) ?? {};
+    perExercise.set(key, pe);
     const weight = setWeightInDisplayUnit(es, weightUnit);
     if (weight > 0 && (!pe.maxWeight || weight > pe.maxWeight)) pe.maxWeight = weight;
     if (!es.time || es.time <= 0) continue;
@@ -241,8 +254,8 @@ function collectExerciseHistory(
   timeline: TimelineEntry[],
   weightUnit: string,
   distanceUnit: string,
-): Record<string, SessionEffort[]> {
-  const history: Record<string, SessionEffort[]> = {};
+): Map<string, SessionEffort[]> {
+  const history = new Map<string, SessionEffort[]>();
 
   const completed = timeline
     .filter(e => e.status === "completed" && e.date && e.exerciseSets && e.exerciseSets.length > 0)
@@ -250,9 +263,10 @@ function collectExerciseHistory(
 
   for (const entry of completed) {
     const peaks = aggregateExercisePeaks(entry.exerciseSets ?? [], weightUnit, distanceUnit);
-    for (const [name, stats] of Object.entries(peaks)) {
-      if (!history[name]) history[name] = [];
-      history[name].push({ date: entry.date ?? "", ...stats });
+    for (const [key, stats] of peaks) {
+      const sessions = history.get(key) ?? [];
+      sessions.push({ date: entry.date, ...stats });
+      history.set(key, sessions);
     }
   }
 
@@ -381,7 +395,8 @@ export function computeProgressionFlags(
   const exerciseHistory = collectExerciseHistory(timeline, weightUnit, distanceUnit);
   const flags: ProgressionFlag[] = [];
 
-  for (const [exercise, history] of Object.entries(exerciseHistory)) {
+  for (const [key, history] of exerciseHistory) {
+    const exercise = key.replace(/^custom:/, "").trim();
     if (history.length === 1) {
       flags.push({ exercise, flag: "new", detail: `Only trained once (${history[0].date})` });
       continue;

@@ -294,6 +294,7 @@ export interface TrainingContext {
      */
     bodySystemLoad?: BodySystemLoadOverview;
     progressionFlags: Array<{
+      /** Catalogue key, or the athlete's own label for a custom exercise. */
       exercise: string;
       flag: "plateau" | "progressing" | "regressing" | "new";
       detail: string;

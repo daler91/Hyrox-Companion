@@ -343,9 +343,20 @@ function formatPlanPhase(planPhase: CoachingInsights["planPhase"]): string | nul
   return `PLAN PHASE: Week ${p.currentWeek} of ${p.totalWeeks} (${p.phaseLabel.toUpperCase()} phase, ${p.progressPct}% complete). Coach according to ${p.phaseLabel} phase guidelines.${remaining}`;
 }
 
+/** Cap on the progression lines: they are one per exercise, and an athlete can name any number. */
+const MAX_PROGRESSION_FLAGS = 40;
+
 function formatProgressionFlags(flags: CoachingInsights["progressionFlags"]): string | null {
   if (flags.length === 0) return null;
-  const flagLines = flags.map((f) => `${f.exercise}: ${f.flag.toUpperCase()} — ${f.detail}`);
+  // Trends first: an exercise done once has none, and it is what fills the list
+  // for an athlete who names many exercises of their own.
+  const trends = flags.filter((f) => f.flag !== "new");
+  const shown = [...trends, ...flags.filter((f) => f.flag === "new")].slice(0, MAX_PROGRESSION_FLAGS);
+  // The exercise can be the athlete's own label, so it is sanitized like every
+  // other text of theirs in this file.
+  const flagLines = shown.map(
+    (f) => `${sanitizeUserInput(f.exercise)}: ${f.flag.toUpperCase()} — ${f.detail}`,
+  );
   return `PROGRESSION:\n${flagLines.join("\n")}`;
 }
 
