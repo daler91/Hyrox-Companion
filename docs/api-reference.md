@@ -1408,6 +1408,8 @@ One workout's grade, for the workout detail view. A separate read rather than a 
 
 Predict the athlete's HYROX finish time from their logged history. **Stored-first**: returns the last persisted prediction instantly (no AI spend) so the tab paints on open without a spinner; `?refresh=1` (the manual refresh button) — or the absence of any stored row — regenerates and persists a fresh prediction. The stored row is also kept warm by the midnight [analytics recompute job](integrations.md#job-types).
 
+Each timed station set is scaled to the full station by its own distance or reps, and to the division's load by its own weight. The median session is then slowed for race fatigue and kept within a band around the cohort's median.
+
 - **Auth:** Required
 - **Rate limit:** `race-prediction` category, 12/min
 - **AI gates:** None — the service degrades to a deterministic estimate when AI is disabled, unconsented, or over budget, and only calls the model when consent + budget allow.
