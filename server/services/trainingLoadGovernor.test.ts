@@ -277,6 +277,51 @@ describe("buildLoadGovernorSuggestions — days described in text alone", () => 
   });
 });
 
+describe("buildLoadGovernorSuggestions — a run written beside a table that has none", () => {
+  const RUN_RULES = [
+    "posterior_chain_velocity_lock",
+    "elastic_tendon_speed_guard",
+    "anterior_chain_braking_guard",
+  ];
+  const squatDay = (spec: WorkoutSpec) =>
+    nextDay({
+      focus: "Strength",
+      exerciseDetails: [
+        exercise({ exerciseName: "back_squat", category: "strength", reps: 5, weight: 80 }),
+      ],
+      ...spec,
+    });
+  const rulesHit = (spec: WorkoutSpec) =>
+    RUN_RULES.filter((rid) => runGovernor([restriction(rid)], [squatDay(spec)]).length > 0);
+
+  it.each<WorkoutSpec>([
+    { mainWorkout: "Back squat 5 x 5, then a 4 km tempo run" },
+    { mainWorkout: "Back squat 5 x 5\nHill run 8 x 60 s" },
+    { mainWorkout: "Back squat 5 x 5", accessory: "6 x 400 m interval run" },
+  ])("protects the legs from the hard run in %o", (spec) => {
+    expect(rulesHit(spec)).toEqual(RUN_RULES);
+  });
+
+  it("protects the knees, and only the knees, from a long run", () => {
+    expect(rulesHit({ mainWorkout: "Back squat 5 x 5, then a long run" })).toEqual([
+      "anterior_chain_braking_guard",
+    ]);
+  });
+
+  // The swap is a whole recovery run in place of the squats, so a warm-up, a
+  // lifting tempo or a word about another day must not be enough for one.
+  it.each<WorkoutSpec>([
+    { mainWorkout: "Warm up with a 5 min easy jog. Back squat 5 x 5, tempo 3-1-1" },
+    { mainWorkout: "Back squat 5 x 5", notes: "Keep the legs fresh for tomorrow's interval run" },
+    { mainWorkout: "Easy jog, back squat 5 x 5", notes: "The long run is on Saturday" },
+    { mainWorkout: "Back squat 5 x 5. Track your RPE" },
+    { mainWorkout: "Back squat 5 x 5, avoid the tempo run" },
+    { mainWorkout: "Back squat 5 x 5, then 10 min SkiErg at threshold" },
+  ])("leaves the squats alone for %o", (spec) => {
+    expect(rulesHit(spec)).toEqual([]);
+  });
+});
+
 describe("buildLoadGovernorSuggestions — date windows", () => {
   // Each rule has a `maxDaysAhead`; the last in-window day must produce a
   // suggestion and the next day must not.

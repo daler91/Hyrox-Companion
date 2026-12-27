@@ -28,9 +28,9 @@ export type { LoadGovernorSuggestion } from "./trainingLoadService";
 // *suggestion* generation live in focused, separately-testable modules.
 
 // Words that say what a session is not ("avoid hills", "not to failure") or
-// use a session word for something else ("rest intervals", "keep track of").
+// use a session word for something else ("rest intervals", "track your RPE").
 const NOT_THE_SESSION =
-  /\b(?:(?:no|not|avoid(?:ing)?|without|skip)\b[^.,;\n]*|rest(?:ing)? intervals?\b|keep track\b)/g;
+  /\b(?:(?:no|not|avoid(?:ing)?|without|skip)\b[^.,;\n]*|rest(?:ing)? intervals?\b|keep track\b|track your\b)/g;
 
 function workoutText(workout: UpcomingWorkoutForLoad): string {
   return [workout.focus, workout.mainWorkout, workout.accessory ?? "", workout.notes ?? ""]
@@ -105,10 +105,29 @@ function isHighTaxStrengthWorkout(workout: UpcomingWorkoutForLoad): boolean {
     (hasExercise(workout, HIGH_TAX_STRENGTH_EXERCISES) || HIGH_TAX_WORDS.test(workoutText(workout)));
 }
 
+/** The day's text as its separate pieces: "squats 5 x 5, then a tempo run" is two. */
+function textParts(workout: UpcomingWorkoutForLoad): string[] {
+  return workoutText(workout).split(/[.,;\n+&]|\bthen\b/);
+}
+
 /**
- * A day with an exercise table is a running day when the table holds a run, or
- * its title says so. A day of text alone is one when it names a run, or names
- * hard work and no other kind of training ("3 x 8 min at threshold").
+ * A hard or a braking run written beside a table that holds none, which the
+ * parse can miss. It has to be named outright, in the workout and not the notes:
+ * a warm-up jog, squats at "tempo 3-1-1" or "fresh for tomorrow's intervals"
+ * would otherwise swap the squats for a recovery run.
+ */
+function namesUntabledRun(workout: UpcomingWorkoutForLoad): boolean {
+  return textParts({ ...workout, notes: undefined }).some(
+    (part) =>
+      RUN_WORDS.test(part) && (namesAny(part, INTENSITY_WORDS) || BRAKING_WORDS.test(part)),
+  );
+}
+
+/**
+ * A day with an exercise table is a running day when the table holds a run, its
+ * title says so, or its text names a hard one the table is missing. A day of text
+ * alone is one when it names a run, or names hard work and no other kind of
+ * training ("3 x 8 min at threshold").
  */
 function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
   const details = workout.exerciseDetails ?? [];
@@ -119,7 +138,9 @@ function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
   ) {
     return true;
   }
-  if (details.length > 0) return RUN_WORDS.test(workout.focus.toLowerCase());
+  if (details.length > 0) {
+    return RUN_WORDS.test(workout.focus.toLowerCase()) || namesUntabledRun(workout);
+  }
   const text = workoutText(workout);
   return (
     RUN_WORDS.test(text) || (namesAny(text, INTENSITY_WORDS) && !namesAny(text, OTHER_WORK_WORDS))
@@ -143,13 +164,11 @@ function isHighIntensity(workout: UpcomingWorkoutForLoad): boolean {
 function isHighIntensityRun(workout: UpcomingWorkoutForLoad): boolean {
   if (hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES)) return true;
   if (!isRunningWorkout(workout)) return false;
-  return workoutText(workout)
-    .split(/[.,;\n+&]|\bthen\b/)
-    .some(
-      (part) =>
-        namesAny(part, INTENSITY_WORDS) &&
-        (RUN_WORDS.test(part) || !namesAny(part, OTHER_WORK_WORDS)),
-    );
+  return textParts(workout).some(
+    (part) =>
+      namesAny(part, INTENSITY_WORDS) &&
+      (RUN_WORDS.test(part) || !namesAny(part, OTHER_WORK_WORDS)),
+  );
 }
 
 function isBrakingRun(workout: UpcomingWorkoutForLoad): boolean {
