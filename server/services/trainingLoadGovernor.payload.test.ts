@@ -235,6 +235,33 @@ describe("buildLoadGovernorSuggestions — graduated (reduce/cap) downshifts", (
     expect(rows?.map((r) => r.setNumber)).toEqual([1, 2, 3]);
   });
 
+  it("trims each custom exercise on its own, so none of them drops out", () => {
+    const custom = (customLabel: string, sets: number) =>
+      strengthRows("custom", sets).map((row) => ({ ...row, customLabel }));
+    const [result] = runGovernor(
+      [restriction("acwr_yellow_guard")],
+      [
+        workout({
+          id: "w1",
+          date: "2026-05-23",
+          focus: "Strength",
+          mainWorkout: "Heavy carries",
+          exerciseDetails: [
+            ...custom("Zercher carry", 3),
+            ...custom("Jefferson curl", 1),
+            ...custom("Sandbag row", 1),
+          ],
+        }),
+      ],
+    );
+    expect(result.structuredSetRows?.map((row) => [row.customLabel, row.setNumber])).toEqual([
+      ["Zercher carry", 1],
+      ["Zercher carry", 2],
+      ["Jefferson curl", 1],
+      ["Sandbag row", 1],
+    ]);
+  });
+
   it("keeps the unit each trimmed row was written in", () => {
     const rows = strengthRows("deadlift", 5).map((row) => ({ ...row, weightUnit: "lbs" }));
     const [result] = runGovernor(

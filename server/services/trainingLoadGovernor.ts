@@ -17,6 +17,7 @@ import {
   type PromptExerciseForLoad,
   type UpcomingWorkoutForLoad,
 } from "./trainingLoadService";
+import { liftKey } from "./workoutEngine/loadMath";
 
 // Re-export the suggestion type so consumers can import it alongside the builder.
 export type { LoadGovernorSuggestion } from "./trainingLoadService";
@@ -259,6 +260,8 @@ function reducedCue(mode: "reduce" | "cap"): string {
 // sets (min 1) of each exercise, preserving order and selection. Returns
 // undefined when nothing is dropped (e.g. every exercise is a single set) so the
 // caller can fall back to a notes cue instead of rewriting identical rows.
+// An exercise is its liftKey: every custom one is stored as "custom", so by
+// name alone three of them were one exercise and trimming it removed the last.
 function buildReducedRows(
   planDayId: string,
   workout: UpcomingWorkoutForLoad,
@@ -266,23 +269,25 @@ function buildReducedRows(
 ): InsertExerciseSet[] | undefined {
   const rows = workout.exerciseDetails ?? [];
   const counts = new Map<string, number>();
-  for (const row of rows) counts.set(row.exerciseName, (counts.get(row.exerciseName) ?? 0) + 1);
+  for (const row of rows) counts.set(liftKey(row), (counts.get(liftKey(row)) ?? 0) + 1);
 
   const kept: PromptExerciseForLoad[] = [];
   const usedByExercise = new Map<string, number>();
   for (const row of rows) {
-    const keep = Math.max(1, Math.round((counts.get(row.exerciseName) ?? 1) * keepFraction));
-    const used = usedByExercise.get(row.exerciseName) ?? 0;
+    const exercise = liftKey(row);
+    const keep = Math.max(1, Math.round((counts.get(exercise) ?? 1) * keepFraction));
+    const used = usedByExercise.get(exercise) ?? 0;
     if (used >= keep) continue;
-    usedByExercise.set(row.exerciseName, used + 1);
+    usedByExercise.set(exercise, used + 1);
     kept.push(row);
   }
   if (kept.length === rows.length) return undefined;
 
   const setNumberByExercise = new Map<string, number>();
   return kept.map((row, index) => {
-    const setNumber = (setNumberByExercise.get(row.exerciseName) ?? 0) + 1;
-    setNumberByExercise.set(row.exerciseName, setNumber);
+    const exercise = liftKey(row);
+    const setNumber = (setNumberByExercise.get(exercise) ?? 0) + 1;
+    setNumberByExercise.set(exercise, setNumber);
     return {
       planDayId,
       workoutLogId: null,
