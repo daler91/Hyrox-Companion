@@ -84,7 +84,7 @@ describe("formatCoachingAnalysis", () => {
     const out = formatCoachingAnalysis({ ...BASE_INSIGHTS, progressionFlags: [...once, trend] });
 
     expect(out).toContain("PROGRESSION:\nZercher squat: PLATEAU — Weight stuck\nLift 0: NEW");
-    expect(out.match(/: NEW — /g)).toHaveLength(39);
+    expect(out.match(/: NEW — /gu)).toHaveLength(39);
   });
 
   it("spells out what a falling RPE means, so the coach cannot call it fatigue", () => {

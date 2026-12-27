@@ -64,9 +64,9 @@ vi.mock("../../storage", () => ({
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
       getAllExerciseSetsWithDates: vi.fn(),
-      getExerciseSetsForPersonalRecords: vi.fn(async () => []),
-      getDueSessionCount: vi.fn(async () => 0),
-      getLoggedRestDayIds: vi.fn(async () => []),
+      getExerciseSetsForPersonalRecords: vi.fn(() => Promise.resolve([])),
+      getDueSessionCount: vi.fn(() => Promise.resolve(0)),
+      getLoggedRestDayIds: vi.fn(() => Promise.resolve([])),
       getExerciseLoadTags: vi.fn(),
     },
     mafTests: { listTestResults: vi.fn(), listWorkoutAnalysis: vi.fn(), countTestResults: vi.fn() },
