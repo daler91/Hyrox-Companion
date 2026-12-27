@@ -84,9 +84,11 @@ class OnboardingCoachUiTest {
         val justNow = ZonedDateTime.now(zone).withSecond(0).withNano(0)
         val api = FakeApi().apply {
             establishedAccount(
+                // Done for the plan (it carries the plan day's priority), so the completion rate counts it.
                 """{"id":"log-w3","date":"${daysAgo(
                     3,
-                )}","type":"logged","status":"completed","focus":"Run","mainWorkout":"","workoutLogId":"w3"}""",
+                )}","type":"logged","status":"completed","focus":"Run","mainWorkout":"",""" +
+                    """"workoutLogId":"w3","planDayId":"d3","priority":"key"}""",
                 """{"id":"plan-d2","date":"${daysAgo(
                     2,
                 )}","type":"planned","status":"missed","focus":"Intervals","mainWorkout":"","planDayId":"d2"}""",
