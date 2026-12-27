@@ -1271,6 +1271,10 @@ A record carries the date and workout it was **first** set in: repeating a best
 does not move it, so it is not counted again as a new PR in the weekly email or
 listed again in the weekly review.
 
+The dates choose which exercises are listed: those trained between `from` and
+`to`. Their records are always all-time ones, up to `to`, so a record's date can
+be before `from`.
+
 - **Auth:** Required
 - **Rate limit:** `analytics` category, 20/min
 - **Query:** `from?`, `to?`
@@ -1403,6 +1407,8 @@ One workout's grade, for the workout detail view. A separate read rather than a 
 ### GET /api/v1/race-prediction
 
 Predict the athlete's HYROX finish time from their logged history. **Stored-first**: returns the last persisted prediction instantly (no AI spend) so the tab paints on open without a spinner; `?refresh=1` (the manual refresh button) — or the absence of any stored row — regenerates and persists a fresh prediction. The stored row is also kept warm by the midnight [analytics recompute job](integrations.md#job-types).
+
+Each timed station set is scaled to the full station by its own distance or reps, and to the division's load by its own weight. The median session is then slowed for race fatigue and kept within a band around the cohort's median.
 
 - **Auth:** Required
 - **Rate limit:** `race-prediction` category, 12/min

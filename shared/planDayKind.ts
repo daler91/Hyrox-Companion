@@ -65,3 +65,17 @@ interface RestEntryFields {
 export function isRestDayEntry(entry: RestEntryFields): boolean {
   return entry.type === "planned" && isRestLikePlanDay(entry.focus ?? "", entry.mainWorkout ?? "");
 }
+
+/**
+ * Whether a timeline entry is a workout the plan never asked for: logged, and
+ * without the tier every plan session carries (`TimelineEntry.priority`), a run
+ * done on a rest day included. Such a workout is training like any other, but
+ * it is in no completion rate: five of them beside five missed sessions read as
+ * 50% of the plan done.
+ */
+export function isUnplannedLog(entry: {
+  readonly type?: string;
+  readonly priority?: string | null;
+}): boolean {
+  return entry.type === "logged" && entry.priority == null;
+}

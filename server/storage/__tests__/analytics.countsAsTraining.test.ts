@@ -90,7 +90,7 @@ describe("counts_as_training", () => {
     // but real load, and under-counting softens a safety signal) while its
     // PR/coverage insights are training-only. Both come from one fetch.
     const source = readFileSync("server/services/ai/index.ts", "utf8");
-    expect(source).toContain("log.countsAsTraining !== false");
+    expect(source).toContain("loadWorkoutLogs.filter(countsAsTraining)");
     expect(source).toMatch(/loadExerciseSets:\s*trainingSets/);
     // The governor still reads the unfiltered rows.
     expect(source).toMatch(/calculateTrainingLoad\(loadWorkoutLogs, loadExerciseSets/);

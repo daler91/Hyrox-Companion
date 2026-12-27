@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isRestDayEntry, isRestLikePlanDay } from "./planDayKind";
+import { isRestDayEntry, isRestLikePlanDay, isUnplannedLog } from "./planDayKind";
 
 describe("isRestLikePlanDay", () => {
   it.each([
@@ -29,6 +29,18 @@ describe("isRestLikePlanDay", () => {
     expect(isRestLikePlanDay("Complete rest.!.", "")).toBe(true);
     expect(isRestLikePlanDay("rest!?", "")).toBe(false); // a `?` is not a stop
     expect(isRestLikePlanDay("...", "")).toBe(false); // stripping cannot invent a match
+  });
+});
+
+describe("isUnplannedLog", () => {
+  it("is a logged workout without a plan session's tier", () => {
+    expect(isUnplannedLog({ type: "logged" })).toBe(true);
+    expect(isUnplannedLog({ type: "logged", priority: "optional" })).toBe(false);
+  });
+
+  it("is never a session still on the plan", () => {
+    expect(isUnplannedLog({ type: "planned", priority: "key" })).toBe(false);
+    expect(isUnplannedLog({ type: "planned" })).toBe(false);
   });
 });
 

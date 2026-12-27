@@ -63,7 +63,9 @@ import type { LoggedExerciseSetWithDate } from "../../storage/shared";
 export interface SegmentFeature {
   exerciseName: ExerciseName;
   kind: RaceSegmentKind;
-  /** Fastest single logged split in seconds, or null when never logged. */
+  /** Fastest single logged split in seconds, or null when never logged. Like the
+   *  median, it is for the full station (or 1 km) at the division's load: each
+   *  set is scaled by its own distance or reps, and by its own weight. */
   bestSeconds: number | null;
   /** Median split across independent sessions (each session contributes its own
    *  median), or null when never logged. */
@@ -73,7 +75,8 @@ export interface SegmentFeature {
   sampleSize: number;
   /** Whole days since the most recent logged set, or null when never logged. */
   lastTrainedDaysAgo: number | null;
-  /** Heaviest logged load in the athlete's weight unit, or null. */
+  /** Heaviest load among the timed sets, in the athlete's weight unit, or null.
+   *  How race-like the training was; the splits above already allow for it. */
   loggedLoadUserUnit: number | null;
   /** Division-standard load converted to the athlete's weight unit, or null. */
   standardLoadUserUnit: number | null;
@@ -145,8 +148,8 @@ export const MIN_PERSONAL_FRACTION = 0.8;
 export const MAX_PERSONAL_FRACTION = 1.5;
 
 /**
- * Adjust a logged station split for the gap between the load the athlete
- * trained at and the division-standard load. Conservative and clamped: trained
+ * Adjust a logged station split for the gap between the load it was done at
+ * and the division-standard load. Conservative and clamped: trained
  * lighter than standard → predicted a little slower; trained heavier → a little
  * faster. Returns the input unchanged when the ratio is unknown.
  */
@@ -155,6 +158,11 @@ function loadAdjust(seconds: number, loadRatio: number | null): number {
   const K = 0.25;
   const factor = clamp(1 + K * (1 - loadRatio), 0.85, 1.25);
   return seconds * factor;
+}
+
+/** `load / standard`, or null when either is unknown or there is no standard to compare with. */
+function ratioOrNull(load: number | null, standard: number | null): number | null {
+  return load != null && standard != null && standard > 0 ? load / standard : null;
 }
 
 /** The full race-station amount a logged set is normalized up/down to. */
@@ -272,12 +280,19 @@ function pushToBucket<K, V>(map: Map<K, V[]>, key: K, value: V): void {
  * set carries no usable time, or its effort is too far from the full station to
  * trust (the caller drops it). Bundles the time-validity guard with the projection
  * so the accumulation loop stays flat.
+ *
+ * `load` is the set's own weight, and scales its own time only. The heaviest
+ * weight of the history used to scale the median of all of it: one 200 kg push
+ * in 280 s beside four 100 kg ones in 170 s left the median at 170 s and took
+ * the 200 kg discount off it, so a slower, heavier session predicted a finish
+ * 31 s faster.
  */
 function projectedSplitSeconds(
   set: LoggedExerciseSetWithDate,
   target: SegmentTarget,
   distanceUnit: string,
   exponent: number,
+  load: { readonly weight: number | null; readonly standard: number | null },
 ): number | null {
   // `usableMeasure`, not a null/finite check: the set schema permits `time: 0`
   // (`z.number().min(0)`), and a zero-time set used to project to a 0-second
@@ -289,7 +304,19 @@ function projectedSplitSeconds(
   const factor = projectionFactor(set, target, distanceUnit, exponent);
   // null → effort too far from the full station to trust; drop this split.
   if (factor == null) return null;
-  return timeMinutes * 60 * factor;
+  return loadAdjust(timeMinutes * 60 * factor, ratioOrNull(load.weight, load.standard));
+}
+
+/**
+ * The set's weight in the athlete's current unit, or null when it has none.
+ * Stamp-aware: rows logged under different weight units compare in ONE unit, so
+ * a kg-era 100 isn't outbid by a lbs-era 180 (≈ 81.6 kg). Legacy rows pass
+ * through unchanged.
+ */
+function weightInUserUnit(set: LoggedExerciseSetWithDate, units: AthleteUnits): number | null {
+  return set.weight != null && Number.isFinite(set.weight)
+    ? storedWeightToDisplay(set.weight, set, units)
+    : null;
 }
 
 function accumulateSetMetrics(
@@ -297,6 +324,7 @@ function accumulateSetMetrics(
   target: SegmentTarget,
   units: AthleteUnits,
   exponent: number,
+  standardLoadUserUnit: number | null,
 ): SegmentSetMetrics {
   // Group projected split times by session (workoutLogId) so repeated intervals
   // logged in one workout count as a single, de-correlated sample instead of
@@ -309,24 +337,18 @@ function accumulateSetMetrics(
   let bestSeconds: number | null = null;
 
   for (const set of sets) {
-    const seconds = projectedSplitSeconds(set, target, units.distanceUnit, exponent);
+    const weight = weightInUserUnit(set, units);
+    const seconds = projectedSplitSeconds(set, target, units.distanceUnit, exponent, {
+      weight,
+      standard: standardLoadUserUnit,
+    });
     if (seconds != null) {
       pushToBucket(sessionSplits, set.workoutLogId, seconds);
       if (bestSeconds == null || seconds < bestSeconds) bestSeconds = seconds;
-    }
-    // The load is read only from the sets whose time counted, because the
-    // load ratio adjusts THOSE times. Read from every set, an untimed 15 m push
-    // at 220 kg turned a 102 kg split's +8% (lighter than standard) into an 11%
-    // discount: 35 s faster from a set with no clock on it.
-    // M-NEW-5 (MATHEMATICAL_AUDIT_2026-10-18)
-    if (seconds != null && set.weight != null && Number.isFinite(set.weight)) {
-      // Stamp-aware: rows logged under different weight units compare in ONE
-      // unit (the athlete's current one), so a kg-era 100 isn't outbid by a
-      // lbs-era 180 (≈ 81.6 kg). Legacy rows pass through unchanged, as before.
-      const weight = storedWeightToDisplay(set.weight, set, units);
-      if (maxLoad == null || weight > maxLoad) {
-        maxLoad = weight;
-      }
+      // Read only from the sets whose time counted: the load says how the splits
+      // were done, and an untimed 15 m push at 220 kg is not one of them.
+      // M-NEW-5 (MATHEMATICAL_AUDIT_2026-10-18)
+      if (weight != null && (maxLoad == null || weight > maxLoad)) maxLoad = weight;
     }
     if (set.date && (mostRecent === null || set.date > mostRecent)) {
       mostRecent = set.date;
@@ -347,20 +369,15 @@ function buildSegmentFeature(
   units: AthleteUnits,
   now: Date,
 ): SegmentFeature {
+  const standardLoadUserUnit =
+    standardLoadKg == null ? null : kgToUserWeight(standardLoadKg, units.weightUnit);
   const { sessionTimesSeconds, bestSeconds, maxLoad, mostRecent } = accumulateSetMetrics(
     sets,
     target,
     units,
     projectionExponentFor(kind, exerciseName),
+    standardLoadUserUnit,
   );
-
-  const loggedLoadUserUnit = maxLoad;
-  const standardLoadUserUnit =
-    standardLoadKg == null ? null : kgToUserWeight(standardLoadKg, units.weightUnit);
-  const loadRatio =
-    loggedLoadUserUnit != null && standardLoadUserUnit != null && standardLoadUserUnit > 0
-      ? loggedLoadUserUnit / standardLoadUserUnit
-      : null;
 
   return {
     exerciseName,
@@ -369,9 +386,9 @@ function buildSegmentFeature(
     medianSeconds: medianOrNull(sessionTimesSeconds),
     sampleSize: sessionTimesSeconds.length,
     lastTrainedDaysAgo: mostRecent ? daysSince(mostRecent, now) : null,
-    loggedLoadUserUnit,
+    loggedLoadUserUnit: maxLoad,
     standardLoadUserUnit,
-    loadRatio,
+    loadRatio: ratioOrNull(maxLoad, standardLoadUserUnit),
   };
 }
 
@@ -422,8 +439,8 @@ export function buildRacePredictionFeatures(
     );
   }
 
-  // Deterministic baseline: logged median where available (load-adjusted for
-  // stations), benchmark fallback otherwise. Summed across all 16 segments.
+  // Deterministic baseline: logged median where available (each split already at
+  // the station's race load), benchmark fallback otherwise. Summed across all 16 segments.
   const baselineSegments: BaselineSegmentEstimate[] = RACE_SEGMENTS.map((segment) => {
     if (segment.kind === "run") {
       const floorSeconds = reference.runKmFloorSeconds;
@@ -466,11 +483,10 @@ export function buildRacePredictionFeatures(
     const floorSeconds = reference.stations[station].floorSeconds;
     if (feature.medianSeconds != null) {
       const benchmark = reference.stations[station].benchmarkSeconds;
-      // Fresh logged effort → race-equivalent (load-adjusted + fatigue), then
-      // bound to a band around the cohort median so a fast gym set stays a
-      // realistic race split rather than surfacing the world-class floor.
-      const raceEquiv =
-        loadAdjust(feature.medianSeconds, feature.loadRatio) * STATION_FATIGUE_FACTOR;
+      // Fresh logged effort → race-equivalent (fatigue), then bound to a band
+      // around the cohort median so a fast gym set stays a realistic race split
+      // rather than surfacing the world-class floor.
+      const raceEquiv = feature.medianSeconds * STATION_FATIGUE_FACTOR;
       const bounded = clamp(
         raceEquiv,
         MIN_PERSONAL_FRACTION * benchmark,

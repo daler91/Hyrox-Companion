@@ -446,11 +446,17 @@ ${insightsSection}
   return { subject, html };
 }
 
-// Three tones, in priority order: real misses get the gentle nudge, an
-// absence-only week gets a neutral acknowledgement (cheering "Perfect week!
-// Keep it up! 💪" at someone who spent it injured reads as not having
-// listened), and only a genuinely clean week gets the celebration.
+// In priority order: real misses get the gentle nudge; a week with sessions
+// skipped, excused or let go gets a neutral acknowledgement (cheering "Perfect
+// week! Keep it up! 💪" at someone who spent it injured reads as not having
+// listened); and only a week with sessions due and every one of them done gets
+// the celebration. Asking only that nothing was missed cheered a week with all
+// five sessions skipped, and athletes with no plan and no workouts at all.
 function weeklyMissedSessionsMessage(data: WeeklySummaryData): string {
+  const skippedNote =
+    data.skippedCount > 0
+      ? `<p style="font-size:14px;color:#64748b;margin-top:8px;">You skipped ${data.skippedCount} planned session${pluralSuffix(data.skippedCount)}.</p>`
+      : "";
   const excusedNote =
     data.excusedCount > 0
       ? `<p style="font-size:14px;color:#64748b;margin-top:8px;">${data.excusedCount} planned session${pluralSuffix(data.excusedCount)} fell inside an injury, illness, travel or rest window you logged — not counted as missed.</p>`
@@ -460,11 +466,12 @@ function weeklyMissedSessionsMessage(data: WeeklySummaryData): string {
       ? `<p style="font-size:14px;color:#64748b;margin-top:8px;">${data.letGoCount} missed session${pluralSuffix(data.letGoCount)} you chose to let go — not counted as missed.</p>`
       : "";
   if (data.missedCount > 0) {
-    return `<p style="font-size:14px;color:#64748b;margin-top:16px;">You missed ${data.missedCount} session${pluralSuffix(data.missedCount)} this week. Don't worry — consistency over perfection!</p>${excusedNote}${letGoNote}`;
+    return `<p style="font-size:14px;color:#64748b;margin-top:16px;">You missed ${data.missedCount} session${pluralSuffix(data.missedCount)} this week. Don't worry — consistency over perfection!</p>${skippedNote}${excusedNote}${letGoNote}`;
   }
-  if (data.excusedCount > 0 || data.letGoCount > 0) {
-    return `${excusedNote}${letGoNote}`;
+  if (data.skippedCount > 0 || data.excusedCount > 0 || data.letGoCount > 0) {
+    return `${skippedNote}${excusedNote}${letGoNote}`;
   }
+  if (data.dueCount === 0 || data.planCompletedCount < data.dueCount) return "";
   return '<p style="font-size:14px;color:#16a34a;margin-top:16px;font-weight:600;">Perfect week — no missed sessions! Keep it up! 💪</p>';
 }
 

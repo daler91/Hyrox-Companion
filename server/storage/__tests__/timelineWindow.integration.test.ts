@@ -1,3 +1,4 @@
+import { isUnplannedLog } from "@shared/planDayKind";
 import { planDays, trainingPlans } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -225,6 +226,8 @@ describe("TimelineStorage.getTimeline (real Postgres)", () => {
     });
     const other = wednesday.find((e) => e.workoutLogId === morning.id);
     expect(other).toMatchObject({ type: "logged", focus: "Morning run", planId, planName: "Alice's block" });
+    // The plan asked for one session: the completion rates count the day once.
+    expect(wednesday.filter((e) => !isUnplannedLog(e)).map((e) => e.workoutLogId)).toEqual([evening.id]);
     expect(other?.planDayId).toBeUndefined();
     // The plan day itself is not shown a second time as planned.
     expect(wednesday.some((e) => e.type === "planned")).toBe(false);

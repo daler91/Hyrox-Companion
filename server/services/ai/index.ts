@@ -2,7 +2,7 @@ import { standingConstraintsText } from "@shared/athleteFacts";
 import { hasBodySystemLoadData } from "@shared/bodySystemLoad";
 import { addDaysToISODate as addDays, dayDiff } from "@shared/dateUtils";
 import { isRestLikePlanDay } from "@shared/planDayKind";
-import type { TrainingLoadOverview } from "@shared/schema";
+import type { PersonalRecordValue, TrainingLoadOverview } from "@shared/schema";
 import { getStoredDistanceUnit, standardizeWeightUnit } from "@shared/unitConversion";
 import { formatMinutes, minutes } from "@shared/units";
 
@@ -11,11 +11,13 @@ import type { CoachAbsence, TrainingContext } from "../../gemini/index";
 import { logger } from "../../logger";
 import { calculateStreak } from "../../routeUtils";
 import { storage } from "../../storage";
+import type { SlimLoggedExerciseSet } from "../../storage/shared";
 import { getLocalDateStrSafe } from "../../timezone";
 import {
   buildMovementPatternCoverage,
   buildMuscleGroupCoverage,
   calculatePersonalRecords,
+  computeAdherencePct,
   countPersonalRecordsInRange,
 } from "../analyticsService";
 import { computeRaceReadiness } from "../racePrediction/racePredictionService";
@@ -49,6 +51,7 @@ import {
   collectRecentSkips,
   collectRecentWorkouts,
   countCompletedThrough,
+  countsAsTraining,
   getExerciseBreakdown,
   getStructuredExerciseStats,
 } from "./trainingStats";
@@ -96,6 +99,16 @@ function sorenessFromRpe(trend: {
  * catch booked travel before it is programmed over.
  */
 const ABSENCE_LOOKBACK_DAYS = 70;
+
+/** How far back the training load, the recent bests and plan compliance look. */
+const LOAD_HISTORY_DAYS = 70;
+
+/**
+ * Fewer sessions due than this say nothing about how well the plan fits: one
+ * missed on the second day of a plan would be 0%, "too hard or too long".
+ */
+const MIN_SESSIONS_FOR_COMPLIANCE = 3;
+
 // Rows of MAF history to pull for the trend summary. Bounded, but wide enough
 // that the 90-day compliance baseline is not starved by a 20-row cap.
 const MAF_HISTORY_LIMIT = 200;
@@ -212,31 +225,55 @@ function resolveUnitPreferences(user: { weightUnit?: string | null; distanceUnit
   };
 }
 
+type PersonalRecords = ReturnType<typeof calculatePersonalRecords>;
+
+/**
+ * " (all-time 140kg, 2026-01-12)" beside a recent best that an older one beats,
+ * so the coach does not praise a 120 kg squat as a record. Nothing for a best
+ * time: the two may be for different distances, and a record does not say which.
+ */
+function allTimeNote(
+  recent: PersonalRecordValue,
+  allTime: PersonalRecordValue | undefined,
+  unit: string,
+): string {
+  if (!allTime || allTime.value <= recent.value) return "";
+  return ` (all-time ${allTime.value}${unit}, ${allTime.date})`;
+}
+
 /**
  * Pick the most coaching-relevant recent bests (last ~10 weeks of logged sets)
- * as display-ready strings. Prefers the estimated 1RM (or top weight) so the
- * model can anchor progressive overload, then fills with distance/time bests.
- * Capped to keep the prompt bounded.
+ * as display-ready strings, each with the all-time record when that is better.
+ * Prefers the estimated 1RM (or top weight) so the model can anchor progressive
+ * overload on current strength, then fills with distance/time bests. Capped to
+ * keep the prompt bounded.
  */
 function buildPersonalRecordSummaries(
-  prs: ReturnType<typeof calculatePersonalRecords>,
+  prs: PersonalRecords,
+  allTime: PersonalRecords,
   weightUnit: string,
   distanceUnit: string,
 ): Array<{ exercise: string; metric: string; display: string }> {
   const entries: Array<{ exercise: string; metric: string; display: string; sort: number }> = [];
+  const allTimeByExercise = new Map(Object.entries(allTime));
   for (const [key, pr] of Object.entries(prs)) {
     const exercise = pr.customLabel?.trim() || key.replace(/^custom:/, "").replaceAll("_", " ");
+    const best = allTimeByExercise.get(key);
     if (pr.estimated1RM) {
-      entries.push({ exercise, metric: "e1rm", display: `e1RM ${pr.estimated1RM.value}${weightUnit}`, sort: pr.estimated1RM.value });
+      const note = allTimeNote(pr.estimated1RM, best?.estimated1RM, weightUnit);
+      entries.push({ exercise, metric: "e1rm", display: `e1RM ${pr.estimated1RM.value}${weightUnit}${note}`, sort: pr.estimated1RM.value });
     } else if (pr.maxWeight) {
-      entries.push({ exercise, metric: "weight", display: `max weight ${pr.maxWeight.value}${weightUnit}`, sort: pr.maxWeight.value });
+      const note = allTimeNote(pr.maxWeight, best?.maxWeight, weightUnit);
+      entries.push({ exercise, metric: "weight", display: `max weight ${pr.maxWeight.value}${weightUnit}${note}`, sort: pr.maxWeight.value });
     } else if (pr.bestTime) {
       entries.push({ exercise, metric: "time", display: `best time ${formatMinutes(minutes(pr.bestTime.value))}`, sort: 0 });
     } else if (pr.maxDistance) {
       // Stored distance is metres for a km athlete and FEET for a miles athlete,
       // so the label has to follow the preference the way weightUnit already
       // does two lines up (audit H16).
-      entries.push({ exercise, metric: "distance", display: `max distance ${pr.maxDistance.value}${getStoredDistanceUnit(distanceUnit)}`, sort: 0 });
+      const unit = getStoredDistanceUnit(distanceUnit);
+      const note = allTimeNote(pr.maxDistance, best?.maxDistance, unit);
+      entries.push({ exercise, metric: "distance", display: `max distance ${pr.maxDistance.value}${unit}${note}`, sort: 0 });
     }
   }
   // Weighted lifts first (highest load = most overload-relevant), capped to 8.
@@ -266,15 +303,40 @@ type LoadExerciseSets = Awaited<
 type LoadWorkoutLogs = Awaited<ReturnType<typeof storage.analytics.getWorkoutLogsByDateRange>>;
 
 /**
+ * How closely the athlete followed the plan, over the sessions that came DUE:
+ * Analytics' Avg Adherence. Averaged over the sessions they logged, a session
+ * never done was missing from its own rate, so 2 done of 10 told the coach 100%
+ * and it added work to a plan the athlete could not keep. A rest day is never
+ * due, so a run logged on one makes up for no missed session.
+ */
+function planCompliance(
+  planLogs: LoadWorkoutLogs,
+  dueSessions: number,
+  restDayIds: readonly string[],
+): NonNullable<TrainingContext["coachingInsights"]>["compliance"] {
+  if (dueSessions < MIN_SESSIONS_FOR_COMPLIANCE) return undefined;
+  const avgPct = computeAdherencePct(planLogs, dueSessions, new Set(restDayIds));
+  return avgPct == null ? undefined : { avgPct, dueSessions, windowDays: LOAD_HISTORY_DAYS };
+}
+
+/**
  * Derive the supplementary coaching signals that were added after the original
  * coach context: recent personal records / e1RM, PRs-this-week, plan
  * compliance, movement/muscle coverage gaps, deterministic race readiness and
  * load by body system. All reuse data already loaded by buildTrainingContext
- * (no extra IO) and every field self-suppresses when its signal is absent.
+ * (no extra IO here) and every field self-suppresses when its signal is absent.
  * Extracted to keep buildTrainingContext's complexity bounded.
  */
 function buildSupplementaryInsights(params: {
+  /** Every log of the window, walks included: one may have done a planned session. */
+  planLogs: LoadWorkoutLogs;
+  /** How many of the plan's sessions came due in the window. */
+  dueSessionCount: number;
+  /** The rest days among the plan days those logs are on. */
+  restDayIds: readonly string[];
   loadExerciseSets: LoadExerciseSets;
+  /** Every set ever logged, slim: what a record is judged against. */
+  allTimeSets: SlimLoggedExerciseSet[];
   loadWorkoutLogs: LoadWorkoutLogs;
   loadGovernor: TrainingLoadOverview;
   sessionsDone: number;
@@ -285,7 +347,11 @@ function buildSupplementaryInsights(params: {
   athlete: AthleteLoadContext;
 }): Partial<NonNullable<TrainingContext["coachingInsights"]>> {
   const {
+    planLogs,
+    dueSessionCount,
+    restDayIds,
     loadExerciseSets,
+    allTimeSets,
     loadWorkoutLogs,
     loadGovernor,
     sessionsDone,
@@ -296,30 +362,26 @@ function buildSupplementaryInsights(params: {
     athlete,
   } = params;
 
-  // Recent bests (e1RM/weight/distance/time) + new-bests-this-week.
-  const personalRecordMap = calculatePersonalRecords(loadExerciseSets, { weightUnit, distanceUnit });
-  const personalRecords = buildPersonalRecordSummaries(personalRecordMap, weightUnit, distanceUnit);
+  // Recent bests (e1RM/weight/distance/time) + new-bests-this-week. A best is
+  // new only against the whole history: judged on these 70 days alone, a 120 kg
+  // squat was praised as a new best over the 140 kg of five months ago.
+  const recentBests = calculatePersonalRecords(loadExerciseSets, { weightUnit, distanceUnit });
+  const allTimeRecords = calculatePersonalRecords(allTimeSets, { weightUnit, distanceUnit });
+  const personalRecords = buildPersonalRecordSummaries(
+    recentBests,
+    allTimeRecords,
+    weightUnit,
+    distanceUnit,
+  );
   // "This week" means the athlete's calendar week, the same Monday-anchored
   // window the weekly volume, the review and the email all use. It used to be
   // `today-7 … today` INCLUSIVE of both ends — eight days — which both
   // overcounted and disagreed with the email's count of the same metric
   // (audit M3).
   const { thisMondayStr } = getMondayWeekBoundaries(new Date(), userTimezone);
-  const prsThisWeek = countPersonalRecordsInRange(personalRecordMap, thisMondayStr, today);
+  const prsThisWeek = countPersonalRecordsInRange(allTimeRecords, thisMondayStr, today);
 
-  // Plan adherence over the window.
-  let complianceSum = 0;
-  let complianceCount = 0;
-  for (const log of loadWorkoutLogs) {
-    if (typeof log.compliancePct === "number") {
-      complianceSum += log.compliancePct;
-      complianceCount++;
-    }
-  }
-  const compliance =
-    complianceCount > 0
-      ? { avgPct: Math.round(complianceSum / complianceCount), windowDays: 70 }
-      : undefined;
+  const compliance = planCompliance(planLogs, dueSessionCount, restDayIds);
 
   // Movement-pattern / muscle-group balance gaps (distinct from station gaps).
   // History is sessions done: the plan's future days are not history (AI11).
@@ -503,7 +565,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // Read once: the gap suppression and the context payload both want it, and a
   // second optional-chain would put this function back over its complexity budget.
   const trainingConstraints = user?.trainingConstraints ?? null;
-  const loadHistoryStart = addDays(today, -70);
+  const loadHistoryStart = addDays(today, -LOAD_HISTORY_DAYS);
   // Build the (optional) fuelling slice concurrently with the training reads; it
   // short-circuits to undefined when nutrition is off or the athlete has no data.
   const nutritionPromise = buildNutritionTrainingContext(userId);
@@ -513,6 +575,9 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     upcomingDays,
     loadWorkoutLogs,
     loadExerciseSets,
+    allTimeSets,
+    dueSessionCount,
+    restDayIds,
     loadTags,
     annotations,
     activeFacts,
@@ -526,6 +591,14 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     storage.timeline.getUpcomingPlannedDays(userId, 7),
     storage.analytics.getWorkoutLogsByDateRange(userId, loadHistoryStart, today),
     storage.analytics.getAllExerciseSetsWithDates(userId, loadHistoryStart, today),
+    // Column-slim, as for the records page and the weekly email.
+    storage.analytics.getExerciseSetsForPersonalRecords(userId, undefined, today, {
+      onlyTraining: true,
+    }),
+    // A session still open today is not due yet: the athlete has the evening.
+    // One done today is completed, so it is due as well as done.
+    storage.analytics.getDueSessionCount(userId, loadHistoryStart, today, addDays(today, -1)),
+    storage.analytics.getLoggedRestDayIds(userId, loadHistoryStart, today),
     storage.analytics.getExerciseLoadTags(),
     // Unbounded by date: an athlete accumulates a handful of these a year, so
     // the windowing is done in selectAbsencesForContext rather than paying for
@@ -552,11 +625,16 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     completionRate,
     completedDates,
   } = calculateTrainingStats(timeline);
-  const exerciseBreakdown = getExerciseBreakdown(timeline);
+  // What the athlete trained: synced walks and stretches out, for everything
+  // below that reads a completed entry as a workout. Twelve dog walks filled the
+  // week's volume, the recent workouts and the experience level. The load
+  // governor keeps them (see the load reads below).
+  const trainingTimeline = timeline.filter(countsAsTraining);
+  const exerciseBreakdown = getExerciseBreakdown(trainingTimeline);
   const currentStreak = calculateStreak(completedDates, userTimezone);
   const { weightUnit, distanceUnit } = resolveUnitPreferences(user);
-  const recentWorkouts = collectRecentWorkouts(timeline);
-  const structuredExerciseStats = getStructuredExerciseStats(timeline, { weightUnit, distanceUnit });
+  const recentWorkouts = collectRecentWorkouts(trainingTimeline);
+  const structuredExerciseStats = getStructuredExerciseStats(trainingTimeline, { weightUnit, distanceUnit });
 
   let activePlan: TrainingContext["activePlan"];
   if (activePlanRecord) {
@@ -570,14 +648,14 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   }
 
   const rpeTrend = computeRpeTrend(recentWorkouts);
-  const stationGaps = computeExerciseGaps(timeline, today, standingConstraints);
+  const stationGaps = computeExerciseGaps(trainingTimeline, today, standingConstraints);
   const weeklyGoal = user?.weeklyGoal ?? 0;
   const planPhase = activePlan
     ? computePlanPhase(activePlan.totalWeeks, activePlan.currentWeek ?? 1)
     : undefined;
   const weeklyVolume =
-    weeklyGoal > 0 ? computeWeeklyVolume(timeline, weeklyGoal, userTimezone) : undefined;
-  const progressionFlags = computeProgressionFlags(timeline, weightUnit, distanceUnit);
+    weeklyGoal > 0 ? computeWeeklyVolume(trainingTimeline, weeklyGoal, userTimezone) : undefined;
+  const progressionFlags = computeProgressionFlags(trainingTimeline, weightUnit, distanceUnit);
   const athlete = trainingLoadAthlete(user);
   const loadGovernor = calculateTrainingLoad(loadWorkoutLogs, loadExerciseSets, loadTags, {
     currentDate: today,
@@ -586,7 +664,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     athlete,
   }).overview;
   const completedLast7d = countCompletedInLastSevenDays(recentWorkouts, today);
-  const sessionsDone = countCompletedThrough(timeline, today);
+  const sessionsDone = countCompletedThrough(trainingTimeline, today);
   const experienceLevel = classifyExperienceLevel(sessionsDone);
 
   const raceContext = resolveRaceContext(activePlanRecord?.raceDate ?? null, today);
@@ -638,7 +716,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // the field (a narrower projection, a partial fixture) and, for sets, when a
   // set's parent log is missing from the logs fetch. Losing an athlete's entire
   // PR map to a shape mismatch is a much worse failure than leaving one walk in.
-  const trainingLogs = loadWorkoutLogs.filter((log) => log.countsAsTraining !== false);
+  const trainingLogs = loadWorkoutLogs.filter(countsAsTraining);
   const nonTrainingLogIds = new Set(
     loadWorkoutLogs.filter((log) => log.countsAsTraining === false).map((log) => log.id),
   );
@@ -649,7 +727,11 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // Each self-suppresses when absent. Extracted to keep this function's
   // complexity bounded.
   const supplementaryInsights = buildSupplementaryInsights({
+    planLogs: loadWorkoutLogs,
+    dueSessionCount,
+    restDayIds,
     loadExerciseSets: trainingSets,
+    allTimeSets,
     loadWorkoutLogs: trainingLogs,
     loadGovernor,
     sessionsDone,

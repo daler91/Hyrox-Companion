@@ -10,7 +10,7 @@ import { reqLogger } from "../logger";
 import { asyncHandler, rateLimiter, validateBody } from "../routeUtils";
 import { getTrainingAnchor, regenerateAndStoreRacePrediction } from "../services/analyticsPersistence";
 import { type CacheEntry, createCoalescedCache } from "../services/analyticsRouteCache";
-import { calculateExerciseAnalytics, calculatePersonalRecords, type ExerciseSetWithDate } from "../services/analyticsService";
+import { calculateExerciseAnalytics, type ExerciseSetWithDate, personalRecordsForPeriod } from "../services/analyticsService";
 import { assembleTrainingOverview } from "../services/trainingOverviewLoader";
 import { assembleTrainingSummary } from "../services/trainingSummaryService";
 import { getWeekRangeForDate } from "../services/weeklyProgress";
@@ -160,8 +160,15 @@ router.get("/api/v1/personal-records", isAuthenticated, rateLimiter("analytics",
     // hold raw stamped rows and conversion happens here, so a unit switch is
     // reflected on the next request instead of after the cache TTL.
     const { user } = dates;
-    const prSets = await getPersonalRecordSetsCoalesced(userId, dates.from, dates.to);
-    res.json(calculatePersonalRecords(prSets, { weightUnit: user?.weightUnit, distanceUnit: user?.distanceUnit }));
+    // The whole history whatever the window: a record is a record against all of
+    // it. The Timeline's undated request reads the same cache entry.
+    const prSets = await getPersonalRecordSetsCoalesced(userId);
+    res.json(
+      personalRecordsForPeriod(prSets, dates, {
+        weightUnit: user?.weightUnit,
+        distanceUnit: user?.distanceUnit,
+      }),
+    );
   }));
 
 // ⚡ Bolt Optimization: calculateExerciseAnalytics only reads the same scalar
@@ -169,10 +176,9 @@ router.get("/api/v1/personal-records", isAuthenticated, rateLimiter("analytics",
 // in analyticsService.ts), so this route shares the column-slim
 // getPersonalRecordSetsCoalesced cache instead of the fat getExerciseSetsCoalesced
 // one below (which stays fat only for /training-overview, whose trainingLoad
-// calc needs the planned*/setNumber columns Slim doesn't carry). For the same
-// (userId, from, to) as a concurrent /personal-records request, this also
-// collapses what used to be two separate full-row-width DB fetches into one
-// shared slim one.
+// calc needs the planned*/setNumber columns Slim doesn't carry). For "all time"
+// it shares the entry /personal-records reads; for a shorter window the two
+// differ, because records are always judged on the whole history.
 router.get("/api/v1/exercise-analytics", isAuthenticated, rateLimiter("analytics", 20), asyncHandler(async (req: DateReq, res: Response) => {
     const userId = getUserId(req);
     const dates = await parseDateParams(req, res);

@@ -22,6 +22,8 @@ const BACK_SQUAT = "back_squat";
 const RUNNING = "running";
 const ROWING = "rowing";
 const DATE_A = "2026-01-01";
+/** What marks an entry as the plan's: its tier. Without one, a logged workout is an extra. */
+const PLANNED_SESSION = { priority: "supporting" } as const;
 const KG_KM = { weightUnit: "kg", distanceUnit: "km" } as const;
 const LBS_MILES = { weightUnit: "lbs", distanceUnit: "miles" } as const;
 
@@ -35,16 +37,16 @@ describe("calculateTrainingStats", () => {
       skippedWorkouts: 0,
       letGoWorkouts: 0,
       totalWorkouts: 0,
-      completionRate: 0,
+      completionRate: null,
       completedDates: new Set(),
     });
   });
 
   it("counts a missed session the athlete let go apart, outside the completion rate", () => {
     const stats = calculateTrainingStats([
-      makeEntry({ status: COMPLETED }),
-      makeEntry({ status: COMPLETED }),
-      makeEntry({ status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
       makeEntry({ status: MISSED }),
       makeEntry({ status: MISSED, recovery: "let_go" }),
     ]);
@@ -58,7 +60,7 @@ describe("calculateTrainingStats", () => {
   it("counts no rest day: five sessions done out of five is 100%, with none missed", () => {
     const rest = { type: "planned" as const, focus: "Rest", mainWorkout: "Complete rest or light walk" };
     const stats = calculateTrainingStats([
-      ...Array.from({ length: 5 }, () => makeEntry({ status: COMPLETED })),
+      ...Array.from({ length: 5 }, () => makeEntry({ ...PLANNED_SESSION, status: COMPLETED })),
       makeEntry({ ...rest, status: MISSED }),
       makeEntry({ ...rest, status: MISSED }),
       makeEntry({ ...rest, status: PLANNED }),
@@ -101,9 +103,9 @@ describe("calculateTrainingStats", () => {
   it("excludes planned workouts from the completion-rate denominator", () => {
     // denominator = completed + missed + skipped = 3; planned is ignored.
     const stats = calculateTrainingStats([
-      makeEntry({ status: COMPLETED }),
-      makeEntry({ status: COMPLETED }),
-      makeEntry({ status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
       makeEntry({ status: PLANNED }),
       makeEntry({ status: PLANNED }),
       makeEntry({ status: PLANNED }),
@@ -114,19 +116,51 @@ describe("calculateTrainingStats", () => {
   it("rounds the completion rate to the nearest whole percent", () => {
     // 2 completed of 3 counted = 66.67% -> 67.
     const stats = calculateTrainingStats([
-      makeEntry({ status: COMPLETED }),
-      makeEntry({ status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
       makeEntry({ status: MISSED }),
     ]);
     expect(stats.completionRate).toBe(67);
   });
 
-  it("reports a 0 completion rate when the denominator is zero", () => {
+  it("reports no completion rate, rather than 0%, when nothing has come due", () => {
     const stats = calculateTrainingStats([
       makeEntry({ status: PLANNED }),
       makeEntry({ status: PLANNED }),
     ]);
-    expect(stats.completionRate).toBe(0);
+    expect(stats.completionRate).toBeNull();
+  });
+
+  it("rates the plan's sessions alone, however much was done beside the plan", () => {
+    const missed = Array.from({ length: 5 }, () => makeEntry({ type: "planned", status: MISSED }));
+    const extra = Array.from({ length: 5 }, () => makeEntry({ status: COMPLETED }));
+
+    // Read as 50%, where the weekly email says 0%.
+    expect(calculateTrainingStats([...missed, ...extra])).toMatchObject({
+      completedWorkouts: 5,
+      missedWorkouts: 5,
+      completionRate: 0,
+    });
+    // An athlete with no plan has no rate.
+    expect(calculateTrainingStats(extra).completionRate).toBeNull();
+  });
+
+  it("counts no walk: neither a workout nor a day of the streak", () => {
+    const walk = (day: number, overrides: Partial<TimelineEntry> = {}) =>
+      makeEntry({ date: `2026-01-0${day}`, countsAsTraining: false, ...overrides });
+
+    const walksOnly = calculateTrainingStats([walk(1), walk(2), walk(3)]);
+    expect(walksOnly).toMatchObject({ completedWorkouts: 0, totalWorkouts: 0, completionRate: null });
+    expect(walksOnly.completedDates).toEqual(new Set());
+
+    // One that did a session the plan asked for: the session is done, as the
+    // weekly email counts it, and it is still no training.
+    const forThePlan = calculateTrainingStats([
+      walk(1, PLANNED_SESSION),
+      makeEntry({ type: "planned", status: MISSED }),
+    ]);
+    expect(forThePlan).toMatchObject({ completedWorkouts: 0, completionRate: 50 });
+    expect(forThePlan.completedDates).toEqual(new Set());
   });
 
   it("collects de-duplicated completed dates", () => {
@@ -149,7 +183,7 @@ describe("calculateTrainingStats", () => {
 
   it("silently ignores a status outside the known set (untravelled fallthrough)", () => {
     const stats = calculateTrainingStats([
-      makeEntry({ status: COMPLETED }),
+      makeEntry({ ...PLANNED_SESSION, status: COMPLETED }),
       // A future/unknown status lands in no bucket and is excluded from the total.
       { ...makeEntry(), status: "in_progress" as unknown as TimelineEntry["status"] },
     ]);

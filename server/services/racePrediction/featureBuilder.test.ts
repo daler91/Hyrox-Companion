@@ -395,6 +395,52 @@ describe("buildRacePredictionFeatures", () => {
     expect(withHeavyWork).toEqual(alone);
   });
 
+  it("scales each split by the weight it was done at, not by the heaviest of them all", () => {
+    const push = (day: number, seconds: number, weight: number) =>
+      set("sled_push", {
+        time: seconds / 60,
+        weight,
+        distance: 50,
+        distanceUnit: "m",
+        workoutLogId: `sled-${day}`,
+        date: `2026-05-${day}`,
+      });
+    const predict = (sets: LoggedExerciseSetWithDate[]) => {
+      const features = buildRacePredictionFeatures(
+        sets,
+        { division: "open", gender: "male", weightUnit: "kg" },
+        NOW,
+      );
+      return { sled: features.stationFeatures.sled_push, finish: features.deterministicFinishSeconds };
+    };
+    const usual = [push(10, 170, 100), push(12, 170, 100), push(14, 170, 100), push(16, 170, 100)];
+    const before = predict(usual);
+    const after = predict([...usual, push(18, 280, 200)]);
+
+    // 170 s x (1 + 0.25 x (1 - 100/152)): lighter than the 152 kg standard.
+    expect(before.sled.medianSeconds).toBeCloseTo(184.5, 1);
+    // A slower, heavier session used to take its own discount off the other
+    // four, and 31 s off the finish.
+    expect(after.sled).toMatchObject({ sampleSize: 5, loggedLoadUserUnit: 200 });
+    expect(after.sled.medianSeconds).toBeCloseTo(184.5, 1);
+    expect(after.finish).toBe(before.finish);
+
+    // On its own it is the same effort as 258 s at the standard weight.
+    expect(predict([push(18, 280, 200)]).sled.medianSeconds).toBeCloseTo(257.9, 1);
+  });
+
+  it("takes a split logged without a weight as it is", () => {
+    const features = buildRacePredictionFeatures(
+      [
+        set("sled_push", { time: 3, workoutLogId: "a", date: "2026-05-20" }),
+        set("sled_push", { time: 3, weight: 152, workoutLogId: "b", date: "2026-05-22" }),
+      ],
+      { division: "open", gender: "male", weightUnit: "kg" },
+      NOW,
+    );
+    expect(features.stationFeatures.sled_push.medianSeconds).toBeCloseTo(180, 5);
+  });
+
   it("bounds an impossibly fast logged split to the field-anchored floor", () => {
     // A 0:48 SkiErg logged without a distance must not surface as a 1000 m split.
     const features = buildRacePredictionFeatures(

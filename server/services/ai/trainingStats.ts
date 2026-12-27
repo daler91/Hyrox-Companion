@@ -1,6 +1,6 @@
 import { dayDiff } from "@shared/dateUtils";
-import { isRestDayEntry } from "@shared/planDayKind";
-import { pooledRatio } from "@shared/ratio";
+import { isRestDayEntry, isUnplannedLog } from "@shared/planDayKind";
+import { pooledPercentage, pooledRatio, roundOrNull } from "@shared/ratio";
 import type { UnitPreferences } from "@shared/unitConversion";
 
 import type { TrainingContext } from "../../gemini/index";
@@ -9,38 +9,60 @@ import type { SlimLoggedExerciseSet } from "../../storage/shared";
 import { getExerciseKey, tallyPersonalRecords } from "../analyticsService";
 import type { TimelineEntry } from "./types";
 
-export function calculateTrainingStats(timeline: TimelineEntry[]) {
-  let completedWorkouts = 0;
-  let plannedWorkouts = 0;
-  let missedWorkouts = 0;
-  let skippedWorkouts = 0;
-  let letGoWorkouts = 0;
-  const completedDates = new Set<string>();
+/**
+ * Whether an entry is training: false only for a workout the athlete, or the
+ * sync, marked as not counting (a dog walk, a stretch). A plan day has no flag
+ * and counts.
+ */
+export function countsAsTraining(entry: Pick<TimelineEntry, "countsAsTraining">): boolean {
+  return entry.countsAsTraining !== false;
+}
 
-  for (const entry of timeline) {
-    // A plan's rest days are entries too, and nobody ticks one off: the coach
-    // was told an athlete who did every session had missed two this week.
-    // The streak's dates below are not a count of sessions, and keep any day done.
-    if (entry.status === "completed" && entry.date) completedDates.add(entry.date);
-    if (isRestDayEntry(entry)) continue;
-    if (entry.status === "completed") {
-      completedWorkouts++;
-    } else if (entry.status === "planned") {
-      plannedWorkouts++;
-    } else if (entry.status === "missed" && entry.recovery === "let_go") {
-      // Missed and then let go on purpose (missed-session recovery): the
-      // athlete adjusted the plan, so it is neither a miss nor in the rate.
-      letGoWorkouts++;
-    } else if (entry.status === "missed") {
-      missedWorkouts++;
-    } else if (entry.status === "skipped") {
-      skippedWorkouts++;
-    }
-  }
+type SessionOutcome = TimelineEntry["status"] | "let_go";
+
+/**
+ * What became of an entry. A session missed and then let go on purpose
+ * (missed-session recovery) is neither a miss nor in the rate: the athlete
+ * adjusted the plan.
+ */
+function sessionOutcome(entry: TimelineEntry): SessionOutcome {
+  return entry.status === "missed" && entry.recovery === "let_go" ? "let_go" : entry.status;
+}
+
+/**
+ * The counts, rate and streak dates of the whole timeline. A workout that is
+ * not training is in no count and starts no streak, as on the home card, whose
+ * streak reads the same rule (getCompletedWorkoutDates): twelve synced walks
+ * read as a 12-day streak. When it stands in for a session the plan asked for,
+ * that session is still done, so the rate holds it, as the weekly email's does.
+ */
+export function calculateTrainingStats(timeline: TimelineEntry[]) {
+  // Not a count of sessions, so any day trained is in it, a rest day included.
+  const completedDates = new Set(
+    timeline
+      .filter((entry) => entry.status === "completed" && entry.date && countsAsTraining(entry))
+      .map((entry) => entry.date),
+  );
+
+  // A plan's rest days are entries too, and nobody ticks one off: the coach
+  // was told an athlete who did every session had missed two this week.
+  const sessions = timeline.filter((entry) => !isRestDayEntry(entry));
+  const withOutcome = (outcome: SessionOutcome) =>
+    sessions.filter((entry) => sessionOutcome(entry) === outcome);
+  const done = withOutcome("completed");
+  const completedWorkouts = done.filter(countsAsTraining).length;
+  const planSessionsDone = done.filter((entry) => !isUnplannedLog(entry)).length;
+  const plannedWorkouts = withOutcome("planned").length;
+  const missedWorkouts = withOutcome("missed").length;
+  const skippedWorkouts = withOutcome("skipped").length;
+  const letGoWorkouts = withOutcome("let_go").length;
 
   const totalWorkouts = completedWorkouts + plannedWorkouts + missedWorkouts + skippedWorkouts + letGoWorkouts;
-  const denominator = completedWorkouts + missedWorkouts + skippedWorkouts;
-  const completionRate = denominator > 0 ? Math.round((completedWorkouts / denominator) * 100) : 0;
+  // Of the plan's sessions that came due, how many were done: the rate the
+  // weekly email gives. Workouts beside the plan are in neither half, or five
+  // of them hid five missed sessions behind a 50%. Null when nothing came due.
+  const planSessionsDue = planSessionsDone + missedWorkouts + skippedWorkouts;
+  const completionRate = roundOrNull(pooledPercentage(planSessionsDone, planSessionsDue), 0);
 
   return {
     completedWorkouts,

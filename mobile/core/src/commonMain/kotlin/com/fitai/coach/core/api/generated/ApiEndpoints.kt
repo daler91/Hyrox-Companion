@@ -1148,7 +1148,7 @@ public object ApiEndpoints {
 
     /**
      * GET /api/v1/personal-records: Get personal records
-     * All-time bests per exercise within the window, read in the athlete's current units.
+     * The all-time bests of every exercise trained within the window, as they stood at its end, read in the athlete's current units.
      * Query parameters: [GetPersonalRecordsQuery].
      */
     public object GetPersonalRecords : ApiEndpoint<Unit, Map<String, PersonalRecord>>(

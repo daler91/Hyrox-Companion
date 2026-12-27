@@ -59,6 +59,17 @@ describe("training style prompt context", () => {
     expect(balancedPrompt).toContain("Style core: balance progression");
   });
 
+  it("passes the context's completion rate on, workouts done beside the plan left out", () => {
+    const prompt = (context: TrainingContext) =>
+      resolveTrainingStyle("balanced_default").strategy.buildPromptContext(context, []).promptSuffix;
+    // Five extra workouts beside five missed sessions. Worked out again from the
+    // counts, this said 50.
+    const extrasOnly = { ...baseContext, completedWorkouts: 5, missedWorkouts: 5, skippedWorkouts: 0 };
+
+    expect(prompt({ ...extrasOnly, completionRate: 0 })).toContain('"completionRatePct":0,');
+    expect(prompt({ ...extrasOnly, completionRate: null })).toContain('"completionRatePct":null,');
+  });
+
   it("suppresses intensity guidance during strict phases via phase constraints", () => {
     const context: TrainingContext = {
       ...baseContext,

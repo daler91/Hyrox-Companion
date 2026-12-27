@@ -366,6 +366,27 @@ export function calculatePersonalRecords(
 }
 
 /**
+ * The all-time records of the exercises trained in [from, to] (inclusive),
+ * as they stood on `to`.
+ *
+ * The dates choose which exercises are listed, never what counts as a record:
+ * computed from the period's sets alone, a 120 kg squat last month was the
+ * athlete's "Personal Record", and a "Recent PR", over the 140 kg of five months
+ * ago.
+ */
+export function personalRecordsForPeriod(
+  allSets: SlimLoggedExerciseSet[],
+  { from, to }: { readonly from?: string; readonly to?: string },
+  preferences?: UnitPreferences,
+): Record<string, PersonalRecord> {
+  const setsToDate = to ? allSets.filter((set) => set.date <= to) : allSets;
+  const records = calculatePersonalRecords(setsToDate, preferences);
+  if (!from) return records;
+  const trained = new Set(setsToDate.filter((set) => set.date >= from).map(getExerciseKey));
+  return prototypelessRecord(Object.entries(records).filter(([key]) => trained.has(key)));
+}
+
+/**
  * Count personal records whose all-time best was achieved within
  * [fromStr, toStr] (inclusive, YYYY-MM-DD). Powers the weekly-summary email's
  * "PRs This Week" stat (W18). Counts per metric (maxWeight / maxDistance /

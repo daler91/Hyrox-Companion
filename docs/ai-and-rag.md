@@ -680,12 +680,12 @@ When the Coach panel opens it asks `GET /api/v1/chat/welcome` (`server/services/
 
 Aggregates the user's training state from two windows that `buildTrainingContext()` (`server/services/ai/index.ts`) reads:
 
-- **Timeline:** the athlete's latest 400 timeline entries (`AI_CONTEXT_TIMELINE_LIMIT` in `server/constants.ts`). These are plan days and logged workouts sorted newest date first, so upcoming plan days count toward the 400. The counts, rate, streak, recent workouts, breakdown and exercise stats below come from this window, as do the timeline-based coaching insights.
-- **Load:** workout logs and exercise sets dated from 70 days before the athlete-local today through today. The load governor and the supplementary signals (personal records, PRs this week, compliance, neglected patterns and muscle groups, race readiness) come from this window.
+- **Timeline:** the athlete's latest 400 timeline entries (`AI_CONTEXT_TIMELINE_LIMIT` in `server/constants.ts`). These are plan days and logged workouts sorted newest date first, so upcoming plan days count toward the 400. The counts, rate, streak, recent workouts, breakdown and exercise stats below come from this window, as do the timeline-based coaching insights. A workout that does not count as training (`countsAsTraining` false: a synced walk) is in none of them; only the completion rate keeps one that did a planned session.
+- **Load:** workout logs and exercise sets dated from 70 days before the athlete-local today through today. The load governor and the supplementary signals (personal records, PRs this week, compliance, neglected patterns and muscle groups, race readiness) come from this window. Compliance is Analytics' Avg Adherence: the mean over the plan's sessions that came due, one never done counting 0, and given only from three due sessions on. Two parts look further back: "PRs this week" counts a best only when it beats every set the athlete ever logged, and a recent best an older one beats is shown with the all-time one beside it.
 
 The context carries:
 - Workout counts (total, completed, planned, missed, skipped, and missed sessions the athlete let go — rendered on their own line only when there are any)
-- Completion rate (completed ÷ completed + missed + skipped; let-go sessions are in neither) and current streak
+- Completion rate (the plan's sessions done ÷ those done, missed or skipped; let-go sessions and workouts logged beside the plan are in neither half; null, shown as "n/a", when no planned session has come due) and current streak
 - The 10 most recent completed workouts, with exercise details (the auto-coach prompts list all 10, the chat prompt the latest 7)
 - Upcoming planned workouts (the next 7 planned days), each with its priority tier (key, supporting or optional) — the auto-coach's suggestion prompt tells it to protect key sessions and trim optional ones first when a week has to get lighter
 - Exercise breakdown (completed workouts per functional exercise named in the focus text, or per focus when none is named)

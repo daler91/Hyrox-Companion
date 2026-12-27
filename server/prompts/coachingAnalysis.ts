@@ -297,7 +297,7 @@ function formatPersonalRecords(insights: CoachingInsights): string | null {
   // set isn't from the canonical catalog — same <user_input>-breakout risk as
   // every other athlete-authored field in this file (see formatAthleteGoal).
   const entries = insights.personalRecords.map((pr) => `${sanitizeUserInput(pr.exercise)} ${pr.display}`);
-  let line = `PERSONAL RECORDS (recent bests): ${entries.join("; ")}.`;
+  let line = `PERSONAL RECORDS (bests of the last 10 weeks, with the all-time one where that is better): ${entries.join("; ")}.`;
   if (insights.prsThisWeek && insights.prsThisWeek > 0) {
     line += ` ${insights.prsThisWeek} new best${insights.prsThisWeek === 1 ? "" : "s"} this week — acknowledge it.`;
   }
@@ -309,7 +309,7 @@ function formatCompliance(compliance: CoachingInsights["compliance"]): string | 
   // Only worth surfacing when adherence is meaningfully off-target; near-100%
   // compliance needs no coaching note.
   if (!compliance || compliance.avgPct >= 85) return null;
-  return `PLAN COMPLIANCE: ${compliance.avgPct}% adherence over the last ${compliance.windowDays} days — the prescription may be mis-calibrated (too hard/long). Prefer right-sizing sessions over adding volume.`;
+  return `PLAN COMPLIANCE: ${compliance.avgPct}% adherence to the ${compliance.dueSessions} planned sessions due in the last ${compliance.windowDays} days, a session not done counting 0% — the prescription may be mis-calibrated (too hard/long). Prefer right-sizing sessions over adding volume.`;
 }
 
 function formatCoverageGaps(insights: CoachingInsights): string | null {
@@ -343,9 +343,20 @@ function formatPlanPhase(planPhase: CoachingInsights["planPhase"]): string | nul
   return `PLAN PHASE: Week ${p.currentWeek} of ${p.totalWeeks} (${p.phaseLabel.toUpperCase()} phase, ${p.progressPct}% complete). Coach according to ${p.phaseLabel} phase guidelines.${remaining}`;
 }
 
+/** Cap on the progression lines: they are one per exercise, and an athlete can name any number. */
+const MAX_PROGRESSION_FLAGS = 40;
+
 function formatProgressionFlags(flags: CoachingInsights["progressionFlags"]): string | null {
   if (flags.length === 0) return null;
-  const flagLines = flags.map((f) => `${f.exercise}: ${f.flag.toUpperCase()} — ${f.detail}`);
+  // Trends first: an exercise done once has none, and it is what fills the list
+  // for an athlete who names many exercises of their own.
+  const trends = flags.filter((f) => f.flag !== "new");
+  const shown = [...trends, ...flags.filter((f) => f.flag === "new")].slice(0, MAX_PROGRESSION_FLAGS);
+  // The exercise can be the athlete's own label, so it is sanitized like every
+  // other text of theirs in this file.
+  const flagLines = shown.map(
+    (f) => `${sanitizeUserInput(f.exercise)}: ${f.flag.toUpperCase()} — ${f.detail}`,
+  );
   return `PROGRESSION:\n${flagLines.join("\n")}`;
 }
 

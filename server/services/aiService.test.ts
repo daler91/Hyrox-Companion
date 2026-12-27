@@ -29,6 +29,9 @@ vi.mock("../storage", () => ({
     analytics: {
       getWorkoutLogsByDateRange: vi.fn(),
       getAllExerciseSetsWithDates: vi.fn(),
+      getExerciseSetsForPersonalRecords: vi.fn(async () => []),
+      getDueSessionCount: vi.fn(async () => 0),
+      getLoggedRestDayIds: vi.fn(async () => []),
       getExerciseLoadTags: vi.fn(),
     },
     timelineAnnotations: {
@@ -72,7 +75,7 @@ describe("buildTrainingContext", () => {
       missedWorkouts: 0,
       skippedWorkouts: 0,
       letGoWorkouts: 0,
-      completionRate: 0,
+      completionRate: null,
       currentStreak: 0,
       currentDate: "2026-01-15",
       // An unset preference resolves to the column defaults (tech debt #50).
@@ -130,6 +133,37 @@ describe("buildTrainingContext", () => {
     expect(result.plannedWorkouts).toBe(1);
     expect(result.completionRate).toBe(50);
     expect(result.currentStreak).toBe(2);
+  });
+
+  it("does not coach twelve synced dog walks as twelve days of training", async () => {
+    vi.mocked(storage.plans).getActivePlan.mockResolvedValue(undefined);
+    vi.mocked(storage.users).getUser.mockResolvedValue({ weeklyGoal: 4 } as never);
+    vi.setSystemTime(new Date("2026-01-15T12:00:00Z"));
+    vi.mocked(storage.timeline).getTimeline.mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) => ({
+        type: "logged",
+        status: "completed",
+        date: `2026-01-${15 - i < 10 ? "0" : ""}${15 - i}`,
+        focus: "Walk",
+        mainWorkout: "Dog walk",
+        duration: 40,
+        rpe: 2,
+        countsAsTraining: false,
+      })) as never,
+    );
+
+    const result = await buildTrainingContext("user-1");
+
+    // It read as a 12-day streak at 100%, over the weekly goal.
+    expect(result).toMatchObject({
+      completedWorkouts: 0,
+      completionRate: null,
+      currentStreak: 0,
+      recentWorkouts: [],
+      exerciseBreakdown: {},
+    });
+    expect(result.coachingInsights?.weeklyVolume?.thisWeekCompleted).toBe(0);
+    expect(result.exerciseSelection?.experienceLevel).toBe("beginner");
   });
 
   it("collects and sorts recent workouts, maintaining a max limit of 10", async () => {

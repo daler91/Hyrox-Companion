@@ -98,6 +98,26 @@ describe("calculateStats", () => {
     });
   });
 
+  it("counts no walk beside the plan, and still counts one the plan asked for", () => {
+    const walk = {
+      date: "2024-05-14",
+      type: "logged" as const,
+      status: "completed" as const,
+      countsAsTraining: false,
+    };
+
+    expect(calculateStatsFor([walk, walk])).toMatchObject({
+      workoutsThisWeek: 0,
+      completedThisWeek: 0,
+      completionRate: null,
+    });
+    expect(calculateStatsFor([walk, { ...walk, priority: "optional" }])).toMatchObject({
+      workoutsThisWeek: 1,
+      completedThisWeek: 1,
+      completionRate: 100,
+    });
+  });
+
   describe("completion rate (completionRate)", () => {
     it("scores only days that have finished, excluding today", () => {
       const timeline: Partial<TimelineEntry>[] = [
@@ -158,6 +178,31 @@ describe("calculateStats", () => {
 
       // 1 of 2: the real miss counts, the let-go does not.
       expect(stats.completionRate).toBe(50);
+    });
+
+    it("scores the plan's sessions, not the workouts done beside it", () => {
+      const missed: Partial<TimelineEntry>[] = [
+        { date: "2024-05-13", type: "planned", status: "missed", priority: "key" },
+        { date: "2024-05-14", type: "planned", status: "missed", priority: "optional" },
+      ];
+      const extra: Partial<TimelineEntry>[] = [
+        { date: "2024-05-13", type: "logged", status: "completed" },
+        { date: "2024-05-14", type: "logged", status: "completed" },
+      ];
+      const done: Partial<TimelineEntry> = {
+        date: "2024-05-10",
+        type: "logged",
+        status: "completed",
+        priority: "supporting",
+      };
+
+      expect(calculateStatsFor([...missed, ...extra])).toMatchObject({
+        completedThisWeek: 2,
+        completionRate: 0, // was 50%
+      });
+      expect(calculateStatsFor([...missed, ...extra, done]).completionRate).toBe(33);
+      // Training without a plan has no rate; it read as 100%.
+      expect(calculateStatsFor(extra).completionRate).toBeNull();
     });
 
     // CL59 (CODEBASE_ANALYSIS_2026-10-03): the rate scored every loaded past
