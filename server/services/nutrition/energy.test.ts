@@ -29,9 +29,8 @@ describe("resolveDayEnergy", () => {
 
   it("sums the day's measured workout calories and uses the measured path", async () => {
     vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([
-      { calories: 400 },
-      { calories: 250 },
-      { calories: null },
+      { calories: 400, duration: 40 },
+      { calories: 250, duration: 30 },
     ] as never);
 
     const out = await resolveDayEnergy("u1", makeUser(), "2026-06-11", 2500);
@@ -42,6 +41,21 @@ describe("resolveDayEnergy", () => {
       "2026-06-11",
     );
     expect(out).toMatchObject({ basis: "measured", activeKcal: 650, inKcal: 2500 });
+  });
+
+  it.each([
+    ["for its minutes", 15, 151],
+    ["as an hour when its length is unknown", null, 606],
+  ])("estimates a session without calories %s, beside the measured ones", async (_, duration, kcal) => {
+    vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([
+      { calories: 400, duration: 40 },
+      { calories: null, duration },
+    ] as never);
+
+    const out = await resolveDayEnergy("u1", makeUser(), "2026-06-11", 2500);
+
+    // 1730 × (1.55 − 1.2) = 605.5 kcal for a typical day's training.
+    expect(out).toMatchObject({ basis: "estimated", activeKcal: 400 + kcal });
   });
 
   it("falls back to the static estimate when no workout carries calories", async () => {

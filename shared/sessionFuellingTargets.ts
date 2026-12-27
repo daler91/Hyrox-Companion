@@ -44,7 +44,8 @@ const DEFAULT_PRE_CARB_G = 30;
 const DEFAULT_POST_CARB_G = 60;
 const DEFAULT_POST_PROTEIN_G = 25;
 
-const DEFAULT_DURATION_MIN = 60;
+/** How long a session of unknown length is taken to be. */
+export const DEFAULT_SESSION_DURATION_MIN = 60;
 
 /** Map RPE to an intensity multiplier; null RPE assumes a moderate session. */
 function intensityFactor(rpe: number | null): { factor: number; label: string; assumed: boolean } {
@@ -69,7 +70,7 @@ export function computeSessionFuellingTarget(
 
   let durationMin = input.durationMin;
   if (durationMin == null || durationMin <= 0) {
-    durationMin = DEFAULT_DURATION_MIN;
+    durationMin = DEFAULT_SESSION_DURATION_MIN;
     reasonCodes.push("assumed_duration_60min");
   }
   const durH = clamp(durationMin / 60, 0.5, 2.0);
