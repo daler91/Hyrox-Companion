@@ -17,6 +17,7 @@ import {
   buildMovementPatternCoverage,
   buildMuscleGroupCoverage,
   calculatePersonalRecords,
+  computeAdherencePct,
   countPersonalRecordsInRange,
 } from "../analyticsService";
 import { computeRaceReadiness } from "../racePrediction/racePredictionService";
@@ -98,6 +99,16 @@ function sorenessFromRpe(trend: {
  * catch booked travel before it is programmed over.
  */
 const ABSENCE_LOOKBACK_DAYS = 70;
+
+/** How far back the training load, the recent bests and plan compliance look. */
+const LOAD_HISTORY_DAYS = 70;
+
+/**
+ * Fewer sessions due than this say nothing about how well the plan fits: one
+ * missed on the second day of a plan would be 0%, "too hard or too long".
+ */
+const MIN_SESSIONS_FOR_COMPLIANCE = 3;
+
 // Rows of MAF history to pull for the trend summary. Bounded, but wide enough
 // that the 90-day compliance baseline is not starved by a 20-row cap.
 const MAF_HISTORY_LIMIT = 200;
@@ -292,6 +303,23 @@ type LoadExerciseSets = Awaited<
 type LoadWorkoutLogs = Awaited<ReturnType<typeof storage.analytics.getWorkoutLogsByDateRange>>;
 
 /**
+ * How closely the athlete followed the plan, over the sessions that came DUE:
+ * Analytics' Avg Adherence. Averaged over the sessions they logged, a session
+ * never done was missing from its own rate, so 2 done of 10 told the coach 100%
+ * and it added work to a plan the athlete could not keep. A rest day is never
+ * due, so a run logged on one makes up for no missed session.
+ */
+function planCompliance(
+  planLogs: LoadWorkoutLogs,
+  dueSessions: number,
+  restDayIds: readonly string[],
+): NonNullable<TrainingContext["coachingInsights"]>["compliance"] {
+  if (dueSessions < MIN_SESSIONS_FOR_COMPLIANCE) return undefined;
+  const avgPct = computeAdherencePct(planLogs, dueSessions, new Set(restDayIds));
+  return avgPct == null ? undefined : { avgPct, dueSessions, windowDays: LOAD_HISTORY_DAYS };
+}
+
+/**
  * Derive the supplementary coaching signals that were added after the original
  * coach context: recent personal records / e1RM, PRs-this-week, plan
  * compliance, movement/muscle coverage gaps, deterministic race readiness and
@@ -300,6 +328,12 @@ type LoadWorkoutLogs = Awaited<ReturnType<typeof storage.analytics.getWorkoutLog
  * Extracted to keep buildTrainingContext's complexity bounded.
  */
 function buildSupplementaryInsights(params: {
+  /** Every log of the window, walks included: one may have done a planned session. */
+  planLogs: LoadWorkoutLogs;
+  /** How many of the plan's sessions came due in the window. */
+  dueSessionCount: number;
+  /** The rest days among the plan days those logs are on. */
+  restDayIds: readonly string[];
   loadExerciseSets: LoadExerciseSets;
   /** Every set ever logged, slim: what a record is judged against. */
   allTimeSets: SlimLoggedExerciseSet[];
@@ -313,6 +347,9 @@ function buildSupplementaryInsights(params: {
   athlete: AthleteLoadContext;
 }): Partial<NonNullable<TrainingContext["coachingInsights"]>> {
   const {
+    planLogs,
+    dueSessionCount,
+    restDayIds,
     loadExerciseSets,
     allTimeSets,
     loadWorkoutLogs,
@@ -344,19 +381,7 @@ function buildSupplementaryInsights(params: {
   const { thisMondayStr } = getMondayWeekBoundaries(new Date(), userTimezone);
   const prsThisWeek = countPersonalRecordsInRange(allTimeRecords, thisMondayStr, today);
 
-  // Plan adherence over the window.
-  let complianceSum = 0;
-  let complianceCount = 0;
-  for (const log of loadWorkoutLogs) {
-    if (typeof log.compliancePct === "number") {
-      complianceSum += log.compliancePct;
-      complianceCount++;
-    }
-  }
-  const compliance =
-    complianceCount > 0
-      ? { avgPct: Math.round(complianceSum / complianceCount), windowDays: 70 }
-      : undefined;
+  const compliance = planCompliance(planLogs, dueSessionCount, restDayIds);
 
   // Movement-pattern / muscle-group balance gaps (distinct from station gaps).
   // History is sessions done: the plan's future days are not history (AI11).
@@ -540,7 +565,7 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // Read once: the gap suppression and the context payload both want it, and a
   // second optional-chain would put this function back over its complexity budget.
   const trainingConstraints = user?.trainingConstraints ?? null;
-  const loadHistoryStart = addDays(today, -70);
+  const loadHistoryStart = addDays(today, -LOAD_HISTORY_DAYS);
   // Build the (optional) fuelling slice concurrently with the training reads; it
   // short-circuits to undefined when nutrition is off or the athlete has no data.
   const nutritionPromise = buildNutritionTrainingContext(userId);
@@ -551,6 +576,8 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     loadWorkoutLogs,
     loadExerciseSets,
     allTimeSets,
+    dueSessionCount,
+    restDayIds,
     loadTags,
     annotations,
     activeFacts,
@@ -568,6 +595,9 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
     storage.analytics.getExerciseSetsForPersonalRecords(userId, undefined, today, {
       onlyTraining: true,
     }),
+    // A session still open today is not due yet: the athlete has the evening.
+    storage.analytics.getDueSessionCount(userId, loadHistoryStart, today, addDays(today, -1)),
+    storage.analytics.getLoggedRestDayIds(userId, loadHistoryStart, today),
     storage.analytics.getExerciseLoadTags(),
     // Unbounded by date: an athlete accumulates a handful of these a year, so
     // the windowing is done in selectAbsencesForContext rather than paying for
@@ -696,6 +726,9 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
   // Each self-suppresses when absent. Extracted to keep this function's
   // complexity bounded.
   const supplementaryInsights = buildSupplementaryInsights({
+    planLogs: loadWorkoutLogs,
+    dueSessionCount,
+    restDayIds,
     loadExerciseSets: trainingSets,
     allTimeSets,
     loadWorkoutLogs: trainingLogs,

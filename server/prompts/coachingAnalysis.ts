@@ -309,7 +309,7 @@ function formatCompliance(compliance: CoachingInsights["compliance"]): string | 
   // Only worth surfacing when adherence is meaningfully off-target; near-100%
   // compliance needs no coaching note.
   if (!compliance || compliance.avgPct >= 85) return null;
-  return `PLAN COMPLIANCE: ${compliance.avgPct}% adherence over the last ${compliance.windowDays} days — the prescription may be mis-calibrated (too hard/long). Prefer right-sizing sessions over adding volume.`;
+  return `PLAN COMPLIANCE: ${compliance.avgPct}% adherence to the ${compliance.dueSessions} planned sessions due in the last ${compliance.windowDays} days, a session not done counting 0% — the prescription may be mis-calibrated (too hard/long). Prefer right-sizing sessions over adding volume.`;
 }
 
 function formatCoverageGaps(insights: CoachingInsights): string | null {

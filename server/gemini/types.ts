@@ -329,8 +329,11 @@ export interface TrainingContext {
     personalRecords?: Array<{ exercise: string; metric: string; display: string }>;
     /** Count of recent bests set within the last 7 days (from the same window). */
     prsThisWeek?: number;
-    /** Plan adherence: mean compliance % across logged workouts in the window. */
-    compliance?: { avgPct: number; windowDays: number };
+    /**
+     * Plan adherence: the mean compliance % over the plan's sessions that came
+     * due in the window, one never done counting 0. Absent when too few were due.
+     */
+    compliance?: { avgPct: number; dueSessions: number; windowDays: number };
     /** Movement patterns not trained in 10+ days (or never), for non-station balance. */
     neglectedPatterns?: Array<{ label: string; daysSince: number | null }>;
     /** Muscle groups not trained in 10+ days (or never), for balance gaps. */

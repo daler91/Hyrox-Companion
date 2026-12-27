@@ -881,15 +881,15 @@ describe("coaching analysis — newly wired-in signals", () => {
   it("renders compliance only when adherence is meaningfully below target", () => {
     const lowCtx = createMockTrainingContext({
       totalWorkouts: 30,
-      coachingInsights: { ...QUIET_INSIGHTS, compliance: { avgPct: 62, windowDays: 70 } },
+      coachingInsights: { ...QUIET_INSIGHTS, compliance: { avgPct: 62, dueSessions: 20, windowDays: 70 } },
     });
     expect(buildSuggestionsPrompt(lowCtx, [createMockUpcomingWorkout()], "goal")).toContain(
-      "PLAN COMPLIANCE: 62% adherence over the last 70 days",
+      "PLAN COMPLIANCE: 62% adherence to the 20 planned sessions due in the last 70 days",
     );
 
     const highCtx = createMockTrainingContext({
       totalWorkouts: 30,
-      coachingInsights: { ...QUIET_INSIGHTS, compliance: { avgPct: 96, windowDays: 70 } },
+      coachingInsights: { ...QUIET_INSIGHTS, compliance: { avgPct: 96, dueSessions: 20, windowDays: 70 } },
     });
     expect(buildSuggestionsPrompt(highCtx, [createMockUpcomingWorkout()], "goal")).not.toContain(
       "PLAN COMPLIANCE",
