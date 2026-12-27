@@ -1,4 +1,5 @@
 import {
+  type ExerciseSet,
   exerciseSets,
   planDays,
   recycleBinItems,
@@ -9,6 +10,7 @@ import {
   workoutStructureBlocks,
   workoutStructureSteps,
 } from "@shared/schema";
+import { minutes } from "@shared/units";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -422,6 +424,42 @@ describe("linking an import the athlete typed the session into, to a log of thei
     const { standalone } = await unlink(own.id);
     expect(await runsOf(standalone.id)).toEqual([6123, "6 reps"]);
   });
+
+  it.each<{ corrected: string; values: Pick<Partial<ExerciseSet>, "distance" | "time"> }>([
+    { corrected: "distance", values: { distance: 6500 } },
+    { corrected: "time", values: { time: minutes(34) } },
+    { corrected: "distance and time", values: { distance: 6500, time: minutes(34) } },
+  ])(
+    "carries a run whose $corrected they corrected, beside the sets of the log",
+    async ({ values }) => {
+      const own = await ownLog();
+      await typedSet(own.id, "back_squat", 1, 5, 100);
+      const imported = await standaloneImport(RUN);
+      const [corrected] = await db
+        .update(exerciseSets)
+        .set({ ...values, version: 2 })
+        .where(eq(exerciseSets.workoutLogId, imported.id))
+        .returning();
+      const runOn = async (logId: string) => {
+        const rows = await db
+          .select()
+          .from(exerciseSets)
+          .where(eq(exerciseSets.workoutLogId, logId));
+        return rows
+          .filter((set) => set.exerciseName === corrected.exerciseName)
+          .map(({ id, distance, time }) => ({ id, distance, time }));
+      };
+      const { id, distance, time } = corrected;
+
+      await link(imported.id, { workoutLogId: own.id });
+      expect(await runOn(own.id)).toEqual([{ id, distance, time }]);
+
+      // Their numbers go back with the recording, not the watch's.
+      const { standalone } = await unlink(own.id);
+      expect(await runOn(own.id)).toEqual([]);
+      expect(await runOn(standalone.id)).toEqual([{ id, distance, time }]);
+    },
+  );
 
   it("leaves the plan day's prescription alone on reopen when the log had no sets of its own", async () => {
     const day = await squatDay();
