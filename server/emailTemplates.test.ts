@@ -168,11 +168,39 @@ describe("email generation", () => {
       expect(html).toContain('<div class="stat-label">Total Time</div>');
     });
 
-    it("shows perfect week message when missedCount is 0", () => {
-      const data = { ...baseData, missedCount: 0 };
+    it("shows perfect week message when every session due was done", () => {
+      const data = {
+        ...baseData,
+        missedCount: 0,
+        planCompletedCount: 4,
+        dueCount: 4,
+        completionRate: 100,
+      };
       const { html } = buildWeeklySummaryEmail(baseUser, data);
       expect(html).toContain("Perfect week — no missed sessions! Keep it up!");
       expect(html).not.toContain("You missed");
+    });
+
+    it.each([
+      {
+        name: "all five sessions skipped",
+        week: { completedCount: 0, dueCount: 5, skippedCount: 5, completionRate: 0 },
+        says: "You skipped 5 planned sessions.",
+      },
+      { name: "no plan and no workouts", week: { completedCount: 0 }, says: null },
+      { name: "workouts but no plan", week: { completedCount: 3 }, says: null },
+      {
+        name: "a session still open",
+        week: { planCompletedCount: 3, dueCount: 4, plannedCount: 1, completionRate: 75 },
+        says: null,
+      },
+    ])("does not call it a perfect week with $name", ({ week, says }) => {
+      const data = { ...baseData, missedCount: 0, planCompletedCount: 0, dueCount: 0, ...week };
+      const { html } = buildWeeklySummaryEmail(baseUser, data);
+      expect(html).not.toContain("Perfect week");
+      expect(html).not.toContain("You missed");
+      if (says) expect(html).toContain(says);
+      else expect(html).not.toContain("You skipped");
     });
 
     it("does NOT cheer 'perfect week' at an athlete whose week was an absence", () => {
