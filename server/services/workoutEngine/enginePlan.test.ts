@@ -1,7 +1,11 @@
 import { addDaysToISODate } from "@shared/dateUtils";
 import { describe, expect, it } from "vitest";
 
-import { buildWorkoutEnginePlan, type WorkoutEngineInput } from "./enginePlan";
+import {
+  buildWorkoutEnginePlan,
+  isRaceRehearsalWeek,
+  type WorkoutEngineInput,
+} from "./enginePlan";
 import { describeSession } from "./sessions";
 
 function input(overrides: Partial<WorkoutEngineInput> = {}): WorkoutEngineInput {
@@ -111,6 +115,56 @@ describe("buildWorkoutEnginePlan", () => {
           volume.weeklyKm + 1.5,
         );
       }
+    }
+  });
+
+  /** The km a session's written line asks the athlete to run. */
+  function writtenKm(text: string): number {
+    const share = text.includes("deload") ? 0.5 : 1;
+    const rounds: readonly (readonly [RegExp, number])[] = [
+      [/^3-4 stations .* 800 m run/, 2.8],
+      [/^4-5 stations .* 1 km run/, 4.5],
+      [/^4 stations .* 1 km run/, 4],
+      [/^3-4 short station doses with 500 m runs/, 1.5],
+      [/^FULL race simulation: 8 x \(1 km run/, 8],
+      [/^half simulation: 4 x \(1 km run/, 4],
+      [/^mini simulation: 4 x \(500 m run/, 2],
+    ];
+    const round = rounds.find(([line]) => line.test(text));
+    return round ? round[1] * share : Number(/(?:~|^)([\d.]+) km/.exec(text)?.[1]);
+  }
+
+  it.each([15, 25, 35])("counts the runs between the stations too, from %i km a week", (km) => {
+    const logs = Array.from({ length: 8 }, (_, index) => ({
+      id: `r${index}`,
+      date: addDaysToISODate("2026-09-20", -Math.floor(index / 2) * 7 - (index % 2) * 3),
+      focus: "Run",
+      distanceMeters: km * 500,
+      duration: km * 3.25,
+    }));
+    const plan = buildWorkoutEnginePlan(input({ totalWeeks: 12, daysPerWeek: 6, logs }));
+    for (const { week, phase, deload } of plan.outline.slice(0, -1)) {
+      const volume = plan.runVolume[week - 1];
+      const fullSimulation = isRaceRehearsalWeek(plan.outline, week);
+      const weekSessions = plan.weeks[week - 1].sessions;
+      const total = weekSessions
+        .filter((session) => session.kind !== "strength" && session.kind !== "easy_cardio")
+        .map(({ kind }) =>
+          describeSession(kind, {
+            lens: "hyrox",
+            phase,
+            deload,
+            paces: plan.paces,
+            volume,
+            distanceUnit: "km",
+            weekSessions,
+            fullSimulation,
+          }),
+        )
+        .reduce((sum, text) => sum + writtenKm(text ?? ""), 0);
+      // The full rehearsal is a race's 8 km, more than the smallest weeks hold.
+      const room = fullSimulation && km === 15 ? 4 : 1.5;
+      expect(total, `week ${week}`).toBeLessThanOrEqual(volume.weeklyKm + room);
     }
   });
 

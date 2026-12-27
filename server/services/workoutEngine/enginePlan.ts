@@ -98,6 +98,16 @@ function buildStationPlans(
   return plans;
 }
 
+/**
+ * The peak's last loading week carries the full race rehearsal; earlier peak
+ * weeks run half a simulation, so the full one lands two to three weeks out.
+ */
+export function isRaceRehearsalWeek(outline: readonly PlanWeekOutline[], week: number): boolean {
+  const entry = outline.at(week - 1);
+  if (entry?.phase !== "peak" || entry.deload) return false;
+  return !outline.some((later) => later.week > week && later.phase === "peak" && !later.deload);
+}
+
 function buildWeeks(
   input: WorkoutEngineInput,
   outline: readonly PlanWeekOutline[],
@@ -128,6 +138,7 @@ function buildWeeks(
       volume: runVolume.at(week - 1) ?? null,
       distanceUnit: input.distanceUnit,
       weekSessions: skeleton.sessions,
+      fullSimulation: isRaceRehearsalWeek(outline, week),
     });
     return { ...skeleton, sessions };
   });

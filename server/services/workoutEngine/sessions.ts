@@ -26,6 +26,11 @@ const FULL_WARM_UP: WarmUp = { before: "15 min easy", after: "10 min easy", km: 
 const SHORT_WARM_UP: WarmUp = { before: "10 min easy", after: "5 min easy", km: 2 };
 /** The pace a timed rep is costed at when the athlete has no paces: 5:30/km. */
 const DEFAULT_WORK_SEC_PER_KM = 330;
+/** The same for easy running: 6:30/km. */
+const DEFAULT_EASY_SEC_PER_KM = 390;
+/** The easy run that ends a strength session in a week short of runs. */
+export const RUN_FINISHER_TEXT = "a 15-20 min easy run";
+const RUN_FINISHER_MIN = 17.5;
 const MIN_EASY_RUN_KM = 3;
 /** Each run is written to the half kilometre, so a week this close adds up. */
 const WEEK_ROUNDING_KM = 0.5;
@@ -160,12 +165,65 @@ function intervalKm(runs: QualityRuns): number {
   return workKm(runs.interval) + runs.warmUp.km;
 }
 
-/** The long run and the quality runs: the kilometres the easy runs have to leave room for. */
+/** Station work and simulations are part running, and a deload halves them. */
+interface MixedSession {
+  readonly text: string;
+  /** What its runs add up to; the middle, when the text gives a range. */
+  readonly runKm: number;
+}
+
+const STATION_DAY: Readonly<Record<TrainingPhase, MixedSession>> = {
+  early: {
+    text: "3-4 stations from the station doses, each straight after an 800 m run",
+    runKm: 2.8,
+  },
+  build: { text: "4-5 stations from the station doses, a 1 km run before each", runKm: 4.5 },
+  peak: {
+    text: "4 stations at full race distance and race load, each straight off a 1 km run",
+    runKm: 4,
+  },
+  taper: { text: "3-4 short station doses with 500 m runs between, stop fresh", runKm: 1.5 },
+  race_week: { text: "2-3 station openers with 400 m runs between", runKm: 0.8 },
+};
+
+const SIMULATION: Readonly<Record<TrainingPhase, MixedSession>> = {
+  early: { text: "4 x (1 km run + 1 station at race load), race order", runKm: 4 },
+  build: { text: "4 x (1 km run + 1 station at race load), race order", runKm: 4 },
+  peak: {
+    text: "half simulation: 4 x (1 km run + 1 station at race load), race order",
+    runKm: 4,
+  },
+  taper: { text: "mini simulation: 4 x (500 m run + half a station at race load)", runKm: 2 },
+  race_week: { text: "no simulation — race week", runKm: 0 },
+};
+const FULL_SIMULATION: MixedSession = {
+  text: "FULL race simulation: 8 x (1 km run + 1 station at race load) in race order, race pacing and transitions",
+  runKm: 8,
+};
+
+function simulation(ctx: SessionContext): MixedSession {
+  return ctx.fullSimulation && !ctx.deload ? FULL_SIMULATION : SIMULATION[ctx.phase];
+}
+
+/** The running inside the week's other work: between stations, and after the lifting. */
+function mixedKm(ctx: SessionContext): number {
+  const between =
+    countOf(ctx, "stations") * STATION_DAY[ctx.phase].runKm +
+    countOf(ctx, "simulation") * simulation(ctx).runKm;
+  const easyPace = ctx.paces
+    ? (ctx.paces.easy.fast + ctx.paces.easy.slow) / 2
+    : DEFAULT_EASY_SEC_PER_KM;
+  const finishers = ctx.weekSessions.filter((session) => session.runFinisher).length;
+  return between * (ctx.deload ? 0.5 : 1) + (finishers * RUN_FINISHER_MIN * 60) / easyPace;
+}
+
+/** All the week's running but the easy runs, which split what it leaves. */
 function fixedKm(runs: QualityRuns, ctx: SessionContext): number {
   return (
     countOf(ctx, "threshold_run") * thresholdKm(runs, ctx) +
     countOf(ctx, "interval_run") * intervalKm(runs) +
-    countOf(ctx, "long_run") * (ctx.volume?.longRunKm ?? 0)
+    countOf(ctx, "long_run") * (ctx.volume?.longRunKm ?? 0) +
+    mixedKm(ctx)
   );
 }
 
@@ -209,17 +267,25 @@ function fitQualityRuns(ctx: SessionContext): { runs: QualityRuns; fits: boolean
   return { runs, fits: false };
 }
 
+/** What a week too full of running gives up, in order. */
+const VOLUME_CUTS: readonly ((session: SkeletonSession) => SkeletonSession)[] = [
+  (session) => (session.kind === "interval_run" ? offFeet(session) : session),
+  (session) => (session.kind === "easy_run" ? offFeet(session) : session),
+  (session) => (session.runFinisher ? { ...session, runFinisher: false } : session),
+];
+
 /**
  * The week with the runs its volume cannot hold, even cut down, taken off the
- * athlete's feet: the intervals first, then the easy runs. Each keeps its day,
- * so the rhythm stands, and comes back as the volume grows into it. The
- * threshold and the long run always stay.
+ * athlete's feet: the intervals first, then the easy runs, then the easy run
+ * after the lifting. Each keeps its day, so the rhythm stands, and comes back as
+ * the volume grows into it. The threshold and the long run always stay, and so
+ * does the station work a HYROX plan is for.
  */
 export function fitSessionsToVolume(ctx: SessionContext): readonly SkeletonSession[] {
   let sessions = ctx.weekSessions;
-  for (const kind of ["interval_run", "easy_run"] as const) {
+  for (const cut of VOLUME_CUTS) {
     if (fitQualityRuns({ ...ctx, weekSessions: sessions }).fits) break;
-    sessions = sessions.map((session) => (session.kind === kind ? offFeet(session) : session));
+    sessions = sessions.map(cut);
   }
   return sessions;
 }
@@ -253,23 +319,6 @@ function longRunText(ctx: SessionContext): string {
   return `${distance}${easyText(ctx)}${finish}`;
 }
 
-const STATION_DAY: Readonly<Record<TrainingPhase, string>> = {
-  early: "3-4 stations from the station doses, each straight after an 800 m run",
-  build: "4-5 stations from the station doses, a 1 km run before each",
-  peak: "stations at full race distance and race load, each straight off a 1 km run",
-  taper: "short station doses with 500 m runs between, stop fresh",
-  race_week: "2-3 station openers with 400 m runs between",
-};
-
-const SIMULATION: Readonly<Record<TrainingPhase, string>> = {
-  early: "4 x (1 km run + 1 station at race load), race order",
-  build: "4 x (1 km run + 1 station at race load), race order",
-  peak: "half simulation: 4 x (1 km run + 1 station at race load), race order",
-  taper: "mini simulation: 4 x (500 m run + half a station at race load)",
-  race_week: "no simulation — race week",
-};
-const FULL_SIMULATION =
-  "FULL race simulation: 8 x (1 km run + 1 station at race load) in race order, race pacing and transitions";
 /** Deloads keep the session's shape at about half its work. */
 const DELOAD_NOTE = " — deload: about half the usual work";
 
@@ -313,11 +362,9 @@ export function describeSession(kind: SessionKind, ctx: SessionContext): string 
     case "easy_run":
       return easyRunText(ctx);
     case "stations":
-      return withDeload(`${STATION_DAY[ctx.phase]}${runPaceSuffix(ctx)}`, ctx);
-    case "simulation": {
-      const shape = ctx.fullSimulation && !ctx.deload ? FULL_SIMULATION : SIMULATION[ctx.phase];
-      return withDeload(`${shape}${runPaceSuffix(ctx)}`, ctx);
-    }
+      return withDeload(`${STATION_DAY[ctx.phase].text}${runPaceSuffix(ctx)}`, ctx);
+    case "simulation":
+      return withDeload(`${simulation(ctx).text}${runPaceSuffix(ctx)}`, ctx);
     case "conditioning":
       return withDeload(CONDITIONING[ctx.lens], ctx);
     case "easy_cardio":
