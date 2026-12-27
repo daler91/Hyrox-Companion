@@ -27,20 +27,38 @@ export type { LoadGovernorSuggestion } from "./trainingLoadService";
 // trainingLoadService.ts (review L5) so the core load *calculation* and the
 // *suggestion* generation live in focused, separately-testable modules.
 
+// Words that say what a session is not ("avoid hills", "not to failure") or
+// use a session word for something else ("rest intervals", "keep track of").
+const NOT_THE_SESSION =
+  /\b(?:(?:no|not|avoid(?:ing)?|without|skip)\b[^.,;\n]*|rest(?:ing)? intervals?\b|keep track\b)/g;
+
 function workoutText(workout: UpcomingWorkoutForLoad): string {
-  return [workout.focus, workout.mainWorkout, workout.accessory ?? "", workout.notes ?? ""].join(" ").toLowerCase();
+  return [workout.focus, workout.mainWorkout, workout.accessory ?? "", workout.notes ?? ""]
+    .join("\n")
+    .toLowerCase()
+    .replaceAll(NOT_THE_SESSION, " ");
 }
 
 function hasExercise(workout: UpcomingWorkoutForLoad, names: ReadonlySet<string>): boolean {
   return Boolean(workout.exerciseDetails?.some((exercise) => names.has(exercise.exerciseName)));
 }
 
-function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
-  return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "running")) || /\brun|sprint|track|tempo|threshold|hill\b/.test(workoutText(workout));
-}
+/** Says the work is a run. A race simulation is runs between stations. */
+const RUN_WORDS =
+  /\b(?:runs?|running|jogs?|jogging|sprint(?:s|ing)?|track|fartleks?|simulations?)\b/;
+/** Hard work in any sport: a run only when the text names no other. */
+const INTENSITY_WORDS =
+  /\b(?:sprint(?:s|ing)?|intervals?|track|hills?|threshold|tempo|fartleks?|vo2(?:\s?max)?|zone\s*[45]|z[45]|race[\s-]pace|simulations?)\b/;
+const OTHER_WORK_WORDS =
+  /\b(?:ski(?:erg)?|row(?:s|er|ing)?|(?:air|watt)?bik(?:e|es|ing)|cycl(?:e|es|ing)|rid(?:e|es|ing)|swim(?:s|ming)?|erg|elliptical|sleds?|squats?|deadlifts?|lunges?|press(?:es)?|strength)\b/;
+const STRENGTH_WORDS = /\b(?:squats?|deadlifts?|lunges?|leg press(?:es)?|sleds?|strength)\b/;
+const HIGH_TAX_WORDS =
+  /\b(?:(?:heavy|max|1rm|failure|amraps?|high[-\s]?volume|hard|threshold)\b|90\s?%)/;
+const BRAKING_WORDS = /\b(?:downhills?|long runs?|road runs?|hard descents?)\b/;
 
 function isStrengthWorkout(workout: UpcomingWorkoutForLoad): boolean {
-  return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "strength")) || /\b(squat|deadlift|lunge|leg press|sled|strength)\b/.test(workoutText(workout));
+  return Boolean(workout.exerciseDetails?.some((exercise) => exercise.category === "strength")) ||
+    STRENGTH_WORDS.test(workoutText(workout));
 }
 
 // ⚡ Bolt Performance Optimization: these exercise-name lists are matched against
@@ -75,17 +93,49 @@ const PLYO_OR_SPEED_EXERCISES = new Set(["box_jumps", "burpee_broad_jump", "jump
 
 function isHighTaxStrengthWorkout(workout: UpcomingWorkoutForLoad): boolean {
   return isStrengthWorkout(workout) &&
-    (hasExercise(workout, HIGH_TAX_STRENGTH_EXERCISES) ||
-      /\b(heavy|max|1rm|90%|failure|amrap|high[-\s]?volume|hard|threshold)\b/.test(workoutText(workout)));
+    (hasExercise(workout, HIGH_TAX_STRENGTH_EXERCISES) || HIGH_TAX_WORDS.test(workoutText(workout)));
 }
 
+/**
+ * A day with an exercise table is a running day when the table holds a run, or
+ * its title says so. A day of text alone is one when it names a run, or names
+ * hard work and no other kind of training ("3 x 8 min at threshold").
+ */
+function isRunningWorkout(workout: UpcomingWorkoutForLoad): boolean {
+  const details = workout.exerciseDetails ?? [];
+  if (
+    details.some((exercise) => exercise.category === "running") ||
+    hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) ||
+    hasExercise(workout, BRAKING_RUN_EXERCISES)
+  ) {
+    return true;
+  }
+  if (details.length > 0) return RUN_WORDS.test(workout.focus.toLowerCase());
+  const text = workoutText(workout);
+  return RUN_WORDS.test(text) || (INTENSITY_WORDS.test(text) && !OTHER_WORK_WORDS.test(text));
+}
+
+/** Hard work of any kind, which is what the overall-load (ACWR) rules act on. */
+function isHighIntensity(workout: UpcomingWorkoutForLoad): boolean {
+  return hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) || INTENSITY_WORDS.test(workoutText(workout));
+}
+
+/**
+ * Hard RUNNING, which is what the hamstring, quad and Achilles rules act on. The
+ * hard words have to be about the run: read over the whole text, "SkiErg
+ * Threshold" and "Tempo back squat" were hard runs, and protecting the Achilles
+ * turned them into one the day had not asked for.
+ */
 function isHighIntensityRun(workout: UpcomingWorkoutForLoad): boolean {
-  return hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES) ||
-    /\b(sprint|interval|track|hill|threshold|tempo|zone\s*[45]|z[45]|race pace)\b/.test(workoutText(workout));
+  if (hasExercise(workout, HIGH_INTENSITY_RUN_EXERCISES)) return true;
+  if (!isRunningWorkout(workout)) return false;
+  return workoutText(workout)
+    .split(/[.,;\n+&]|\bthen\b/)
+    .some((part) => INTENSITY_WORDS.test(part) && (RUN_WORDS.test(part) || !OTHER_WORK_WORDS.test(part)));
 }
 
 function isBrakingRun(workout: UpcomingWorkoutForLoad): boolean {
-  return hasExercise(workout, BRAKING_RUN_EXERCISES) || /\b(downhill|long run|road run|hard descent)\b/.test(workoutText(workout));
+  return hasExercise(workout, BRAKING_RUN_EXERCISES) || BRAKING_WORDS.test(workoutText(workout));
 }
 
 function isPlyoOrSpeed(workout: UpcomingWorkoutForLoad): boolean {
@@ -469,7 +519,7 @@ function applyOnrampSuggestions(run: GovernorRun): void {
     restrictionId: "acwr_onramp",
     maxDaysAhead: 3,
     mode: "cap",
-    matches: (candidate) => isHighIntensityRun(candidate) || isStrengthWorkout(candidate),
+    matches: (candidate) => isHighIntensity(candidate) || isStrengthWorkout(candidate),
     rationale: () =>
       "Recent training load is below the 28-day baseline, so this session starts a 3-day on-ramp instead of jumping straight back to peak load.",
     priority: "medium",
@@ -532,7 +582,7 @@ export function buildLoadGovernorSuggestions(
   //    athlete more than "ACWR is high"). The ACTION is identical either way.
   applySuggestionRules(run, [
     { restrictionId: "posterior_chain_velocity_lock", maxDaysAhead: 2, mode: "recovery",
-      matches: (workout) => isRunningWorkout(workout) && isHighIntensityRun(workout),
+      matches: isHighIntensityRun,
       rationale: () =>
         "Gym log shows high posterior-chain strain, so this high-velocity run is downshifted to protect hamstrings while preserving aerobic volume.",
     },
@@ -547,7 +597,7 @@ export function buildLoadGovernorSuggestions(
   //    downshift. It must outrank everything that merely REDUCES below.
   applySuggestionRules(run, [{
     restrictionId: "acwr_danger_lock", maxDaysAhead: 4, mode: "recovery",
-    matches: (workout) => isHighIntensityRun(workout) || isStrengthWorkout(workout),
+    matches: (workout) => isHighIntensity(workout) || isStrengthWorkout(workout),
     rationale: (loadSummary) =>
       `ACWR is ${loadSummary.acwr ?? "above target"}, so high-intensity training is downshifted to guide load back toward the chronic baseline.`,
   }]);
@@ -563,7 +613,7 @@ export function buildLoadGovernorSuggestions(
   // 4. ACWR yellow guard — a softening, not a lock.
   applySuggestionRules(run, [{
     restrictionId: "acwr_yellow_guard", maxDaysAhead: 2, mode: "reduce",
-    matches: (workout) => isHighIntensityRun(workout) || isHighTaxStrengthWorkout(workout),
+    matches: (workout) => isHighIntensity(workout) || isHighTaxStrengthWorkout(workout),
     rationale: (loadSummary) =>
       `ACWR is ${loadSummary.acwr ?? "above target"}, so this higher-tax session is softened while acute load settles back toward the chronic baseline.`,
     priority: "medium",
