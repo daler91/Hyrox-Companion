@@ -50,8 +50,13 @@ vi.mock("../../../middleware/aibudget", () => ({
 vi.mock("../../../storage", () => ({
   storage: {
     users: { getUser: vi.fn() },
-    workouts: { getWorkoutLog: vi.fn() },
+    workouts: {
+      getWorkoutLog: vi.fn(),
+      getExerciseSetsByPlanDays: vi.fn(),
+      getWorkoutStructuresByPlanDays: vi.fn(),
+    },
     analytics: {
+      getRunPaceSamples: vi.fn(),
       getWorkoutLogsByDateRange: vi.fn(),
       getPlannedDaysForDate: vi.fn(),
       getTrainingLoadSets: vi.fn(),
@@ -379,6 +384,55 @@ describe("nutrition routes", () => {
       expect(res.body.mealTargets.breakfast.role).toBe("post_workout_recovery");
       expect(res.body.mealTargets.pre_workout).toBeDefined();
       expect(storage.analytics.getPlannedDaysForDate).toHaveBeenCalledWith("test_user", "2026-06-07");
+    });
+
+    // Taken for an hour of moderate work, it asked for 30 g before and 53 g
+    // after, where its Timeline card said nothing before and 16 g after.
+    it("fuels a planned session for what its exercises say, as its Timeline card does", async () => {
+      vi.mocked(storage.nutrition).listEntriesWithFoodForDate.mockResolvedValue([]);
+      vi.mocked(storage.users).getUser.mockResolvedValue({
+        userTimezone: "America/Chicago",
+        bodyweightKg: 75,
+      } as never);
+      vi.mocked(storage.nutrition).getCurrentTarget.mockResolvedValue(FLAT_TARGET);
+      vi.mocked(storage.analytics).getPlannedDaysForDate.mockResolvedValue([
+        {
+          planDayId: "d1",
+          focus: "Easy run",
+          expectedDurationMin: null,
+          expectedRpe: null,
+          plannedTimeOfDayMin: null,
+        },
+      ]);
+      vi.mocked(storage.analytics).getRunPaceSamples.mockResolvedValue([]);
+      const easyRun = { exerciseName: "easy_run", plannedTime: 25 };
+      vi.mocked(storage.workouts).getExerciseSetsByPlanDays.mockResolvedValue(
+        new Map([["d1", [easyRun]]]) as never,
+      );
+      vi.mocked(storage.workouts).getWorkoutStructuresByPlanDays.mockResolvedValue(new Map());
+
+      const { mealTargets } = (await getSummary()).body;
+
+      expect(mealTargets.pre_workout).toBeUndefined();
+      expect(mealTargets.breakfast).toMatchObject({ role: "post_workout_recovery", carbG: 16 });
+    });
+
+    it("lets a main session with no length outrank a short cooldown", async () => {
+      vi.mocked(storage.nutrition).listEntriesWithFoodForDate.mockResolvedValue([]);
+      vi.mocked(storage.users).getUser.mockResolvedValue({
+        userTimezone: "America/Chicago",
+        bodyweightKg: 75,
+      } as never);
+      vi.mocked(storage.nutrition).getCurrentTarget.mockResolvedValue(FLAT_TARGET);
+      vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue([
+        { date: "2026-06-07", duration: 10, rpe: 3, timeOfDayMin: 480 },
+        { date: "2026-06-07", duration: null, rpe: 8, timeOfDayMin: 1110 },
+      ] as never);
+
+      const { mealTargets } = (await getSummary()).body;
+
+      expect(mealTargets.dinner.role).toBe("post_workout_recovery");
+      expect(mealTargets.breakfast.role).toBe("standard");
     });
 
     it("places recovery on lunch for a planned midday session", async () => {

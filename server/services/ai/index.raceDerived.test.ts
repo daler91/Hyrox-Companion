@@ -26,7 +26,7 @@ vi.mock("../../storage", () => ({
       getAllExerciseSetsWithDates: vi.fn(),
       getExerciseSetsForPersonalRecords: vi.fn(() => Promise.resolve([])),
       getDueSessionCount: vi.fn(() => Promise.resolve(0)),
-      getLoggedRestDayIds: vi.fn(() => Promise.resolve([])),
+      getDueSessionLogs: vi.fn(() => Promise.resolve([])),
       getExerciseLoadTags: vi.fn(),
     },
     mafTests: { listTestResults: vi.fn(), listWorkoutAnalysis: vi.fn(), countTestResults: vi.fn() },

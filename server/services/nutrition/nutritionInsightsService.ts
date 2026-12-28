@@ -14,7 +14,12 @@ import { generateText } from "../../ai/providers";
 import { AppError, ErrorCode } from "../../errors";
 import { logger as defaultLogger } from "../../logger";
 import { NUTRITION_INSIGHTS_PROMPT } from "../../prompts";
-import { MICRO_ALL_CLEAR_CAVEAT, MICRO_COVERAGE_CAVEAT } from "../../prompts/nutritionContext";
+import {
+  MICRO_ALL_CLEAR_CAVEAT,
+  MICRO_COVERAGE_CAVEAT,
+  NO_FOOD_LOGGED,
+  NO_FOOD_LOGGED_CAVEAT,
+} from "../../prompts/nutritionContext";
 import { validateAiOutput } from "../../utils/sanitize";
 import { type AiBlockedReason, resolveAiBlocker } from "../aiGate";
 import { buildNutritionSummary, type NutritionSummary } from "./nutritionSummary";
@@ -59,7 +64,12 @@ function formatHighLoadBlock(highLoadDays: NutritionSummary["highLoadDays"]): st
   if (highLoadDays.length === 0) return ["No training load recorded in this window."];
   return [
     "Highest training-load days (date · UTSS · kcal · protein g):",
-    ...highLoadDays.map((p) => `- ${p.date} · ${p.utss} · ${p.calories} · ${p.protein}`),
+    ...highLoadDays.map(({ date, utss, intake }) =>
+      intake
+        ? `- ${date} · ${utss} · ${intake.calories} · ${intake.protein}`
+        : `- ${date} · ${utss} · ${NO_FOOD_LOGGED}`,
+    ),
+    ...(highLoadDays.some((day) => !day.intake) ? [NO_FOOD_LOGGED_CAVEAT] : []),
   ];
 }
 

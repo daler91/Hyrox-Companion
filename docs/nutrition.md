@@ -193,7 +193,9 @@ Everything the food database doesn't already have.
   athlete owns; a shared USDA portion can't be deleted. For USDA foods these are **lazily enriched** from the USDA
   food-detail *portions* endpoint on first view and cached (`gramWeight` carries
   the conversion, so volume portions like cups work here even though the
-  search-result default serving size skips volume units).
+  search-result default serving size skips volume units). The label keeps USDA's
+  amount wherever the unit is: SR Legacy foods put it in the portion's `modifier`
+  (3 "oz" at 85 g is "3 oz").
 - **Recipes** (`POST/PATCH/DELETE/GET /recipes`, FR-2.3) — compose ingredients;
   the recipe's per-100g macros and micros are **computed from the ingredient list** and
   stored on a hidden backing custom food, so a recipe logs and rolls up through
@@ -271,9 +273,12 @@ Where fuelling meets the rest of the app.
   snack, five adds `snack_pm`. Each meal carries a `role` + one-line `rationale`.
   The engine is the pure, DB-free `shared/mealFuelling.ts` (`computeMealFuelTargets`),
   reusing `computeSessionFuellingTarget` for the anchors so the numbers match the
-  session-fuelling panel exactly. The route resolves the day's primary session (most
+  session's own. The route resolves the day's primary session (most
   significant **logged** workout, else the most significant **planned** day so
-  targets show before the morning session is logged) via `resolveDayTrainingContext`;
+  targets show before the morning session is logged) via `resolveDayTrainingContext`.
+  A session with no length counts as an hour. A planned one with no duration or
+  RPE set by the athlete takes the estimate its Timeline card shows
+  (`withExpectedEffort`); on race day and the days around it neither has one;
   the lookups are gated on an effective target existing, so no-target users pay
   nothing. Targets are computed on the fly (no new table) and surfaced per meal in
   `MealSection` (target header + progress bars + rationale, shown even before
@@ -952,8 +957,9 @@ Concrete additions worth putting on the roadmap:
   (`computeEnergyBalance`, `shared/energyBalance.ts`), shown by `EnergyBalanceCard`
   on the Nutrition page. Energy out is **BMR (Mifflin–St Jeor from the profile) ×
   the sedentary multiplier + the day's measured workout calories** (`workout_logs.calories`:
-  a Strava, Garmin or Health Connect import, or a manual figure); without them it falls back to a typical-day TDEE estimate, or to daily
-  living alone when no session was logged. Intake − out is the balance, and the
+  a Strava, Garmin or Health Connect import, or a manual figure). Sessions without
+  them add the training in a typical-day TDEE estimate, in full from an hour up and
+  by the minute below that; a day with no session logged is daily living alone. Intake − out is the balance, and the
   block is omitted when the profile lacks bodyweight, height or age. _Remaining:_
   the Analytics block view is still "intake vs. load" rather than an energy-balance
   chart, and the balance carries no weight-goal adjustment.

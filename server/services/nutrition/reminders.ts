@@ -1,6 +1,9 @@
 import { inSequence } from "@shared/inSequence";
 import type { User } from "@shared/schema";
-import { computeSessionFuellingTarget } from "@shared/sessionFuellingTargets";
+import {
+  computeSessionFuellingTarget,
+  DEFAULT_SESSION_DURATION_MIN,
+} from "@shared/sessionFuellingTargets";
 
 import { logger } from "../../logger";
 import { isPushEnabled, type PushPayload, sendPushToUser } from "../../pushNotifications";
@@ -24,8 +27,6 @@ import { computeSessionFuelling, POST_WINDOW_MS, PRE_WINDOW_MS } from "./session
 // first; and not hours later when the window has effectively closed.
 const REFUEL_MIN_AFTER_END_MS = 45 * 60 * 1000;
 const REFUEL_MAX_AFTER_END_MS = 3 * 60 * 60 * 1000;
-/** Sessions without a logged duration are assumed an hour long. */
-const DEFAULT_SESSION_DURATION_MIN = 60;
 /** How far back the workout scan looks; generously covers the refuel window. */
 const REFUEL_WORKOUT_LOOKBACK_MS = 12 * 60 * 60 * 1000;
 // Nudge only while a meaningful amount is still owed.

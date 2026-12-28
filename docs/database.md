@@ -1471,7 +1471,7 @@ CI (`.github/workflows/migrations.yml`) runs `db:check`, then `db:generate` foll
 
 ### Migration Files
 
-Migrations are stored in the `migrations/` directory as numbered `.sql` files. There are currently **129 migrations**, `0000` through `0128`:
+Migrations are stored in the `migrations/` directory as numbered `.sql` files. There are currently **130 migrations**, `0000` through `0129`:
 
 ```
 migrations/
@@ -1534,11 +1534,12 @@ migrations/
   0126_health_connect_ids.sql                        # health_connect_id on workout_logs / recycle_bin_items
   0127_ai_usage_logs_system_rows.sql                 # ai_usage_logs.user_id nullable, for spend no athlete caused
   0128_document_chunks_no_foreign_keys.sql           # drops document_chunks FKs where push created them (no-op on main)
+  0129_usda_portion_amounts.sql                      # clears cached USDA portions that lost their amount ("oz" at 85 g)
   meta/
     _journal.json
     0000_snapshot.json
     ...
-    0128_snapshot.json
+    0129_snapshot.json
 ```
 
 - **SQL files**: Each migration contains the raw SQL statements.

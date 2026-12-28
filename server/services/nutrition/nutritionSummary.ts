@@ -33,8 +33,8 @@ export interface NutritionTargetSummary {
 export interface NutritionHighLoadDay {
   date: string;
   utss: number;
-  calories: number;
-  protein: number;
+  /** What was eaten, or null on a day with no food logged: unknown, not zero. */
+  intake: { calories: number; protein: number } | null;
 }
 
 export interface NutritionLowMicro {
@@ -100,6 +100,8 @@ function judgeMicros(
   return { microDate, microStatus, lowMicros };
 }
 
+const hasFoodLogged = (point: BlockViewPoint): boolean => point.calories > 0;
+
 function average(points: BlockViewPoint[], select: (p: BlockViewPoint) => number): number {
   if (points.length === 0) return 0;
   return Math.round(points.reduce((sum, p) => sum + select(p), 0) / points.length);
@@ -139,12 +141,16 @@ export async function buildNutritionSummary(userId: string): Promise<NutritionSu
     ...trainingLoadAthleteOptions(user),
   });
   const points = buildBlockView(rows, dailyLoads, { from, to });
-  const loggedDays = points.filter((p) => p.calories > 0);
+  const loggedDays = points.filter(hasFoodLogged);
   const highLoadDays = points
     .filter((p) => p.utss > 0)
     .sort((a, b) => b.utss - a.utss)
     .slice(0, 5)
-    .map((p) => ({ date: p.date, utss: p.utss, calories: p.calories, protein: p.protein }));
+    .map((p) => ({
+      date: p.date,
+      utss: p.utss,
+      intake: hasFoodLogged(p) ? { calories: p.calories, protein: p.protein } : null,
+    }));
 
   return {
     windowDays: NUTRITION_SUMMARY_WINDOW_DAYS,

@@ -57,6 +57,34 @@ describe("generateNutritionInsights", () => {
     await expect(generateNutritionInsights("u1")).rejects.toBeInstanceOf(AppError);
   });
 
+  it("tells the model which training days have no food logged", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-08T09:00:00Z"));
+    vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue(
+      ["2026-06-06", "2026-06-07"].map((date) => ({
+        id: `log-${date}`,
+        date,
+        focus: "Tempo run",
+        duration: 60,
+        rpe: 8,
+      })) as never,
+    );
+    vi.mocked(storage.nutrition).listEntriesWithFoodForDateRange.mockResolvedValue([
+      makeLogRow({ logDate: "2026-06-06" }),
+    ]);
+    vi.mocked(generateText).mockResolvedValue(aiText("# Insights"));
+
+    await generateNutritionInsights("u1").finally(() => vi.useRealTimers());
+
+    const prompt = String(vi.mocked(generateText).mock.calls.at(0)?.[0].messages.at(0)?.content);
+    // It was given "· 0 · 0", beside "call out high-load days that look under-fuelled".
+    const lineOf = (date: string) =>
+      prompt.split("\n").find((line) => line.startsWith(`- ${date} · `));
+    expect(lineOf("2026-06-07")).toMatch(/ · no food logged$/u);
+    expect(lineOf("2026-06-06")).toMatch(/ · [1-9]\d* · \d+$/u);
+    expect(prompt).toContain("the intake is unknown, not zero");
+  });
+
   // C8 (CODEBASE_ANALYSIS_2026-10-03): the micro line names the finished day it
   // judged and says that coverage is partial.
   describe("micronutrient line", () => {

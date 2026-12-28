@@ -1,6 +1,7 @@
 import { computeEnergyBalance, type EnergyBalanceSummary } from "@shared/energyBalance";
 import type { ActivityLevel, BmrSex } from "@shared/nutritionTargets";
 import type { User, WorkoutLog } from "@shared/schema";
+import { DEFAULT_SESSION_DURATION_MIN } from "@shared/sessionFuellingTargets";
 
 import { storage } from "../../storage";
 
@@ -29,8 +30,8 @@ type BmrProfileUser = Pick<User, "bodyweightKg" | "heightCm" | "age" | "gender" 
 /**
  * Phase 4 — resolve the day's energy balance for the daily summary: the user's
  * BMR profile + the day's logged workouts. Workout `calories` come from
- * Strava/Garmin sync (or manual entry); when at least one workout carries them
- * the balance uses the measured path, otherwise the static TDEE estimate.
+ * Strava/Garmin sync (or manual entry); the static TDEE estimate stands in for
+ * the workouts that carry none.
  * Returns null (summary omits the block) when the profile can't support a BMR.
  *
  * ⚡ Bolt: takes the user row the daily summary already read instead of reading
@@ -50,18 +51,19 @@ export async function resolveDayEnergy(
   // cheap as before for profiles that can't show one.
   if (!user?.bodyweightKg || !user.heightCm || !user.age) return null;
 
-  const workouts = await loadDayWorkouts();
-  const measured = workouts.reduce(
-    (acc, w) => acc + (w.calories != null && w.calories > 0 ? w.calories : 0),
-    0,
-  );
+  let measured = 0;
+  let unmeasuredMinutes = 0;
+  for (const { calories, duration } of await loadDayWorkouts()) {
+    if (calories != null && calories > 0) measured += calories;
+    else unmeasuredMinutes += duration || DEFAULT_SESSION_DURATION_MIN;
+  }
 
   return computeEnergyBalance({
     intakeKcal,
     measuredActiveKcal: measured > 0 ? measured : null,
     // Lets the estimate tell a rest day from a session whose calories simply
-    // did not sync (audit H14). The workouts are already fetched above.
-    loggedSessionCount: workouts.length,
+    // did not sync (audit H14), beside a measured session too.
+    unmeasuredMinutes,
     bodyweightKg: user.bodyweightKg ?? null,
     heightCm: user.heightCm ?? null,
     ageYears: user.age ?? null,

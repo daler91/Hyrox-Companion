@@ -904,6 +904,13 @@
       "when": 1795186964614,
       "tag": "0128_document_chunks_no_foreign_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798385773936,
+      "tag": "0129_usda_portion_amounts",
+      "breakpoints": true
     }
   ]
 }

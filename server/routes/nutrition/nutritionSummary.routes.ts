@@ -21,7 +21,10 @@ import {
   type SessionFuellingResponse,
   type User,
 } from "@shared/schema";
-import { computeSessionFuellingTarget } from "@shared/sessionFuellingTargets";
+import {
+  computeSessionFuellingTarget,
+  DEFAULT_SESSION_DURATION_MIN,
+} from "@shared/sessionFuellingTargets";
 import { type Request, type Response, Router } from "express";
 
 import { isAuthenticated } from "../../clerkAuth";
@@ -49,6 +52,7 @@ import {
   PRE_WINDOW_MS,
 } from "../../services/nutrition/sessionFuelling";
 import { getPlannedSessionEstimate } from "../../services/sessionEstimate/plannedSessionEstimate";
+import { withExpectedEffort } from "../../services/sessionEstimate/timelineSessionEstimates";
 import { storage } from "../../storage";
 import { getLocalDateStr, getLocalHour, usableTimezone } from "../../timezone";
 import { getUserId } from "../../types";
@@ -116,9 +120,11 @@ interface DayTrainingContext {
 }
 
 /** Intensity-weighted volume, to pick the day's primary session for fuelling.
- *  Unknown RPE assumes a moderate 5 (matches the session calculator's default). */
+ *  Unknown RPE assumes a moderate 5, and unknown length an hour (both match the
+ *  session calculator's defaults): at zero minutes a main session ticked off
+ *  without a time lost to a ten-minute cooldown, which moved the recovery meal. */
 function sessionSignificance(durationMin: number | null, rpe: number | null): number {
-  return (durationMin ?? 0) * (rpe ?? 5);
+  return (durationMin || DEFAULT_SESSION_DURATION_MIN) * (rpe ?? 5);
 }
 
 function pickPrimary<T>(items: T[], score: (item: T) => number): T {
@@ -157,7 +163,7 @@ function minutesToLocalHour(min: number | null | undefined): number | null {
 async function resolveDayTrainingContext(
   userId: string,
   logDate: string,
-  tz: string,
+  user: User | undefined,
   loadDayWorkouts: DayWorkoutsLoader,
 ): Promise<DayTrainingContext> {
   const logged = await loadDayWorkouts();
@@ -165,7 +171,7 @@ async function resolveDayTrainingContext(
     const primary = pickPrimary(logged, (w) => sessionSignificance(w.duration ?? null, w.rpe ?? null));
     const hour =
       primary.startedAt != null
-        ? getLocalHour(primary.startedAt, tz)
+        ? getLocalHour(primary.startedAt, usableTimezone(user?.userTimezone))
         : minutesToLocalHour(primary.timeOfDayMin);
     return {
       durationMin: primary.duration ?? null,
@@ -174,7 +180,11 @@ async function resolveDayTrainingContext(
       timing: timingFromLocalHour(hour),
     };
   }
-  const planned = await storage.analytics.getPlannedDaysForDate(userId, logDate);
+  const planned = await withExpectedEffort(
+    userId,
+    await storage.analytics.getPlannedDaysForDate(userId, logDate),
+    user?.distanceUnit,
+  );
   if (planned.length > 0) {
     const primary = pickPrimary(planned, (p) => sessionSignificance(p.expectedDurationMin, p.expectedRpe));
     return {
@@ -213,9 +223,10 @@ function normalizeMealSchedule(value: number | null | undefined): MealScheduleCo
  * when an effective target exists, so the (cheap, single-day) workout/plan
  * lookups stay gated. Returns null only when the target carries no macros at all.
  */
-async function resolveMealFuelTargets(userId: string, logDate: string, effectiveTarget: EffectiveTargetSummary, bodyweightKg: number | null, tz: string, mealSchedule: MealScheduleCount, loadDayWorkouts: DayWorkoutsLoader): Promise<MealFuelTargets | null> {
+async function resolveMealFuelTargets(userId: string, logDate: string, effectiveTarget: EffectiveTargetSummary, user: User | undefined, loadDayWorkouts: DayWorkoutsLoader): Promise<MealFuelTargets | null> {
+  const bodyweightKg = user?.bodyweightKg ?? null;
   const [training, overrides] = await Promise.all([
-    resolveDayTrainingContext(userId, logDate, tz, loadDayWorkouts),
+    resolveDayTrainingContext(userId, logDate, user, loadDayWorkouts),
     storage.nutrition.getMealTargetOverrides(userId, logDate),
   ]);
   const session = training.hasWorkout
@@ -232,7 +243,7 @@ async function resolveMealFuelTargets(userId: string, logDate: string, effective
     bodyweightKg,
     workoutTiming: training.timing,
     hasWorkout: training.hasWorkout,
-    mealSchedule,
+    mealSchedule: normalizeMealSchedule(user?.mealSchedule),
   });
   // Layer any per-meal overrides on top of the computed split (active meals only).
   if (!computed || overrides.size === 0) return computed;
@@ -277,7 +288,7 @@ async function handleDailySummary(req: Request, res: Response): Promise<void> {
   // Per-meal fuel targets ride on the day's effective target; gated on one
   // existing so flat-target / no-target users pay nothing extra.
   const mealTargets = effectiveTarget
-    ? await resolveMealFuelTargets(userId, logDate, effectiveTarget, user?.bodyweightKg ?? null, usableTimezone(user?.userTimezone), normalizeMealSchedule(user?.mealSchedule), loadDayWorkouts)
+    ? await resolveMealFuelTargets(userId, logDate, effectiveTarget, user, loadDayWorkouts)
     : null;
   const summary: DailySummaryResponse = { ...base, effectiveTarget, mealTargets, energy };
   res.json(summary);

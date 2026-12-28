@@ -31,7 +31,7 @@ vi.mock("../storage", () => ({
       getAllExerciseSetsWithDates: vi.fn(),
       getExerciseSetsForPersonalRecords: vi.fn(async () => []),
       getDueSessionCount: vi.fn(async () => 0),
-      getLoggedRestDayIds: vi.fn(async () => []),
+      getDueSessionLogs: vi.fn(() => Promise.resolve([])),
       getExerciseLoadTags: vi.fn(),
     },
     timelineAnnotations: {

@@ -120,7 +120,7 @@ describe("getFoodWithServings", () => {
     expect(call?.[0]).toBe("fdc-1");
     expect(call?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(storage.nutrition.cacheServings).toHaveBeenCalledWith("id1", [{ label: "1 slice", grams: 30 }]);
-    expect(result?.servings).toBe(cached);
+    expect(result?.servings).toEqual(cached);
   });
 
   it("leaves servings empty when the USDA detail has no portions", async () => {
@@ -259,31 +259,31 @@ describe("getFoodWithServings USDA detail reads", () => {
     );
   });
 
-  // The marker is shared by every user, so it records what USDA lacks, not
-  // what one user's open still lacked.
-  it("lets a user with no servings read the portions a first user's open left uncached", async () => {
+  // A portion of the athlete's own used to count as USDA's: whoever had added
+  // one to a food nobody had opened before never saw its "1 cup".
+  it("reads USDA's portions beside the athlete's own, and remembers only what USDA lacks", async () => {
     keepMarkersInMemory();
-    // A personal serving means user A's open only looks for micros.
-    primeFood({ source: "usda", sourceId: "fdc-1", micros: null }, [
-      serving({ createdByUserId: "user-a" }),
-    ]);
+    const own = serving({ label: "my bowl", grams: 300, createdByUserId: "user-a" });
+    const cached = [serving({ label: "1 cup", grams: 240 })];
+    primeFood({ source: "usda", sourceId: "fdc-1", micros: null }, [own]);
+    vi.mocked(storage.nutrition).cacheServings.mockResolvedValue(cached);
     vi.mocked(fetchUsdaFoodDetail).mockResolvedValue({
       food: detailFood(),
       portions: [{ label: "1 cup", grams: 240 }],
     });
 
-    await getFoodWithServings("user-a", "id1");
+    const forA = await getFoodWithServings("user-a", "id1");
 
-    expect(storage.nutrition.cacheServings).not.toHaveBeenCalled();
+    // Lightest first, as the picker lists them.
+    expect(forA?.servings).toEqual([...cached, own]);
     expect(setRuntimeCache).toHaveBeenCalledWith(
       "usda-detail-read:fdc-1",
       { noPortions: false, noMicros: true },
       expect.any(Number),
     );
 
+    // The portions are cleared: the marker says USDA has some, so they are read again.
     primeFood({ source: "usda", sourceId: "fdc-1", micros: null }, []);
-    const cached = [serving({ label: "1 cup", grams: 240 })];
-    vi.mocked(storage.nutrition.cacheServings).mockResolvedValue(cached);
 
     const forB = await getFoodWithServings("user-b", "id1");
 
@@ -291,7 +291,7 @@ describe("getFoodWithServings USDA detail reads", () => {
     expect(storage.nutrition.cacheServings).toHaveBeenCalledWith("id1", [
       { label: "1 cup", grams: 240 },
     ]);
-    expect(forB?.servings).toBe(cached);
+    expect(forB?.servings).toEqual(cached);
 
     // With the portions cached, only the micros are missing, and USDA has none.
     primeFood({ source: "usda", sourceId: "fdc-1", micros: null }, cached);

@@ -3,11 +3,15 @@ import type { TimelineEntry } from "@shared/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { storage } from "../../storage";
+import type { PlannedDayToFuel } from "../../storage/analytics";
 import { getRunPaceRatio } from "./runPace";
-import { withSessionEstimates } from "./timelineSessionEstimates";
+import { withExpectedEffort, withSessionEstimates } from "./timelineSessionEstimates";
 
 vi.mock("../../storage", () => ({
-  storage: { users: { getUser: vi.fn() } },
+  storage: {
+    users: { getUser: vi.fn() },
+    workouts: { getExerciseSetsByPlanDays: vi.fn(), getWorkoutStructuresByPlanDays: vi.fn() },
+  },
 }));
 vi.mock("./runPace", () => ({ getRunPaceRatio: vi.fn() }));
 
@@ -111,5 +115,51 @@ describe("withSessionEstimates", () => {
     const [planned] = await withSessionEstimates("u1", [entry({})]);
 
     expect(planned.sessionEstimate?.durationMin).not.toBeNull();
+  });
+});
+
+describe("withExpectedEffort", () => {
+  const day = (over: Partial<PlannedDayToFuel> = {}): PlannedDayToFuel => ({
+    planDayId: "d1",
+    focus: "Easy run",
+    expectedDurationMin: null,
+    expectedRpe: null,
+    plannedTimeOfDayMin: null,
+    ...over,
+  });
+  const workouts = vi.mocked(storage.workouts);
+
+  it("fills what the athlete left unset with the estimate on the session's Timeline card", async () => {
+    getUser.mockResolvedValue({ distanceUnit: "km" } as never);
+    runPace.mockResolvedValue(1.2);
+    workouts.getExerciseSetsByPlanDays.mockResolvedValue(new Map([["d1", sets], ["d2", sets]]));
+    workouts.getWorkoutStructuresByPlanDays.mockResolvedValue(new Map());
+
+    const [card] = await withSessionEstimates("u1", [entry({})]);
+    const days = await withExpectedEffort(
+      "u1",
+      [day(), day({ planDayId: "d2", expectedRpe: 7 }), day({ planDayId: null })],
+      "km",
+    );
+
+    const durationMin = card.sessionEstimate?.durationMin;
+    const rpe = card.sessionEstimate?.rpe;
+    expect([durationMin, rpe]).toEqual([expect.any(Number), expect.any(Number)]);
+    expect(days.map((d) => [d.expectedDurationMin, d.expectedRpe])).toEqual([
+      [durationMin, rpe],
+      [durationMin, 7],
+      // Race day: the timeline shows no exercises to go by either.
+      [null, null],
+    ]);
+    expect(workouts.getExerciseSetsByPlanDays.mock.calls).toEqual([[["d1", "d2"], "u1"]]);
+  });
+
+  it("reads nothing when the athlete set both, or nothing is planned", async () => {
+    const set = [day({ expectedDurationMin: 40, expectedRpe: 6 })];
+
+    expect(await withExpectedEffort("u1", set, "km")).toBe(set);
+    expect(await withExpectedEffort("u1", [], "km")).toEqual([]);
+    expect(workouts.getExerciseSetsByPlanDays.mock.calls).toEqual([]);
+    expect(runPace.mock.calls).toEqual([]);
   });
 });

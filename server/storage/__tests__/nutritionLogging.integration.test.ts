@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+
 import { foods, foodServings } from "@shared/schema";
-import { asc, eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { asc, eq, inArray, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "../../db";
 import { storage } from "../index";
@@ -540,6 +542,36 @@ describe("NutritionStorage (real Postgres)", () => {
 
       expect(own).toMatchObject({ createdByUserId: ALICE });
       expect(await servingRows(bar.id)).toHaveLength(2);
+    });
+
+    // The shared reset only clears custom foods, so a test that seeds another
+    // source removes its own: left behind, they turn up in the suites after it.
+    const catalogueFoodIds: string[] = [];
+    afterEach(async () => {
+      await db.delete(foods).where(inArray(foods.id, catalogueFoodIds.splice(0)));
+    });
+
+    // Migration 0129: USDA's "3 oz" at 85 g was cached as "oz".
+    it("clears the USDA portions cached without their amount, and nothing else", async () => {
+      const seed = async (name: string, source: string, labels: string[]) => {
+        const food = await seedCustomFood(BOB, name, { createdByUserId: null, isPublic: true, source });
+        catalogueFoodIds.push(food.id);
+        const portions = labels.map((label, index) => ({ label, grams: 85 + index }));
+        await storage.nutrition.cacheServings(food.id, portions);
+        return food.id;
+      };
+      const beef = await seed("Beef", "usda", ["oz", "1 steak"]);
+      const milk = await seed("Milk", "usda", ["1 cup"]);
+      const label = await seed("Bar", "off", ["bar"]);
+      await storage.nutrition.createServing(ALICE, beef, { label: "my plate", grams: 200 });
+      const clear = sql.raw(readFileSync("migrations/0129_usda_portion_amounts.sql", "utf8"));
+
+      expect((await db.execute(clear)).rowCount).toBe(2);
+
+      expect(await servingRows(beef)).toEqual([{ label: "my plate", grams: 200, owner: ALICE }]);
+      expect(await servingRows(milk)).toHaveLength(1);
+      expect(await servingRows(label)).toHaveLength(1);
+      expect((await db.execute(clear)).rowCount).toBe(0);
     });
   });
 });
