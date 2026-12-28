@@ -74,10 +74,15 @@ export function MyFoodsSection({
                           variant="ghost"
                           size="icon"
                           aria-label={`Delete ${r.name}`}
-                          disabled={isDeleting}
-                          onClick={() =>
-                            setPendingDelete({ kind: "recipe", id: r.id, name: r.name })
-                          }
+                          aria-disabled={isDeleting}
+                          className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+                          onClick={(e) => {
+                            if (isDeleting) {
+                              e.preventDefault();
+                              return;
+                            }
+                            setPendingDelete({ kind: "recipe", id: r.id, name: r.name });
+                          }}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
@@ -128,8 +133,15 @@ export function MyFoodsSection({
                           variant="ghost"
                           size="icon"
                           aria-label={`Delete ${f.name}`}
-                          disabled={isDeleting}
-                          onClick={() => setPendingDelete({ kind: "food", id: f.id, name: f.name })}
+                          aria-disabled={isDeleting}
+                          className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+                          onClick={(e) => {
+                            if (isDeleting) {
+                              e.preventDefault();
+                              return;
+                            }
+                            setPendingDelete({ kind: "food", id: f.id, name: f.name });
+                          }}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
