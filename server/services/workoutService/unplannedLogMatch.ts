@@ -78,6 +78,11 @@ function tellingExercises(session: SessionContent): Set<string> {
   return new Set(telling.filter((label) => label !== ""));
 }
 
+function sharesExercise(log: SessionContent, day: OpenPlannedSession): boolean {
+  const logged = tellingExercises(log);
+  return [...tellingExercises(day)].some((label) => logged.has(label));
+}
+
 /** "same": it reads as that session. "open": one of the two doesn't say what it is. */
 type Fit = "same" | "open" | "different";
 
@@ -89,12 +94,47 @@ function fitOf(log: SessionContent, day: OpenPlannedSession): Fit {
   const planned = kindOf(day);
   if (planned === "rest") return "different";
   const logged = kindOf(log);
-  const loggedExercises = tellingExercises(log);
   if (logged === planned && logged !== "unknown") return "same";
-  if ([...tellingExercises(day)].some((label) => loggedExercises.has(label))) return "same";
+  if (sharesExercise(log, day)) return "same";
   // "Run + Lift" is both, whichever side has the title.
   if (names(day.focus, logged) || names(log.focus, planned)) return "same";
   return logged === "unknown" || planned === "unknown" ? "open" : "different";
+}
+
+/** Whether `text` has every word of `title`; a title without words is in nothing. */
+function containsTitle(text: string, title: string): boolean {
+  const wordsOf = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = new Set(wordsOf(text));
+  const titleWords = wordsOf(title);
+  return titleWords.length > 0 && titleWords.every((word) => words.has(word));
+}
+
+/** What tells sessions of one kind apart, the surest first: the log's title, its text, its exercises. */
+const TELLING_SIGNS: readonly ((log: SessionContent, day: OpenPlannedSession) => boolean)[] = [
+  (log, day) => containsTitle(log.focus, day.focus) && containsTitle(day.focus, log.focus),
+  (log, day) => containsTitle(log.focus, day.focus),
+  (log, day) =>
+    containsTitle(
+      [log.focus, log.mainWorkout, log.accessory, ...log.exercises.map(labelOf)].join(" "),
+      day.focus,
+    ),
+  sharesExercise,
+];
+
+/**
+ * The one of several sessions that fit which the log points to: an easy run
+ * and a threshold session on one date are both runs. Undefined when nothing
+ * singles one out, as taking the first would complete the wrong one.
+ */
+function singledOut(
+  log: SessionContent,
+  sessions: readonly OpenPlannedSession[],
+): OpenPlannedSession | undefined {
+  for (const pointsTo of TELLING_SIGNS) {
+    const told = sessions.filter((session) => pointsTo(log, session));
+    if (told.length === 1) return told[0];
+  }
+  return undefined;
 }
 
 /**
@@ -106,13 +146,17 @@ export function plannedSessionFor(
   log: UnplannedLog,
   sessions: readonly OpenPlannedSession[],
 ): OpenPlannedSession | undefined {
-  const exercises: NamedExercise[] = [
-    ...(log.exercises ?? []),
-    ...(log.structureBlocks ?? []).flatMap((block) => block.steps),
-  ];
-  const fits = sessions.map((session) => ({ session, fit: fitOf({ ...log, exercises }, session) }));
-  const same = fits.find(({ fit }) => fit === "same");
-  if (same) return same.session;
-  const open = fits.filter(({ fit }) => fit === "open");
-  return open.length === 1 ? open[0].session : undefined;
+  const content: SessionContent = {
+    ...log,
+    exercises: [
+      ...(log.exercises ?? []),
+      ...(log.structureBlocks ?? []).flatMap((block) => block.steps),
+    ],
+  };
+  const fitting = (wanted: Fit) => sessions.filter((session) => fitOf(content, session) === wanted);
+  const same = fitting("same");
+  if (same.length > 1) return singledOut(content, same);
+  if (same.length === 1) return same[0];
+  const open = fitting("open");
+  return open.length === 1 ? open[0] : undefined;
 }

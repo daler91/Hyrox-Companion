@@ -115,6 +115,42 @@ describe("plannedSessionFor", () => {
     expect(plannedSessionFor(RUN, [day("Session B", "As agreed"), EASY_DAY])).toBe(EASY_DAY);
   });
 
+  describe("with several sessions of the same kind", () => {
+    const UPPER_DAY = day("Upper body", "Push and pull", [
+      { exerciseName: "bench_press", category: "strength" },
+    ]);
+    const HARD_RUN: UnplannedLog = {
+      focus: "Threshold run",
+      mainWorkout: "10 min easy run, 3 x 10",
+    };
+
+    it.each<{
+      name: string;
+      log: UnplannedLog;
+      planned: OpenPlannedSession;
+      others: OpenPlannedSession[];
+    }>([
+      {
+        name: "its title",
+        log: { focus: "easy run", mainWorkout: "Then some threshold" },
+        planned: EASY_DAY,
+        others: [THRESHOLD_DAY, day("Run", "5 km")],
+      },
+      { name: "a title within its own", log: HARD_RUN, planned: THRESHOLD_DAY, others: [EASY_DAY] },
+      { name: "a title within its text", log: RUN, planned: EASY_DAY, others: [THRESHOLD_DAY] },
+      { name: "an exercise", log: BENCH, planned: UPPER_DAY, others: [SQUAT_DAY] },
+    ])("takes the one that shares $name", ({ log, planned, others }) => {
+      expect(plannedSessionFor(log, [planned, ...others])).toBe(planned);
+      expect(plannedSessionFor(log, [...others, planned])).toBe(planned);
+    });
+
+    it("takes none when nothing tells them apart", () => {
+      const log = { focus: "Evening run", mainWorkout: "10 km" };
+      expect(plannedSessionFor(log, [EASY_DAY, THRESHOLD_DAY])).toBeUndefined();
+      expect(plannedSessionFor(log, [EASY_DAY, SQUAT_DAY])).toBe(EASY_DAY);
+    });
+  });
+
   it("finds nothing on a day without sessions", () => {
     expect(plannedSessionFor(RUN, [])).toBeUndefined();
   });
