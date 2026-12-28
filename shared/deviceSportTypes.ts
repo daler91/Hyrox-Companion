@@ -139,7 +139,7 @@ export function isIndoorRunSportType(sportType: string | null | undefined): bool
 /**
  * Cycling sports, in both providers' spellings. Their cadence is pedal
  * revolutions per minute, where every other sport's is steps (or strokes) per
- * minute.
+ * minute, and their power is the only one an FTP says anything about.
  */
 const CYCLING_SPORTS: ReadonlySet<string> = new Set([
   "ride",
@@ -165,6 +165,12 @@ const CYCLING_SPORTS: ReadonlySet<string> = new Set([
   "recumbentcycling",
 ]);
 
+/** Whether a device activity's sport is cycling (see CYCLING_SPORTS). */
+export function isCyclingSportType(sportType: string | null | undefined): boolean {
+  if (!sportType) return false;
+  return CYCLING_SPORTS.has(normalizeSportType(sportType));
+}
+
 /**
  * The unit `workout_logs.avg_cadence` holds for a session of this sport: pedal
  * "rpm" for a ride, "spm" for everything else (a run's cadence is stored as
@@ -173,6 +179,5 @@ const CYCLING_SPORTS: ReadonlySet<string> = new Set([
  * (CODEBASE_ANALYSIS_2026-10-03). An unknown sport reads "spm".
  */
 export function cadenceUnitFor(sportType: string | null | undefined): "spm" | "rpm" {
-  if (!sportType) return "spm";
-  return CYCLING_SPORTS.has(normalizeSportType(sportType)) ? "rpm" : "spm";
+  return isCyclingSportType(sportType) ? "rpm" : "spm";
 }
