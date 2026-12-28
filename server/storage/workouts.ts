@@ -33,6 +33,7 @@ import {
   createHealthConnectWorkoutLogs,
   findUntouchedHealthConnectLogIds,
   getExistingHealthConnectIds,
+  listKeptHealthConnectLogsForDates,
   listUntouchedHealthConnectLogsForDates,
 } from "./healthConnectLogs";
 import { COMPLETED_PLAN_DAY, syncPlanDayStatusFromWorkouts } from "./planDayStatus";
@@ -626,6 +627,7 @@ export class WorkoutStorage {
   readonly createHealthConnectWorkoutLogs = createHealthConnectWorkoutLogs;
   readonly getExistingHealthConnectIds = getExistingHealthConnectIds;
   readonly listUntouchedHealthConnectLogsForDates = listUntouchedHealthConnectLogsForDates;
+  readonly listKeptHealthConnectLogsForDates = listKeptHealthConnectLogsForDates;
   readonly findUntouchedHealthConnectLogIds = findUntouchedHealthConnectLogIds;
   readonly binWorkoutLogs = binWorkoutLogs;
 

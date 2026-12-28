@@ -37,6 +37,7 @@ import { asyncHandler, rateLimiter, validateBody } from "./routeUtils";
 import { invalidateAnalyticsCachesForUser } from "./services/analyticsRouteCache";
 import {
   dropCrossProviderDuplicates,
+  dropRecordingsKeptFromHealthConnect,
   recordingTimingFromLog,
   supersedeHealthConnectRecordings,
 } from "./services/crossProviderDuplicates";
@@ -888,13 +889,21 @@ async function importGarminActivities(
   // A session the athlete's Strava sync already brought in (the watch
   // auto-uploads there too) is the same recording under another id; importing
   // it again counted it twice everywhere (D16, CODEBASE_ANALYSIS_2026-10-03).
-  const { kept: workoutsToImport, duplicates } = await dropCrossProviderDuplicates(
+  const { kept: notOnStrava, duplicates } = await dropCrossProviderDuplicates(
     userId,
     unseen,
     "strava",
     (row) => ({ date: row.date, timing: recordingTimingFromLog(row) }),
   );
   skipped += duplicates;
+  // The same for one they have from Health Connect and rated or put on a plan
+  // day: theirs stays, so Garmin's copy is the one to leave out.
+  const { kept: workoutsToImport, duplicates: keptFromHealthConnect } =
+    await dropRecordingsKeptFromHealthConnect(userId, notOnStrava, (row) => ({
+      date: row.date,
+      timing: recordingTimingFromLog(row),
+    }));
+  skipped += keptFromHealthConnect;
 
   // Compute imported from the rows actually inserted, not the rows we tried
   // to insert. createGarminWorkoutLogs uses onConflictDoNothing against the

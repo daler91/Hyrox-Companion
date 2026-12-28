@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type InsertWorkoutLog, recycleBinItems, type WorkoutLog, workoutLogs } from "@shared/schema";
-import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { db, type DbExecutor } from "../db";
 import { captureWorkoutLogs } from "./recycleBinCapture";
@@ -55,28 +55,57 @@ export async function getExistingHealthConnectIds(userId: string, ids: string[])
   return [...new Set([...live, ...binned].flatMap((row) => (row.id ? [row.id] : [])))];
 }
 
-/**
- * Health Connect imports on `dates` the athlete has not taken over (no plan
- * day, no RPE of their own): the rows a higher-priority recording of the same
- * session may replace.
- */
-export async function listUntouchedHealthConnectLogsForDates(
+/** An import the athlete has not taken over: no plan day, no RPE of their own. */
+const UNTOUCHED = and(isNull(workoutLogs.planDayId), isNull(workoutLogs.rpe));
+/** One they have: it stays, whatever else recorded the session. */
+const TAKEN_OVER = or(isNotNull(workoutLogs.planDayId), isNotNull(workoutLogs.rpe));
+
+type HealthConnectRecording = Pick<WorkoutLog, "id" | "startedAt" | "duration" | "focus">;
+
+async function listHealthConnectLogsForDates(
   userId: string,
   dates: readonly string[],
-): Promise<Pick<WorkoutLog, "id" | "startedAt" | "duration" | "focus">[]> {
+  which: SQL | undefined,
+): Promise<HealthConnectRecording[]> {
   if (dates.length === 0) return [];
   return await db
-    .select({ id: workoutLogs.id, startedAt: workoutLogs.startedAt, duration: workoutLogs.duration, focus: workoutLogs.focus })
+    .select({
+      id: workoutLogs.id,
+      startedAt: workoutLogs.startedAt,
+      duration: workoutLogs.duration,
+      focus: workoutLogs.focus,
+    })
     .from(workoutLogs)
     .where(
       and(
         eq(workoutLogs.userId, userId),
         inArray(workoutLogs.date, [...dates]),
         isNotNull(workoutLogs.healthConnectId),
-        isNull(workoutLogs.planDayId),
-        isNull(workoutLogs.rpe),
+        which,
       ),
     );
+}
+
+/**
+ * Health Connect imports on `dates` the athlete has not taken over: the rows a
+ * higher-priority recording of the same session may replace.
+ */
+export async function listUntouchedHealthConnectLogsForDates(
+  userId: string,
+  dates: readonly string[],
+): Promise<HealthConnectRecording[]> {
+  return await listHealthConnectLogsForDates(userId, dates, UNTOUCHED);
+}
+
+/**
+ * Health Connect imports on `dates` the athlete rated or put on a plan day:
+ * the rows that stay, so another recording of the same session is the copy.
+ */
+export async function listKeptHealthConnectLogsForDates(
+  userId: string,
+  dates: readonly string[],
+): Promise<HealthConnectRecording[]> {
+  return await listHealthConnectLogsForDates(userId, dates, TAKEN_OVER);
 }
 
 /** Ids of the untouched (no plan day, no RPE) imports of the sessions `healthConnectIds`. */
@@ -89,8 +118,7 @@ export async function findUntouchedHealthConnectLogIds(userId: string, healthCon
       and(
         eq(workoutLogs.userId, userId),
         inArray(workoutLogs.healthConnectId, [...healthConnectIds]),
-        isNull(workoutLogs.planDayId),
-        isNull(workoutLogs.rpe),
+        UNTOUCHED,
       ),
     );
   return rows.map((row) => row.id);

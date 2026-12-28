@@ -105,11 +105,11 @@ export interface IncomingRecording {
   timing: RecordingTiming;
 }
 
+type StoredRecording = Parameters<typeof recordingTimingFromLog>[0];
+
 /**
  * Drop the incoming recordings that `existingProvider` already gave us. One
- * query for the whole batch. Each stored row absorbs at most one incoming
- * recording, so a genuinely separate second session is never swallowed by a
- * row that already accounts for another.
+ * query for the whole batch.
  */
 export async function dropCrossProviderDuplicates<T>(
   userId: string,
@@ -117,12 +117,41 @@ export async function dropCrossProviderDuplicates<T>(
   existingProvider: DeviceProvider,
   describe: (item: T) => IncomingRecording,
 ): Promise<{ kept: T[]; duplicates: number }> {
+  return await dropStoredRecordings(incoming, describe, (dates) =>
+    storage.workouts.listDeviceRecordingsForDates(userId, dates, existingProvider),
+  );
+}
+
+/**
+ * Drop the incoming Strava or Garmin recordings of a session the athlete
+ * already has from Health Connect and has rated or put on a plan day. That
+ * import is not superseded (supersedeHealthConnectRecordings), so bringing the
+ * recording in as well counted the session twice.
+ */
+export async function dropRecordingsKeptFromHealthConnect<T>(
+  userId: string,
+  incoming: readonly T[],
+  describe: (item: T) => IncomingRecording,
+): Promise<{ kept: T[]; duplicates: number }> {
+  return await dropStoredRecordings(incoming, describe, (dates) =>
+    storage.workouts.listKeptHealthConnectLogsForDates(userId, dates),
+  );
+}
+
+/**
+ * The incoming recordings without the ones already stored. Each stored row
+ * absorbs at most one incoming recording, so a genuinely separate second
+ * session is never swallowed by a row that already accounts for another.
+ */
+async function dropStoredRecordings<T>(
+  incoming: readonly T[],
+  describe: (item: T) => IncomingRecording,
+  storedOn: (dates: string[]) => Promise<readonly StoredRecording[]>,
+): Promise<{ kept: T[]; duplicates: number }> {
   if (incoming.length === 0) return { kept: [], duplicates: 0 };
   const described = incoming.map(describe);
   const dates = Array.from(new Set(described.map((d) => d.date)));
-  const existing = (
-    await storage.workouts.listDeviceRecordingsForDates(userId, dates, existingProvider)
-  ).map(recordingTimingFromLog);
+  const existing = (await storedOn(dates)).map(recordingTimingFromLog);
 
   const claimed = new Set<number>();
   const kept: T[] = [];
@@ -144,8 +173,9 @@ export async function dropCrossProviderDuplicates<T>(
  * row goes to the recycle bin (restorable), so the session counts once.
  *
  * Only rows the athlete has not taken over move: one they linked to a plan day
- * or rated stays (listUntouchedHealthConnectLogsForDates). Returns how many
- * rows were binned.
+ * or rated stays (listUntouchedHealthConnectLogsForDates), and the incoming
+ * recording is dropped instead (dropRecordingsKeptFromHealthConnect). Returns
+ * how many rows were binned.
  */
 export async function supersedeHealthConnectRecordings(
   userId: string,

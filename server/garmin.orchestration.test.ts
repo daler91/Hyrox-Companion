@@ -58,6 +58,7 @@ vi.mock("./storage", () => ({
       listDeviceRecordingsForDates: vi.fn(),
       createGarminWorkoutLogs: vi.fn(),
       createDeviceActivitySets: vi.fn(),
+      listKeptHealthConnectLogsForDates: vi.fn(),
       listUntouchedHealthConnectLogsForDates: vi.fn(),
       binWorkoutLogs: vi.fn(),
     },
@@ -185,6 +186,7 @@ beforeEach(() => {
   vi.mocked(storage.users.getUser).mockResolvedValue({ distanceUnit: "km" } as never);
   vi.mocked(storage.workouts.getExistingGarminActivityIds).mockResolvedValue([]);
   vi.mocked(storage.workouts.listDeviceRecordingsForDates).mockResolvedValue([]);
+  vi.mocked(storage.workouts.listKeptHealthConnectLogsForDates).mockResolvedValue([]);
   vi.mocked(storage.workouts.listUntouchedHealthConnectLogsForDates).mockResolvedValue([]);
   vi.mocked(storage.workouts.binWorkoutLogs).mockResolvedValue(0);
   vi.mocked(storage.workouts.createGarminWorkoutLogs).mockImplementation(
@@ -263,6 +265,20 @@ describe("POST /sync import accounting", () => {
     );
     const inserted = vi.mocked(storage.workouts.createGarminWorkoutLogs).mock.calls[0][0];
     expect(inserted.map((row) => row.garminActivityId)).toEqual(["2"]);
+  });
+
+  it("skips a session the athlete has from Health Connect and rated", async () => {
+    connectionMocks.getGarminConnection.mockResolvedValue(conn());
+    FakeGarminConnect.getActivitiesImpl = () =>
+      Promise.resolve([{ ...activity(1), startTimeGMT: "2026-07-01 07:00:00" }]);
+    vi.mocked(storage.workouts.listKeptHealthConnectLogsForDates).mockResolvedValue([
+      { id: "hc-run", startedAt: new Date("2026-07-01T07:00:05Z"), duration: minutes(25), focus: "Run" },
+    ]);
+
+    const res = await request(app).post("/api/v1/garmin/sync");
+
+    expect(res.body).toMatchObject({ success: true, imported: 0, skipped: 1, total: 1 });
+    expect(storage.workouts.createGarminWorkoutLogs).not.toHaveBeenCalled();
   });
 
   // D34 (CODEBASE_ANALYSIS_2026-10-03): only a genuine auth rejection records
