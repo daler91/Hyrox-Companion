@@ -46,9 +46,18 @@ fun planDayOptions(entries: List<TimelineEntry>, date: String, linked: String? =
 private const val LINK_WINDOW_DAYS = 7
 private const val MAX_OPTIONS = 8
 
+/** The choice only a workout not saved yet has: leaving it to the server to find its session. */
+class AutomaticPlanDay(val selected: Boolean, val onPick: () -> Unit)
+
 /** Choosing the plan day a workout counts towards, or none. */
 @Composable
-fun PlanDayPickerSheet(options: List<PlanDayOption>, selected: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
+fun PlanDayPickerSheet(
+    options: List<PlanDayOption>,
+    selected: String?,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    automatic: AutomaticPlanDay? = null,
+) {
     val colors = FitaiTheme.colors
     val type = FitaiTheme.typography
     FitaiBottomSheet(onDismissRequest = onDismiss) {
@@ -61,7 +70,8 @@ fun PlanDayPickerSheet(options: List<PlanDayOption>, selected: String?, onPick: 
             )
             if (options.isEmpty()) Text("No plan days near this date.", style = type.body, color = colors.textMuted)
             options.forEach { option -> PickRow(option.label, option.planDayId == selected) { onPick(option.planDayId) } }
-            PickRow("Not part of the plan", selected == null) { onPick(null) }
+            if (automatic != null) PickRow("Match automatically", automatic.selected, automatic.onPick)
+            PickRow("Not part of the plan", selected == null && automatic?.selected != true) { onPick(null) }
         }
     }
 }

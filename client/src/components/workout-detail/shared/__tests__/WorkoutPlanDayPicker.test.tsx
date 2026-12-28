@@ -51,6 +51,7 @@ function renderPicker(props: {
   planId: string | null;
   planDayId: string | null;
   onChange: (next: PlanDayLink) => void;
+  automatic?: { active: boolean; onPick: () => void };
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -105,6 +106,34 @@ describe("WorkoutPlanDayPicker", () => {
     expect(onChange).toHaveBeenCalledWith({ planId: null, planDayId: null });
   });
 
+  it("offers matching the day's session only for a workout not saved yet, apart from 'No plan'", async () => {
+    const onChange = vi.fn();
+    const onPick = vi.fn();
+    const user = userEvent.setup();
+    const { unmount } = renderPicker({
+      planId: null,
+      planDayId: null,
+      onChange,
+      automatic: { active: true, onPick },
+    });
+
+    const planSelect = await screen.findByRole("combobox", { name: /select training plan/i });
+    expect(planSelect).toHaveTextContent("Match automatically");
+    await user.click(planSelect);
+    await user.click(await screen.findByRole("option", { name: /^No plan$/i }));
+    expect(onChange).toHaveBeenCalledWith({ planId: null, planDayId: null });
+    expect(onPick).not.toHaveBeenCalled();
+    unmount();
+
+    renderPicker({ planId: null, planDayId: null, onChange, automatic: { active: false, onPick } });
+    const chosen = await screen.findByRole("combobox", { name: /select training plan/i });
+    expect(chosen).toHaveTextContent("No plan");
+    await user.click(chosen);
+    await user.click(await screen.findByRole("option", { name: "Match automatically" }));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it("shows an empty state when the user has no plans", async () => {
     vi.mocked(api.plans.list).mockResolvedValue([] as never);
     renderPicker({ planId: null, planDayId: null, onChange: vi.fn() });
@@ -121,6 +150,7 @@ describe("WorkoutPlanDayPicker", () => {
 
     const planSelect = await screen.findByRole("combobox", { name: /select training plan/i });
     expect(planSelect).toHaveTextContent(/no plan/i);
+    expect(screen.queryByText("Match automatically")).toBeNull();
     // The day sub-picker only appears once a plan is selected.
     expect(screen.queryByRole("combobox", { name: /select plan day/i })).toBeNull();
   });

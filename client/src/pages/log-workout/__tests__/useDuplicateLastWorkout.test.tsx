@@ -48,6 +48,7 @@ describe("useDuplicateLastWorkout", () => {
     });
     const setPlanId = vi.fn();
     const setPlanDayId = vi.fn();
+    const setOffPlan = vi.fn();
     const setDurationMinutes = vi.fn();
     const setDistance = vi.fn();
     const setAvgHeartrate = vi.fn();
@@ -67,6 +68,7 @@ describe("useDuplicateLastWorkout", () => {
           setFreeText: vi.fn(),
           setPlanId,
           setPlanDayId,
+          setOffPlan,
           resetEditor: vi.fn(),
           toast: vi.fn(),
         }),
@@ -80,6 +82,7 @@ describe("useDuplicateLastWorkout", () => {
     await waitFor(() => {
       expect(setPlanId).toHaveBeenCalledWith(null);
       expect(setPlanDayId).toHaveBeenCalledWith(null);
+      expect(setOffPlan).toHaveBeenCalledWith(false);
       expect(setDurationMinutes).toHaveBeenCalledWith("");
       expect(setDistance).toHaveBeenCalledWith("");
       expect(setAvgHeartrate).toHaveBeenCalledWith("");

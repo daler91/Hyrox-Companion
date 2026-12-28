@@ -91,6 +91,15 @@ class LogDraftTest {
         assertEquals(Patch.of(8047.0), draft.toRequest(distanceUnit = "miles").distanceMeters)
     }
 
+    @Test
+    fun aWorkoutKeptOutOfThePlanSaysSo() {
+        val draft = LogDraft(date = today, text = "Run", rpe = 5)
+
+        // Nothing picked: left out, for the server to look for that day's session.
+        assertEquals(Patch.Absent, draft.toRequest().planDayId)
+        assertEquals(Patch.of(null), draft.copy(offPlan = true).toRequest().planDayId)
+    }
+
     private fun latest(sets: List<ExerciseSetRow>, mainWorkout: String = "Squats") = WorkoutLatest(
         id = "w1",
         userId = "u1",

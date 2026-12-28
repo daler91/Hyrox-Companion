@@ -35,6 +35,8 @@ export interface ReflectFields {
   readonly setPlanId: (value: string | null) => void;
   readonly planDayId: string | null;
   readonly setPlanDayId: (value: string | null) => void;
+  readonly offPlan: boolean;
+  readonly setOffPlan: (value: boolean) => void;
   readonly notes: string;
   readonly setNotes: (value: string) => void;
   readonly isNotesListening: boolean;
@@ -73,6 +75,8 @@ export function ReflectStep({
   setPlanId,
   planDayId,
   setPlanDayId,
+  offPlan,
+  setOffPlan,
   notes,
   setNotes,
   isNotesListening,
@@ -199,7 +203,8 @@ export function ReflectStep({
         <CardHeader>
           <CardTitle className="text-lg">Connect to a plan</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Optionally link this workout to a scheduled plan day so it counts toward your plan.
+            If this is the session planned for that day, it completes it. Pick a day to choose
+            yourself, or No plan to keep it out of your plan.
           </p>
         </CardHeader>
         <CardContent>
@@ -209,6 +214,15 @@ export function ReflectStep({
             onChange={(next) => {
               setPlanId(next.planId);
               setPlanDayId(next.planDayId);
+              setOffPlan(next.planDayId === null);
+            }}
+            automatic={{
+              active: !offPlan,
+              onPick: () => {
+                setPlanId(null);
+                setPlanDayId(null);
+                setOffPlan(false);
+              },
             }}
             idPrefix="log-plan"
           />

@@ -256,7 +256,8 @@ const DEVICE_PROVENANCE_FIELDS = {
  * What a client may send when CREATING a workout.
  *
  * `planDayId` is allowed and is ownership-checked server-side by
- * `resolveActivePlanLinks`. `planId` is not: it is always derived from the
+ * `resolveActivePlanLinks`; null keeps the workout out of the plan, and left
+ * out the server decides whether it was the day's planned session. `planId` is not: it is always derived from the
  * resolved day, or from the plan covering the workout's date, and
  * `applyResolvedPlanLinks` overwrites whatever arrived in the body. Omitting it
  * keeps the published contract honest about that.
@@ -947,6 +948,10 @@ export const structureBlocksPayloadSchema = z.array(structureBlockSchema).max(10
  * left structureBlocks out, so the generated app models could not send blocks.
  */
 export const createWorkoutPayloadSchema = insertWorkoutLogRouteSchema.extend({
+  planDayId: insertWorkoutLogRouteSchema.shape.planDayId.openapi({
+    description:
+      "The planned session this workout completes. Left out, the server matches the workout to the active plan's session on its date when it reads as that session; null keeps it out of the plan",
+  }),
   // Optional here only: left out or blank, the server writes it from the
   // exercises (shared/workoutSummary.ts generateSummary), as the web did.
   mainWorkout: z.string().max(MAX_WORKOUT_TEXT_LEN).optional().openapi({

@@ -67,6 +67,7 @@ import com.fitai.coach.ui.session.LocalUserSession
 import com.fitai.coach.ui.theme.FitaiTheme
 import com.fitai.coach.ui.theme.Radius
 import com.fitai.coach.ui.theme.Spacing
+import com.fitai.coach.ui.workout.AutomaticPlanDay
 import com.fitai.coach.ui.workout.ExercisePickerSheet
 import com.fitai.coach.ui.workout.PlanDayOption
 import com.fitai.coach.ui.workout.PlanDayPickerSheet
@@ -398,23 +399,21 @@ private fun SetValue(
 
 /** "Connect to a plan": which plan day this workout counts towards, if any. */
 @Composable
-private fun ConnectToPlan(draft: LogDraft, options: List<PlanDayOption>, onPick: (PlanDayOption?) -> Unit) {
+private fun ConnectToPlan(draft: LogDraft, options: List<PlanDayOption>, onPick: (PlanDayOption?) -> Unit, onAutomatic: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     FitaiCard {
         Text("Connect to a plan", style = FitaiTheme.typography.h3, color = FitaiTheme.colors.text)
         Text(
-            draft.planDayLabel?.let { "Counts towards $it" } ?: "Optionally link this workout to a plan day so it counts toward your plan.",
+            when {
+                draft.planDayLabel != null -> "Counts towards ${draft.planDayLabel}"
+                draft.offPlan -> "Kept out of your plan."
+                else -> "If this is the session planned for that day, it completes it. Pick a day to choose yourself."
+            },
             style = FitaiTheme.typography.bodySm,
             color = FitaiTheme.colors.textMuted,
         )
         FitaiButton(
-            if (draft.planDayId ==
-                null
-            ) {
-                "Choose a plan day"
-            } else {
-                "Change"
-            },
+            if (draft.planDayId == null && !draft.offPlan) "Choose a plan day" else "Change",
             onClick = { picking = true },
             variant = ButtonVariant.Secondary,
         )
@@ -428,6 +427,10 @@ private fun ConnectToPlan(draft: LogDraft, options: List<PlanDayOption>, onPick:
                 picking = false
             },
             onDismiss = { picking = false },
+            automatic = AutomaticPlanDay(selected = draft.planDayId == null && !draft.offPlan) {
+                onAutomatic()
+                picking = false
+            },
         )
     }
 }
@@ -482,7 +485,7 @@ private fun Reflect(
             keyboardOptions = wholeNumber,
         )
     }
-    ConnectToPlan(draft, planDays, vm::connectPlanDay)
+    ConnectToPlan(draft, planDays, vm::connectPlanDay, vm::matchPlanDay)
     FitaiTextField(
         draft.notes,
         { notes -> vm.edit { it.copy(notes = notes) } },

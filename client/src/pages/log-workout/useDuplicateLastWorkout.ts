@@ -20,6 +20,7 @@ interface UseDuplicateLastWorkoutOptions {
   readonly setFreeText: (value: string) => void;
   readonly setPlanId: (value: string | null) => void;
   readonly setPlanDayId: (value: string | null) => void;
+  readonly setOffPlan: (value: boolean) => void;
   readonly resetEditor: (
     blocks: string[],
     data: Record<string, StructuredExercise>,
@@ -43,6 +44,7 @@ export function useDuplicateLastWorkout({
   setFreeText,
   setPlanId,
   setPlanDayId,
+  setOffPlan,
   resetEditor,
   toast,
   unitPreferences,
@@ -64,6 +66,7 @@ export function useDuplicateLastWorkout({
       setNotes(latest.notes ?? "");
       setPlanId(null);
       setPlanDayId(null);
+      setOffPlan(false);
 
       const structureBlocks = Array.isArray(latest.structureBlocks) ? latest.structureBlocks : [];
       const hasStructureBlocks = structureBlocks.length > 0;

@@ -43,7 +43,7 @@ export function useWorkoutForm({
       distance: form.distance,
       avgHeartrate: form.avgHeartrate,
       maxHeartrate: form.maxHeartrate,
-      planDayId: form.planDayId,
+      planDayId: form.planDayId ?? (form.offPlan ? null : undefined),
       exerciseBlocks,
       exerciseData,
       structureBlocks,

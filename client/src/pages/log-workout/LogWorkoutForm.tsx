@@ -98,6 +98,8 @@ function LogWorkoutFormBody({ userKey, onDiscardDraft }: Readonly<LogWorkoutForm
     setPlanId,
     planDayId,
     setPlanDayId,
+    offPlan,
+    setOffPlan,
     timeOfDayMin,
     setTimeOfDayMin,
     voiceInput,
@@ -124,6 +126,7 @@ function LogWorkoutFormBody({ userKey, onDiscardDraft }: Readonly<LogWorkoutForm
           maxHeartrate: initialDraft.maxHeartrate,
           planId: initialDraft.planId,
           planDayId: initialDraft.planDayId,
+          offPlan: initialDraft.offPlan,
           timeOfDayMin: initialDraft.timeOfDayMin,
         }
       : undefined,
@@ -152,6 +155,7 @@ function LogWorkoutFormBody({ userKey, onDiscardDraft }: Readonly<LogWorkoutForm
     setFreeText,
     setPlanId,
     setPlanDayId,
+    setOffPlan,
     resetEditor,
     toast,
     unitPreferences: { weightUnit, distanceUnit },
@@ -174,6 +178,7 @@ function LogWorkoutFormBody({ userKey, onDiscardDraft }: Readonly<LogWorkoutForm
     maxHeartrate,
     planId,
     planDayId,
+    offPlan,
     useTextMode,
     exerciseBlocks,
     exerciseData,
@@ -244,6 +249,8 @@ function LogWorkoutFormBody({ userKey, onDiscardDraft }: Readonly<LogWorkoutForm
       setPlanId={setPlanId}
       planDayId={planDayId}
       setPlanDayId={setPlanDayId}
+      offPlan={offPlan}
+      setOffPlan={setOffPlan}
       notes={notes}
       setNotes={setNotes}
       freeText={freeText}

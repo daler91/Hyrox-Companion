@@ -38,10 +38,12 @@ describe("useLogWorkoutDraft", () => {
         },
       },
       blockCounter: 1,
+      offPlan: true,
     });
 
     const loaded = loadLogWorkoutDraft(userKey);
     expect(loaded).not.toBeNull();
+    expect(loaded?.offPlan).toBe(true);
     expect(loaded?.title).toBe("Leg day");
     expect(loaded?.notes).toBe("Felt strong");
     expect(loaded?.rpe).toBe(8);

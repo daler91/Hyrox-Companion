@@ -15,6 +15,7 @@ import {
 import { api, QUERY_KEYS } from "@/lib/api";
 
 const NO_PLAN = "__none__";
+const AUTOMATIC = "__automatic__";
 
 export interface PlanDayLink {
   readonly planId: string | null;
@@ -32,6 +33,14 @@ interface WorkoutPlanDayPickerProps {
    * NOT fire — so a caller that mutates on change never commits a half-selection.
    */
   readonly onChange: (next: PlanDayLink) => void;
+  /**
+   * For a workout not saved yet: saved without a day, it completes the day's
+   * session when it reads as that session (server/services/workoutService/
+   * unplannedLogMatch.ts). The picker then offers that beside "No plan", which
+   * keeps the workout out of the plan. `active` while neither a day nor "No
+   * plan" has been chosen.
+   */
+  readonly automatic?: { readonly active: boolean; readonly onPick: () => void };
   readonly disabled?: boolean;
   readonly idPrefix?: string;
 }
@@ -47,6 +56,7 @@ export function WorkoutPlanDayPicker({
   planId,
   planDayId,
   onChange,
+  automatic,
   disabled = false,
   idPrefix = "workout-plan",
 }: WorkoutPlanDayPickerProps) {
@@ -78,10 +88,11 @@ export function WorkoutPlanDayPicker({
   const scheduledDays = (planDetailQuery.data?.days ?? []).filter((day) => day.scheduledDate != null);
 
   const handlePlanChange = (value: string) => {
-    if (value === NO_PLAN) {
+    if (value === NO_PLAN || value === AUTOMATIC) {
       setSelectedPlanId(null);
       setSelectedDayId(null);
-      onChange({ planId: null, planDayId: null });
+      if (value === AUTOMATIC) automatic?.onPick();
+      else onChange({ planId: null, planDayId: null });
       return;
     }
     // New plan: clear the day so the athlete makes a fresh choice within it.
@@ -112,16 +123,18 @@ export function WorkoutPlanDayPicker({
   }
 
   const daysLoading = planDetailQuery.isLoading;
+  const withoutPlan = automatic?.active ? AUTOMATIC : NO_PLAN;
 
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-plan`}>Plan</Label>
-        <Select value={selectedPlanId ?? NO_PLAN} onValueChange={handlePlanChange} disabled={disabled}>
+        <Select value={selectedPlanId ?? withoutPlan} onValueChange={handlePlanChange} disabled={disabled}>
           <SelectTrigger id={`${idPrefix}-plan`} aria-label="Select training plan" data-testid={`${idPrefix}-plan-select`}>
             <SelectValue placeholder="No plan" />
           </SelectTrigger>
           <SelectContent>
+            {automatic ? <SelectItem value={AUTOMATIC}>Match automatically</SelectItem> : null}
             <SelectItem value={NO_PLAN}>No plan</SelectItem>
             {plans.map((plan) => (
               <SelectItem key={plan.id} value={plan.id}>

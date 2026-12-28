@@ -8,6 +8,7 @@ import {
   planDays,
   type StructureBlockInput,
   type StructureSetRelink,
+  type TrainingPlan,
   trainingPlans,
   type UpdateWorkoutLog,
   users,
@@ -15,12 +16,14 @@ import {
   type WorkoutLogDeviceLinkColumns,
   workoutLogs,
 } from "@shared/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import { db } from "../../db";
 import { AppError, ErrorCode } from "../../errors";
 import { logger } from "../../logger";
 import { storage } from "../../storage";
+import { COMPLETED_PLAN_DAY } from "../../storage/planDayStatus";
+import { deriveRaceDayOverride } from "../../storage/raceDayView";
 import { enqueueAutoCoach, enqueueAutoCoachInBackground } from "../autoCoachQueue";
 import { loadUnitPreferences } from "../unitPreferences";
 import { ADHERENCE_RESET, persistAdherenceSnapshot } from "./adherence";
@@ -34,6 +37,7 @@ import {
   structureReplacementOptions,
 } from "./structure";
 import type { CreateWorkoutResult, UpdateWorkoutResult, WorkoutTx } from "./types";
+import { type OpenPlannedSession, plannedSessionFor, type UnplannedLog } from "./unplannedLogMatch";
 
 /**
  * Whether a workout dated `date` falls within a plan's [startDate, endDate]
@@ -50,42 +54,71 @@ export function isDateWithinPlanWindow(
   return date >= startDate && date <= endDate;
 }
 
+interface PlanLinks {
+  readonly planId?: string | null;
+  readonly planDayId?: string | null;
+}
+
+const NOT_IN_A_PLAN: PlanLinks = { planId: null, planDayId: null };
+
+/**
+ * The plan's sessions of `date` still waiting for a workout, as the timeline
+ * shows them: on the race date, the race, whatever the plan had written there.
+ */
+async function openSessionsOn(
+  date: string,
+  plan: TrainingPlan,
+  userId: string,
+): Promise<OpenPlannedSession[]> {
+  const days = (await storage.plans.listOpenPlanDaysForDates(userId, [date])).filter(
+    (day) => day.planId === plan.id,
+  );
+  if (days.length === 0) return [];
+  const override = deriveRaceDayOverride(date, plan.raceDate);
+  if (override) return days.map((day) => ({ ...override, id: day.id, exercises: [] }));
+  const setsByDay = await storage.workouts.getExerciseSetsByPlanDays(
+    days.map((day) => day.id),
+    userId,
+  );
+  return days.map((day) => ({ ...day, exercises: setsByDay.get(day.id) ?? [] }));
+}
+
+/**
+ * The plan and plan day a new log belongs to. A day the athlete named is
+ * theirs or nobody's. An explicit null is them saying the workout was none of
+ * the plan's, and stays that way. A log that says nothing goes to the plan
+ * covering its date, and to the day's session if it reads as that session
+ * (plannedSessionFor), one the nightly sweep has marked missed included.
+ */
 async function resolveActivePlanLinks(
   workoutData: InsertWorkoutLog,
   userId: string,
-): Promise<{ planId?: string | null; planDayId?: string | null }> {
-  if (workoutData.planDayId) {
-    // Already linked to a plan day — derive planId from it
-    const planDay = await storage.plans.getPlanDay(workoutData.planDayId, userId);
-    if (!planDay) {
-      // planDayId does not belong to this user — reject it
-      return { planId: null, planDayId: null };
-    }
-    return { planId: planDay.planId, planDayId: workoutData.planDayId };
+  content: Pick<UnplannedLog, "exercises" | "structureBlocks">,
+): Promise<PlanLinks> {
+  const { date, planDayId } = workoutData;
+  if (planDayId === null) return NOT_IN_A_PLAN;
+  if (planDayId) {
+    const planDay = await storage.plans.getPlanDay(planDayId, userId);
+    return planDay ? { planId: planDay.planId, planDayId } : NOT_IN_A_PLAN;
   }
 
-  // Standalone workout — find the plan covering the workout's date
-  if (!workoutData.date) return {};
+  if (!date) return {};
 
-  const plan = await storage.plans.getPlanForDate(userId, workoutData.date);
+  const plan = await storage.plans.getPlanForDate(userId, date);
   if (!plan) return {};
 
   // getPlanForDate falls back to the nearest plan even when the date is outside
   // every plan's window, so only attribute when the workout actually falls within
   // this plan's range — otherwise the timeline would tag it with an unrelated plan.
-  if (!isDateWithinPlanWindow(workoutData.date, plan.startDate, plan.endDate)) {
+  if (!isDateWithinPlanWindow(date, plan.startDate, plan.endDate)) {
     return {};
   }
 
-  const planId = plan.id;
-
-  // Try to auto-match to a specific plan day on the same date
-  const matchingDay = await storage.plans.findMatchingPlanDay(planId, workoutData.date);
-  if (matchingDay) {
-    return { planId, planDayId: matchingDay.id };
-  }
-
-  return { planId };
+  const session = plannedSessionFor(
+    { ...workoutData, ...content },
+    await openSessionsOn(date, plan, userId),
+  );
+  return { planId: plan.id, planDayId: session?.id };
 }
 
 /**
@@ -101,7 +134,7 @@ async function resolveActivePlanLinks(
  */
 function applyResolvedPlanLinks(
   workoutData: InsertWorkoutLog,
-  planLinks: { planId?: string | null; planDayId?: string | null },
+  planLinks: PlanLinks,
 ): InsertWorkoutLog {
   return {
     ...workoutData,
@@ -119,7 +152,7 @@ async function markPlanDayCompleted(
 ): Promise<void> {
   await tx
     .update(planDays)
-    .set({ status: "completed" })
+    .set(COMPLETED_PLAN_DAY)
     .from(trainingPlans)
     .where(
       and(
@@ -282,12 +315,49 @@ async function existingLogForPlainConfirm(
   const { planDayId } = enrichedData;
   if (!planDayId) return undefined;
   const day = await lockPlanDayForNewLog(tx, planDayId);
-  if ((exercises?.length ?? 0) > 0 || (structureBlocks?.length ?? 0) > 0) return undefined;
+  if ((exercises?.length ?? 0) > 0 || hasBlocks(structureBlocks)) return undefined;
   const existing = await newestLogOnPlanDay(tx, planDayId, userId);
   if (!existing) return undefined;
   assertPlainConfirmOfLoggedDay(isPlainConfirm(enrichedData, day));
   await markPlanDayCompleted(tx, planDayId, userId);
   return existing;
+}
+
+function hasBlocks(structureBlocks: StructureBlockInput[] | undefined): boolean {
+  return (structureBlocks?.length ?? 0) > 0;
+}
+
+function loadLogSets(tx: WorkoutTx, workoutLogId: string): Promise<ExerciseSet[]> {
+  return tx
+    .select()
+    .from(exerciseSets)
+    .where(eq(exerciseSets.workoutLogId, workoutLogId))
+    .orderBy(asc(exerciseSets.sortOrder));
+}
+
+/**
+ * Fill a new log on a plan day with the day's prescription, as performed: a
+ * confirm that brings no exercises and no blocks of its own says the session
+ * was done as written. One that brings blocks is the athlete's own account,
+ * and copied in beside them, the prescription recorded planned squats as done
+ * in a session that was an AMRAP, at 100% compliance.
+ */
+async function saveAsPrescribed(
+  tx: WorkoutTx,
+  log: WorkoutLog,
+  planDayId: string,
+  userId: string,
+): Promise<CreateWorkoutResult> {
+  const blockIdMap = await copyPrescribedStructureIntoLog(tx, planDayId, log.id);
+  const copied = await copyPrescribedSetsIntoLog(
+    tx,
+    planDayId,
+    log.id,
+    blockIdMap,
+    await loadUnitPreferences(userId, tx),
+  );
+  await persistAdherenceSnapshot(tx, log.id, planDayId, copied);
+  return copied.length > 0 ? { ...log, exerciseSets: copied } : log;
 }
 
 // Exported for the device-link paths (deviceActivityLink.ts), which build a
@@ -327,24 +397,14 @@ export async function createWorkoutInTx(
   }
 
   let savedSets: ExerciseSet[] = [];
-  let clientSuppliedSetCount = 0;
-  if (exercises && Array.isArray(exercises) && exercises.length > 0) {
+  if (exercises && exercises.length > 0) {
     savedSets = await insertClientSuppliedExercises(tx, exercises, log.id, userId);
-    clientSuppliedSetCount = savedSets.length;
-  } else if (enrichedData.planDayId && !enrichedData.autoLinkRecordingOnly) {
-    const blockIdMap = await copyPrescribedStructureIntoLog(tx, enrichedData.planDayId, log.id);
-    savedSets = await copyPrescribedSetsIntoLog(
-      tx,
-      enrichedData.planDayId,
-      log.id,
-      blockIdMap,
-      await loadUnitPreferences(userId, tx),
-    );
+  } else if (enrichedData.planDayId && !enrichedData.autoLinkRecordingOnly && !hasBlocks(structureBlocks)) {
+    // Nothing of the athlete's own: the session was done as prescribed, sets
+    // and structure alike, so there are no blocks of theirs to save below.
+    return await saveAsPrescribed(tx, log, enrichedData.planDayId, userId);
   }
 
-  if (enrichedData.planDayId && !enrichedData.autoLinkRecordingOnly) {
-    await persistAdherenceSnapshot(tx, log.id, enrichedData.planDayId, savedSets);
-  }
   const resolvedStructure = resolveStructureBlocksForPersist({
     structureBlocks,
     exercises,
@@ -358,7 +418,13 @@ export async function createWorkoutInTx(
     source: resolvedStructure.source,
   }, "Persisting workout structure blocks using resolved source.");
   if (resolvedStructure.blocks !== undefined) {
-    await replaceWorkoutStructure(tx, log.id, resolvedStructure.blocks, structureReplacementOptions(clientSuppliedSetCount));
+    const derived = await replaceWorkoutStructure(tx, log.id, resolvedStructure.blocks, structureReplacementOptions(savedSets.length));
+    // Blocks sent without rows become the rows: what the session was, for the
+    // adherence below and for the caller.
+    if (derived > 0) savedSets = await loadLogSets(tx, log.id);
+  }
+  if (enrichedData.planDayId && !enrichedData.autoLinkRecordingOnly) {
+    await persistAdherenceSnapshot(tx, log.id, enrichedData.planDayId, savedSets);
   }
 
   if (savedSets.length > 0) return { ...log, exerciseSets: savedSets };
@@ -384,7 +450,7 @@ export async function createWorkoutAndScheduleCoaching(
   userId: string,
   structureBlocks?: StructureBlockInput[],
 ): Promise<CreateWorkoutResult> {
-  const planLinks = await resolveActivePlanLinks(workoutData, userId);
+  const planLinks = await resolveActivePlanLinks(workoutData, userId, { exercises, structureBlocks });
   const enrichedData = applyResolvedPlanLinks(workoutData, planLinks);
 
   const { workout, shouldCoach } = await db.transaction(async (tx) => {

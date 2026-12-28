@@ -44,6 +44,17 @@ describe("buildWorkoutSavePayload", () => {
     });
   });
 
+  it.each([
+    { name: "names the plan day picked", planDayId: "day-1", sent: [["planDayId", "day-1"]] },
+    { name: "says null for No plan", planDayId: null, sent: [["planDayId", null]] },
+    { name: "leaves the day out for the server to match", planDayId: undefined, sent: [] },
+  ])("$name", ({ planDayId, sent }) => {
+    const result = buildWorkoutSavePayload({ ...baseInput, freeText: "5k easy run", planDayId });
+
+    const payload = result.ok ? result.payload : {};
+    expect(Object.entries(payload).filter(([key]) => key === "planDayId")).toEqual(sent);
+  });
+
   it("includes an optional workout duration when provided", () => {
     const result = buildWorkoutSavePayload({
       ...baseInput,
