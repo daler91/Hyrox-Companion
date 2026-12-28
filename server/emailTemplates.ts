@@ -195,7 +195,8 @@ export interface WeeklyReviewReminderData {
 const PR_METRIC_LABELS: Record<string, string> = {
   maxWeight: "heaviest lift",
   maxDistance: "longest distance",
-  bestTime: "fastest time",
+  // Not "fastest": a hold's best time is its longest.
+  bestTime: "best time",
   estimated1RM: "estimated 1RM",
 };
 

@@ -1256,6 +1256,17 @@ describe('weekly summary window', () => {
     expect(vi.mocked(sendPushToUser).mock.calls[0][1].url).toBe('/review?week=2026-07-13');
   });
 
+  it('counts new records from training only, as the review it links to does', async () => {
+    const user = makeMockUser({ id: 1, email: 'a@example.com' });
+    const { storage } = windowStorage(user);
+
+    await processWeeklySummary(storage, user as never, new Date('2026-07-20T09:00:00Z'));
+
+    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(1, undefined, undefined, {
+      onlyTraining: true,
+    });
+  });
+
   it('passes the same window to the mailer as it queried', async () => {
     const { sendWeeklySummary } = await import('./email');
     const user = makeMockUser({ id: 1, email: 'a@example.com' });

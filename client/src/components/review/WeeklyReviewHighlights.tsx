@@ -11,7 +11,8 @@ import { formatPersonalRecordValue } from "@/lib/personalRecordFormat";
 const METRIC_LABELS: Record<PersonalRecordMetric, string> = {
   maxWeight: "Heaviest",
   maxDistance: "Furthest",
-  bestTime: "Fastest",
+  // Not "Fastest": a hold's best time is its longest.
+  bestTime: "Best time",
   estimated1RM: "Est. 1RM",
 };
 

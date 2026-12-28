@@ -320,6 +320,20 @@ describe("email generation", () => {
       expect(html).toContain("Back squat — heaviest lift");
     });
 
+    it("does not call a longest hold a fastest time", () => {
+      const { html } = buildWeeklyReviewReminderEmail(baseUser, {
+        ...reviewData,
+        personalRecords: [
+          { exerciseName: "Plank", metric: "bestTime" },
+          { exerciseName: "SkiErg", metric: "bestTime" },
+        ],
+      });
+
+      expect(html).toContain("Plank — best time");
+      expect(html).toContain("SkiErg — best time");
+      expect(html).not.toMatch(/fastest/i);
+    });
+
     it("drops the plan tiles and the missed note for a planless athlete", () => {
       const { html } = buildWeeklyReviewReminderEmail(baseUser, {
         ...reviewData,

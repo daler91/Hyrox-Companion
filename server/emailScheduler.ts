@@ -131,7 +131,12 @@ export async function processWeeklySummary(storage: IStorage, user: User, now: D
   const [stats, completedDates, allSets] = await Promise.all([
     storage.analytics.getWeeklyStats(user.id, weekStartStr, weekEndStr),
     storage.timeline.getCompletedWorkoutDates(user.id),
-    storage.analytics.getExerciseSetsForPersonalRecords(user.id),
+    // Training only, as the weekly review counts its records: a set on a walk
+    // or a stretch raised a "new PR" here that the page the email opens does
+    // not show.
+    storage.analytics.getExerciseSetsForPersonalRecords(user.id, undefined, undefined, {
+      onlyTraining: true,
+    }),
   ]);
   const streak = calculateStreak(completedDates, tz);
   // "PRs This Week" = all-time bests first achieved within last week's window

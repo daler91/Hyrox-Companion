@@ -469,7 +469,7 @@ Each scheduled email goes out at its own **send hour** (0–23 in the athlete's 
 
 - **Trigger**: Sent on the athlete's local Monday at its send hour
 - **Guard**: Claims `user.lastWeeklySummaryAt` before sending (`storage.users.claimWeeklySummary()`, 6-day window). The Monday gate sets the weekly cadence; the claim stops a second send on the same day. The job is not retried, but the send is: see Delivery below
-- **Data gathered**: For the previous Monday-to-Sunday week in the athlete's timezone: completed workouts, plan days completed/planned/missed/skipped (rest, excused and let-go days excluded), a completion rate taken from plan days alone (none when no plan day was due), current streak, new PRs, total training duration
+- **Data gathered**: For the previous Monday-to-Sunday week in the athlete's timezone: completed workouts, plan days completed/planned/missed/skipped (rest, excused and let-go days excluded), a completion rate taken from plan days alone (none when no plan day was due), current streak, new PRs (from training only, as the weekly review counts them), total training duration
 - **Subject line**: `Your Week in Review: X workout(s) completed`
 - **Template**: Full HTML email with stat cards (completed count, total time, and completion rate when plan days were due), a progress bar for the same case, the streak and new-PR cards when there are any, and a CTA into `/review?week=<weekStart>`. The push that rides along opens the same link
 

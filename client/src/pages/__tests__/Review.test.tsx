@@ -112,6 +112,29 @@ describe("Review page", () => {
     });
   });
 
+  it("does not call a longest plank the fastest", async () => {
+    mocks.getWeeklyReview.mockResolvedValue(
+      review({
+        personalRecords: [
+          {
+            exerciseName: "plank",
+            customLabel: null,
+            category: "conditioning",
+            metric: "bestTime",
+            value: 3,
+            date: "2026-06-09",
+            workoutLogId: "wl-1",
+          },
+        ],
+      }),
+    );
+    renderPage();
+
+    const records = await screen.findByTestId("weekly-review-prs");
+    expect(records).toHaveTextContent("Best time");
+    expect(records).not.toHaveTextContent("Fastest");
+  });
+
   it("shows the week it renders, not the week that was requested", async () => {
     // The server resolves the week in the athlete's stored timezone, which can
     // differ from the browser's by a day.
