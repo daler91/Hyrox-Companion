@@ -34,7 +34,8 @@ export function defaultSource(
   if (kind !== "sameSession") return "both";
   const own = athletesOwn(entry1, entry2);
   // An import's "Run" adds nothing to the athlete's description of it.
-  return read(own === "entry1" ? entry1 : entry2) ? own : "both";
+  const ownText = read(own === "entry1" ? entry1 : entry2);
+  return ownText ? own : "both";
 }
 
 /**

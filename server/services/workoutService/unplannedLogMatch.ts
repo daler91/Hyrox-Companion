@@ -87,7 +87,8 @@ function sharesExercise(log: SessionContent, day: OpenPlannedSession): boolean {
 type Fit = "same" | "open" | "different";
 
 function names(title: string, kind: SessionKind): boolean {
-  return kindsNamedIn(title).some((named) => named === kind);
+  const named: readonly SessionKind[] = kindsNamedIn(title);
+  return named.includes(kind);
 }
 
 function fitOf(log: SessionContent, day: OpenPlannedSession): Fit {
