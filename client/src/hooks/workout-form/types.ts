@@ -15,6 +15,7 @@ export interface WorkoutFormInitialValues {
   maxHeartrate?: string;
   planId?: string | null;
   planDayId?: string | null;
+  offPlan?: boolean;
 }
 
 export interface UseWorkoutFormProps {

@@ -417,7 +417,7 @@ export function AdhocLogSheet({ open, onClose }: AdhocLogSheetProps) {
       onOpenChange={(next) => !next && handleClose()}
       beforeDismiss={beforeDismiss}
       title="Log a workout"
-      description="Add an unplanned workout for any date."
+      description="Add a workout for any date. If it's the session planned that day, it completes it."
       contentClassName="sm:max-w-2xl"
       testId="adhoc-log-sheet"
     >

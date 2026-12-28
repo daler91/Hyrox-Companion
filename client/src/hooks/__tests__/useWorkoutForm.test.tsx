@@ -236,6 +236,25 @@ describe('useWorkoutForm', () => {
     });
   });
 
+  it.each([
+    { choice: 'nothing', offPlan: false, sent: undefined },
+    { choice: '"No plan"', offPlan: true, sent: null },
+  ])('saves with $choice chosen for the plan', async ({ offPlan, sent }) => {
+    const { result } = renderFormHook(defaultProps);
+    act(() => {
+      result.current.setFreeText('Run 5k');
+      result.current.setOffPlan(offPlan);
+    });
+
+    act(() => {
+      result.current.handleSave();
+    });
+
+    await waitFor(() => expect(queryClientLib.apiRequest).toHaveBeenCalled());
+    const [, , body] = vi.mocked(queryClientLib.apiRequest).mock.calls[0];
+    expect((body as { planDayId?: string | null }).planDayId).toBe(sent);
+  });
+
   describe('Voice Input Handlers', () => {
     it('appends voice result with a space if needed', () => {
       const handlers = setupVoiceMocks();

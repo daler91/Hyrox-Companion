@@ -55,7 +55,7 @@ Every gap below already has a server endpoint, so closing one is client work onl
 ### Log workout
 - [x] Add an exercise by hand from the library; reorder exercises.
 - [x] **Duplicate last workout** — `GET /workouts/latest`.
-- [x] Connect to a plan day — `GET /plans/{id}`, then `planDayId` on save.
+- [x] Connect to a plan day — `GET /plans/{id}`, then `planDayId` on save: a day, `null` for "No plan", or nothing for "Match automatically".
 - [x] Extra fields: time of day, distance, average and max heart rate.
 
 ## Wave 2: weekly review and analytics

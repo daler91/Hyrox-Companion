@@ -11,10 +11,20 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 public data class PostWorkoutsCombineRequest(
+    /**
+     * The combined workout. A metric left out (duration, calories, distance, heart rate, RPE and so on) is worked out from the sources; one sent is kept as sent
+     */
     public val newWorkout: PostWorkoutsCombineRequest.NewWorkout,
     public val deleteWorkoutIds: List<String>,
     public val skipPlanDayIds: List<String>? = null,
+    /**
+     * True when the sources record one session twice, such as a typed log and its device import: each metric is taken from one source and only one source's sets are kept. False or omitted, they are parts of one workout: times, calories and sets add up
+     */
+    public val sameSession: Boolean? = null,
 ) {
+    /**
+     * The combined workout. A metric left out (duration, calories, distance, heart rate, RPE and so on) is worked out from the sources; one sent is kept as sent
+     */
     @Serializable
     public data class NewWorkout(
         public val date: String,

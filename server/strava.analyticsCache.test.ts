@@ -41,6 +41,7 @@ vi.mock("./storage", () => ({
     workouts: {
       getExistingStravaActivityIds: vi.fn().mockResolvedValue([]),
       listDeviceRecordingsForDates: vi.fn().mockResolvedValue([]),
+      listKeptHealthConnectLogsForDates: vi.fn().mockResolvedValue([]),
     },
   },
 }));

@@ -2,6 +2,7 @@ package com.fitai.coach.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -17,14 +18,32 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val COMBINE = "/api/v1/workouts/combine"
+private const val COMBINE_WITH = "Combine with another workout"
+private const val COMBINE_WORKOUTS = "Combine workouts"
+private const val COMBINED_TITLE = "Combined session"
+
 private val today = FakeApi.today
 
-private fun logged(id: String, focus: String) =
-    """{"id":"log-$id","date":"$today","type":"logged","status":"completed","focus":"$focus","mainWorkout":"","workoutLogId":"$id"}"""
+private fun logged(id: String, focus: String, extra: String = "") =
+    """{"id":"log-$id","date":"$today","type":"logged","status":"completed","focus":"$focus","mainWorkout":"",""" +
+        """"workoutLogId":"$id"$extra}"""
 
 private fun workout(id: String, focus: String, extra: String = "") =
     """{"id":"$id","userId":"u1","date":"$today","focus":"$focus","mainWorkout":"","countsAsTraining":true,""" +
         """"autoLinkRecordingOnly":false,"deviceActivity":{},"exerciseSets":[],"structureBlocks":[]$extra}"""
+
+/** The server combines what it is sent into w9, which the app then opens. */
+private fun FakeApi.combines() {
+    on(
+        "POST",
+        COMBINE,
+        """{"id":"w9","userId":"u1","date":"$today","focus":"Morning run","mainWorkout":"","countsAsTraining":true,""" +
+            """"autoLinkRecordingOnly":false,"deviceActivity":{}}""",
+        status = 201,
+    )
+    on("GET", "/api/v1/workouts/w9", workout("w9", COMBINED_TITLE))
+}
 
 /** Picking workouts on the timeline and deleting them with one undo; combining two workouts from one's detail. */
 @OptIn(ExperimentalTestApi::class)
@@ -73,35 +92,60 @@ class BulkDeleteAndCombineUiTest {
         val api = FakeApi().apply {
             establishedAccount(logged("w1", "Morning run"), logged("w2", "Evening lift"))
             on("GET", "/api/v1/workouts/w1", workout("w1", "Morning run", ""","duration":30"""))
-            on(
-                "POST",
-                "/api/v1/workouts/combine",
-                """{"id":"w9","userId":"u1","date":"$today","focus":"Morning run","mainWorkout":"","countsAsTraining":true,""" +
-                    """"autoLinkRecordingOnly":false,"deviceActivity":{}}""",
-                status = 201,
-            )
-            on("GET", "/api/v1/workouts/w9", workout("w9", "Combined session"))
+            combines()
         }
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             awaitNode(hasText("Morning run"))
             onAllNodesWithText("Morning run").onLast().performClick()
             // Combine sits in the bar pinned under the workout, beside delete.
             awaitNode(hasContentDescription("Delete workout"))
-            awaitNode(hasContentDescription("Combine with another workout"))
-            onNodeWithContentDescription("Combine with another workout").performSemanticsAction(SemanticsActions.OnClick)
+            awaitNode(hasContentDescription(COMBINE_WITH))
+            onNodeWithContentDescription(COMBINE_WITH).performSemanticsAction(SemanticsActions.OnClick)
 
             // Each field starts as both combined; the title keeps just this one's.
-            awaitNode(hasText("Combine workouts"))
+            awaitNode(hasText(COMBINE_WORKOUTS))
             onNodeWithText("Morning run + Evening lift").assertExists()
             onAllNodes(hasText("This workout") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
-            onAllNodes(hasText("Combine workouts") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
+            onAllNodes(hasText(COMBINE_WORKOUTS) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
 
             // The combined workout takes this one's place.
             awaitNode(hasText("Workouts combined"))
-            awaitNode(hasText("Combined session"))
-            val sent = api.sent("POST", "/api/v1/workouts/combine").single().body.orEmpty()
+            awaitNode(hasText(COMBINED_TITLE))
+            val sent = api.sent("POST", COMBINE).single().body.orEmpty()
             assertTrue(""""focus":"Morning run"""" in sent, sent)
             assertTrue(""""deleteWorkoutIds":["w1","w2"]""" in sent, sent)
+            assertTrue(""""duration":30""" in sent, sent)
+        }
+    }
+
+    @Test
+    fun aRunAndItsImportAreCountedOnceWhenTheAthleteSaysSo() {
+        val api = FakeApi().apply {
+            establishedAccount(
+                logged("w1", "Morning run"),
+                logged("w2", "Run", ""","source":"strava","duration":29,"calories":280"""),
+            )
+            on("GET", "/api/v1/workouts/w1", workout("w1", "Morning run", ""","source":"manual","duration":30"""))
+            combines()
+        }
+        appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
+            awaitNode(hasText("Morning run"))
+            onAllNodesWithText("Morning run").onLast().performClick()
+            awaitNode(hasContentDescription(COMBINE_WITH))
+            onNodeWithContentDescription(COMBINE_WITH).performSemanticsAction(SemanticsActions.OnClick)
+
+            // An import could be the same run or another part of the workout, so the athlete says which first.
+            val combine = hasText(COMBINE_WORKOUTS) and hasClickAction()
+            awaitNode(hasText("What are these two workouts?"))
+            onAllNodes(combine).onLast().assertIsNotEnabled()
+            onNode(hasText("The same session, recorded twice") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            awaitNode(hasText("30 min · 280 kcal"))
+            onAllNodes(combine).onLast().performSemanticsAction(SemanticsActions.OnClick)
+
+            awaitNode(hasText("Workouts combined"))
+            val sent = api.sent("POST", COMBINE).single().body.orEmpty()
+            assertTrue(""""sameSession":true""" in sent, sent)
+            assertTrue(""""focus":"Morning run"""" in sent, sent)
             assertTrue(""""duration":30""" in sent, sent)
         }
     }

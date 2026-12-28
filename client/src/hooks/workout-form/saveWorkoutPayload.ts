@@ -21,6 +21,7 @@ interface BuildWorkoutSavePayloadInput {
   readonly distance?: string;
   readonly avgHeartrate?: string;
   readonly maxHeartrate?: string;
+  /** The day it completes, null to keep it out of the plan, or left out to match the day's session. */
   readonly planDayId?: string | null;
   readonly exerciseBlocks: string[];
   readonly exerciseData: Record<string, StructuredExercise>;
@@ -86,7 +87,8 @@ function buildBasePayload({
     ...(avgHr == null ? {} : { avgHeartrate: avgHr }),
     ...(maxHr == null ? {} : { maxHeartrate: maxHr }),
     ...(timeOfDayMin == null ? {} : { timeOfDayMin }),
-    ...(planDayId ? { planDayId } : {}),
+    // Null says "not in my plan"; left out, the server looks for the day's session.
+    ...(planDayId === undefined ? {} : { planDayId }),
   };
 }
 

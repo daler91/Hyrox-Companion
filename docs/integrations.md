@@ -428,7 +428,7 @@ A Health Connect session carries less than a Strava or Garmin recording (no movi
 
 - **Written by a connected provider's app.** A session whose `dataOrigin` is `com.strava` or `com.garmin.android.apps.connectmobile` is skipped while that provider is connected here; its own sync brings the session in with more detail.
 - **Already stored.** A session matching a stored Strava or Garmin recording, another Health Connect import, or another session in the same batch is skipped. The test is the cross-provider one described under [Garmin Connect](#garmin-connect-integration): starts within two minutes, durations within the larger of two minutes and 10%, and sports not plainly different. Health Connect records no moving time, so a session's span stands in for it.
-- **Arriving later from Strava or Garmin.** When a Strava or Garmin sync brings in a session Health Connect already supplied, the Health Connect import moves to the recycle bin (`supersedeHealthConnectRecordings` in `server/services/crossProviderDuplicates.ts`), so the session counts once.
+- **Arriving later from Strava or Garmin.** When a Strava or Garmin sync brings in a session Health Connect already supplied, the Health Connect import moves to the recycle bin (`supersedeHealthConnectRecordings` in `server/services/crossProviderDuplicates.ts`), so the session counts once. An import the athlete has [taken over](#deletions-and-athlete-edits) stays instead, and the recording is not imported.
 
 ### What an Import Looks Like
 
@@ -438,7 +438,7 @@ Each session becomes a standalone `workout_logs` row with `source = 'health_conn
 
 - A session id that is already on a live workout, or on one still in the recycle bin, is never imported again, so an import the athlete deleted stays deleted.
 - A session deleted in Health Connect moves its import to the recycle bin, where it can be restored for the bin's retention period.
-- Both kinds of automatic removal, a deletion in Health Connect and a Strava or Garmin recording superseding the import, leave alone any import the athlete has taken over: one linked to a plan day or given an RPE stays.
+- Both kinds of automatic removal, a deletion in Health Connect and a Strava or Garmin recording superseding the import, leave alone any import the athlete has taken over: one linked to a plan day or given an RPE stays. The Strava or Garmin recording of that session is then the one left out: the sync skips it (`dropRecordingsKeptFromHealthConnect`), so the session still counts once.
 
 ---
 

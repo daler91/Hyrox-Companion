@@ -7,7 +7,8 @@
  *   planned    → skipped    (user explicitly skips)
  *   planned    → missed     (cron marks past planned days as missed)
  *   missed     → completed  (user back-fills a late log)
- *   skipped    → completed  (user un-skips and logs)
+ *   skipped    → completed  (user puts a workout on the day; the skip reason
+ *                           goes with the skip)
  *   completed  → planned    (FORBIDDEN — deletes should drive status from
  *                           the underlying workout_logs count; see S6)
  *   missed     → planned    (when the session moves to today or later —

@@ -34,6 +34,8 @@ export interface LogWorkoutDraft {
   maxHeartrate: string;
   planId?: string | null;
   planDayId?: string | null;
+  /** "No plan" was chosen; older drafts have none, and match on save as they did. */
+  offPlan?: boolean;
   useTextMode: boolean;
   exerciseBlocks: string[];
   exerciseData: Record<string, StructuredExercise>;
@@ -90,6 +92,7 @@ export function loadLogWorkoutDraft(userKey: string): LoadedDraft | null {
       maxHeartrate: parsed.maxHeartrate ?? "",
       planId: parsed.planId ?? null,
       planDayId: parsed.planDayId ?? null,
+      offPlan: parsed.offPlan ?? false,
       useTextMode: parsed.useTextMode ?? false,
       exerciseBlocks: parsed.exerciseBlocks ?? [],
       exerciseData: parsed.exerciseData ?? {},

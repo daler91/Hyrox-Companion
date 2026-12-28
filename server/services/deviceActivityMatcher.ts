@@ -180,7 +180,7 @@ const KIND_WORDS: readonly (readonly [PrescriptionKind, readonly RegExp[]])[] = 
 ];
 
 /** Every kind of session `text` names, the deciding one first. */
-function kindsNamedIn(text: string): PrescriptionKind[] {
+export function kindsNamedIn(text: string): PrescriptionKind[] {
   return KIND_WORDS.filter(([, words]) => words.some((word) => word.test(text))).map(
     ([kind]) => kind,
   );

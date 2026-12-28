@@ -36,6 +36,7 @@ interface UseLogWorkoutDraftPersistenceOptions {
   readonly maxHeartrate: string;
   readonly planId?: string | null;
   readonly planDayId?: string | null;
+  readonly offPlan: boolean;
   readonly useTextMode: boolean;
   readonly exerciseBlocks: string[];
   readonly exerciseData: Record<string, StructuredExercise>;
@@ -59,6 +60,7 @@ export function useLogWorkoutDraftPersistence({
   maxHeartrate,
   planId,
   planDayId,
+  offPlan,
   useTextMode,
   exerciseBlocks,
   exerciseData,
@@ -93,6 +95,7 @@ export function useLogWorkoutDraftPersistence({
         maxHeartrate,
         planId,
         planDayId,
+        offPlan,
         useTextMode,
         exerciseBlocks,
         exerciseData,
@@ -116,6 +119,7 @@ export function useLogWorkoutDraftPersistence({
     maxHeartrate,
     planId,
     planDayId,
+    offPlan,
     useTextMode,
     exerciseBlocks,
     exerciseData,

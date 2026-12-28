@@ -3704,7 +3704,8 @@
           "planDayId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 255
+            "maxLength": 255,
+            "description": "The planned session this workout completes. Left out, the server matches the workout to the active plan's session on its date when it reads as that session; null keeps it out of the plan"
           },
           "calories": {
             "type": "integer",
@@ -17294,7 +17295,7 @@
           "Workouts"
         ],
         "summary": "Combine workouts into one",
-        "description": "Creates newWorkout, moves the sources' exercise sets onto it, deletes the sources and marks skipPlanDayIds as skipped, in one transaction. Every source linked to a plan day must be on the kept day (newWorkout.planDayId) or in skipPlanDayIds.",
+        "description": "Creates newWorkout, with the metrics it leaves out worked out from the sources, moves the sources' exercise sets and structure onto it (one source's only, with sameSession), deletes the sources and marks skipPlanDayIds as skipped, in one transaction. Every source linked to a plan day must be on the kept day (newWorkout.planDayId) or in skipPlanDayIds.",
         "security": [
           {
             "BearerAuth": []
@@ -17423,7 +17424,8 @@
                       "date",
                       "focus",
                       "mainWorkout"
-                    ]
+                    ],
+                    "description": "The combined workout. A metric left out (duration, calories, distance, heart rate, RPE and so on) is worked out from the sources; one sent is kept as sent"
                   },
                   "deleteWorkoutIds": {
                     "type": "array",
@@ -17441,6 +17443,10 @@
                       "minLength": 1
                     },
                     "maxItems": 10
+                  },
+                  "sameSession": {
+                    "type": "boolean",
+                    "description": "True when the sources record one session twice, such as a typed log and its device import: each metric is taken from one source and only one source's sets are kept. False or omitted, they are parts of one workout: times, calories and sets add up"
                   }
                 },
                 "required": [

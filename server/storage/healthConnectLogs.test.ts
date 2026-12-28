@@ -12,6 +12,7 @@ import {
   createHealthConnectWorkoutLogs,
   findUntouchedHealthConnectLogIds,
   getExistingHealthConnectIds,
+  listKeptHealthConnectLogsForDates,
   listUntouchedHealthConnectLogsForDates,
 } from "./healthConnectLogs";
 import { captureWorkoutLogs } from "./recycleBinCapture";
@@ -38,6 +39,7 @@ describe("healthConnectLogs", () => {
     expect(await createHealthConnectWorkoutLogs([])).toEqual([]);
     expect(await getExistingHealthConnectIds("u1", [])).toEqual([]);
     expect(await listUntouchedHealthConnectLogsForDates("u1", [])).toEqual([]);
+    expect(await listKeptHealthConnectLogsForDates("u1", [])).toEqual([]);
     expect(await findUntouchedHealthConnectLogIds("u1", [])).toEqual([]);
     expect(await binWorkoutLogs("u1", [])).toBe(0);
 
@@ -89,6 +91,21 @@ describe("healthConnectLogs", () => {
     expect(where.sql).toContain('"workout_logs"."user_id" = $1');
     expect(where.sql).toContain('"workout_logs"."plan_day_id" is null');
     expect(where.sql).toContain('"workout_logs"."rpe" is null');
+    expect(where.params[0]).toBe("u1");
+  });
+
+  it("listKeptHealthConnectLogsForDates asks for the ones they did take over", async () => {
+    const mock = makeDb();
+    mock.queue([]);
+    Object.assign(db, mock);
+
+    await listKeptHealthConnectLogsForDates("u1", ["2026-11-08"]);
+
+    const where = whereSql(mock);
+    expect(where.sql).toContain('"workout_logs"."health_connect_id" is not null');
+    expect(where.sql).toContain(
+      '("workout_logs"."plan_day_id" is not null or "workout_logs"."rpe" is not null)',
+    );
     expect(where.params[0]).toBe("u1");
   });
 

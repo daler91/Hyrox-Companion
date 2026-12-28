@@ -5,6 +5,9 @@ import { db, type DbExecutor } from "../db";
 
 type DerivedPlanDayStatus = "planned" | "completed";
 
+/** The columns of a plan day that is done: a skip's reason goes with the skip. */
+export const COMPLETED_PLAN_DAY = { status: "completed", skipReason: null } as const;
+
 /**
  * The status a plan day's linked-log count calls for, or null when the stored
  * status stands. D19 (CODEBASE_ANALYSIS_2026-10-03): a "missed" day used to be
@@ -12,16 +15,21 @@ type DerivedPlanDayStatus = "planned" | "completed";
  * late log left it missed — done on the timeline, missed in weekly stats, the
  * weekly review and the email. missed → completed is the "user back-fills a
  * late log" arrow in shared/schema/enums.ts; a let-go on the day goes moot
- * (the guards read it only while the day is still missed). Zero logs never
- * moves a missed day: missed → planned belongs to a reschedule, not a delete.
+ * (the guards read it only while the day is still missed).
+ *
+ * A skipped day goes the same way, the "user un-skips and logs" arrow: putting
+ * a workout on it says it was done after all. Left skipped, it read completed
+ * on the timeline, which shows the log, and skipped in every count.
+ *
+ * Zero logs never moves a missed or skipped day: missed → planned belongs to a
+ * reschedule, and a skip is the athlete's decision, not a deleted log's.
  */
 export function derivedPlanDayStatus(
   status: string | null,
   logCount: number,
 ): DerivedPlanDayStatus | null {
-  if (status === "skipped") return null;
   if (logCount > 0) return "completed";
-  return status === "missed" ? null : "planned";
+  return status === "missed" || status === "skipped" ? null : "planned";
 }
 
 /**
@@ -33,10 +41,9 @@ export function derivedPlanDayStatus(
  * storage/index.ts's dependencies) tries to call the helper during load.
  *
  * Semantics (see {@link derivedPlanDayStatus}):
- *   - "skipped" is explicit user intent — never override.
- *   - "missed" becomes "completed" once a log is linked (a late link, a
- *     recycle-bin restore) — "log late = completed" — and otherwise stays
- *     missed: the cron's verdict stands until the athlete trains.
+ *   - "missed" and "skipped" become "completed" once a log is linked (a late
+ *     link, a recycle-bin restore) — "log late = completed" — and otherwise
+ *     stay: the cron's verdict, or the athlete's own, stands until they train.
  *   - Otherwise: "completed" iff any workout_log references this plan_day,
  *     "planned" when zero. (The missed-day cron will re-mark past-dated
  *     "planned" days on its next run, so ping-ponging is not a concern.)
@@ -76,7 +83,6 @@ async function syncInTransaction(planDayId: string, userId: string, tx: DbExecut
     .for("update", { of: planDays });
 
   if (row?.ownerId !== userId) return;
-  if (row.status === "skipped") return;
 
   const [counted] = await tx
     .select({ count: sql<number>`cast(count(*) as int)` })
@@ -87,7 +93,10 @@ async function syncInTransaction(planDayId: string, userId: string, tx: DbExecut
   const nextStatus = derivedPlanDayStatus(row.status, counted.count);
   if (nextStatus === null || row.status === nextStatus) return;
 
-  await tx.update(planDays).set({ status: nextStatus }).where(eq(planDays.id, planDayId));
+  await tx
+    .update(planDays)
+    .set(nextStatus === "completed" ? COMPLETED_PLAN_DAY : { status: nextStatus })
+    .where(eq(planDays.id, planDayId));
 }
 
 /**
@@ -103,9 +112,8 @@ async function syncInTransaction(planDayId: string, userId: string, tx: DbExecut
  *      actually needs to change.
  *
  * Semantics are identical to the single-id version, applied per row:
- * "skipped" is never overridden, "missed" only moves to "completed",
- * ownership is enforced per row, and a row already at its derived status is
- * left untouched.
+ * "missed" and "skipped" only move to "completed", ownership is enforced per
+ * row, and a row already at its derived status is left untouched.
  */
 export function syncPlanDayStatusesFromWorkouts(
   planDayIds: readonly string[],
@@ -133,7 +141,7 @@ async function syncManyInTransaction(
     .where(inArray(planDays.id, planDayIds))
     .for("update", { of: planDays });
 
-  const eligible = rows.filter((row) => row.ownerId === userId && row.status !== "skipped");
+  const eligible = rows.filter((row) => row.ownerId === userId);
   if (eligible.length === 0) return;
 
   const counts = await tx
@@ -164,7 +172,7 @@ async function syncManyInTransaction(
   }
 
   if (toComplete.length) {
-    await tx.update(planDays).set({ status: "completed" }).where(inArray(planDays.id, toComplete));
+    await tx.update(planDays).set(COMPLETED_PLAN_DAY).where(inArray(planDays.id, toComplete));
   }
   if (toPlan.length) {
     await tx.update(planDays).set({ status: "planned" }).where(inArray(planDays.id, toPlan));

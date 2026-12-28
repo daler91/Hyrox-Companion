@@ -911,6 +911,13 @@
       "when": 1798385773936,
       "tag": "0129_usda_portion_amounts",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798425017211,
+      "tag": "0130_skipped_days_with_a_log",
+      "breakpoints": true
     }
   ]
 }

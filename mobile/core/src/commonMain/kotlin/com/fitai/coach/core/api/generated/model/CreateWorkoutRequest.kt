@@ -25,6 +25,9 @@ public data class CreateWorkoutRequest(
     public val duration: Patch<Int> = Patch.Absent,
     public val rpe: Patch<Int> = Patch.Absent,
     public val timeOfDayMin: Patch<Int> = Patch.Absent,
+    /**
+     * The planned session this workout completes. Left out, the server matches the workout to the active plan's session on its date when it reads as that session; null keeps it out of the plan
+     */
     public val planDayId: Patch<String> = Patch.Absent,
     public val calories: Patch<Int> = Patch.Absent,
     public val distanceMeters: Patch<Double> = Patch.Absent,

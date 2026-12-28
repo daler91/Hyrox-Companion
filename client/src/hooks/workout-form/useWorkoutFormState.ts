@@ -22,6 +22,9 @@ export function useWorkoutFormState(initialValues?: WorkoutFormInitialValues) {
   const [maxHeartrate, setMaxHeartrate] = useState(initialValues?.maxHeartrate ?? "");
   const [planId, setPlanId] = useState<string | null>(initialValues?.planId ?? null);
   const [planDayId, setPlanDayId] = useState<string | null>(initialValues?.planDayId ?? null);
+  // The athlete chose "No plan". Without it, a workout that names no day
+  // completes the day's session if it reads as that session.
+  const [offPlan, setOffPlan] = useState(initialValues?.offPlan ?? false);
   // Manual session start time (minutes-from-midnight, 0–1439) for loggers
   // without a synced wearable. Selects the day's morning/midday/evening meal
   // timing in the nutrition fuel targets.
@@ -50,6 +53,8 @@ export function useWorkoutFormState(initialValues?: WorkoutFormInitialValues) {
     setPlanId,
     planDayId,
     setPlanDayId,
+    offPlan,
+    setOffPlan,
     timeOfDayMin,
     setTimeOfDayMin,
   };

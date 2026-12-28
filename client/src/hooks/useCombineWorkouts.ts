@@ -2,6 +2,7 @@ import type { TimelineEntry } from "@shared/schema";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback,useState } from "react";
 
+import type { CombinedWorkoutDraft } from "@/components/timeline/combine-workouts-dialog/types";
 import { useToast } from "@/hooks/use-toast";
 import { api, QUERY_KEYS } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
@@ -14,7 +15,15 @@ export function useCombineWorkouts() {
   const [showCombineDialog, setShowCombineDialog] = useState(false);
 
   const combineWorkoutsMutation = useMutation({
-    mutationFn: ({ newWorkout, entriesToDelete }: { newWorkout: { date: string; focus: string; mainWorkout: string; duration?: number; calories?: number; notes?: string }; entriesToDelete: TimelineEntry[] }) => {
+    mutationFn: ({
+      newWorkout,
+      entriesToDelete,
+      sameSession,
+    }: {
+      newWorkout: CombinedWorkoutDraft;
+      entriesToDelete: TimelineEntry[];
+      sameSession?: boolean;
+    }) => {
       const deleteWorkoutIds = entriesToDelete
         .map((e) => e.workoutLogId)
         .filter((id): id is string => !!id);
@@ -30,6 +39,7 @@ export function useCombineWorkouts() {
         newWorkout: keptPlanDayId ? { ...newWorkout, planDayId: keptPlanDayId } : newWorkout,
         deleteWorkoutIds,
         skipPlanDayIds: skipPlanDayIds.length > 0 ? skipPlanDayIds : undefined,
+        sameSession: sameSession || undefined,
       });
     },
     onSuccess: () => {
@@ -97,18 +107,12 @@ export function useCombineWorkouts() {
     }
   }, [combiningEntry, toast]);
 
-  const handleConfirmCombine = useCallback((combinedWorkout: {
-    date: string;
-    focus: string;
-    mainWorkout: string;
-    duration?: number;
-    calories?: number;
-    notes?: string;
-  }) => {
+  const handleConfirmCombine = useCallback((combinedWorkout: CombinedWorkoutDraft, sameSession = false) => {
     if (combiningEntry && combineSecondEntry) {
       combineWorkoutsMutation.mutate({
         newWorkout: combinedWorkout,
         entriesToDelete: [combiningEntry, combineSecondEntry],
+        sameSession,
       });
     }
   }, [combiningEntry, combineSecondEntry, combineWorkoutsMutation]);

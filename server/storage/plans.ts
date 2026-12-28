@@ -173,6 +173,10 @@ async function sweepMissedPlanDaysInZone(tz: string, today: string): Promise<Swe
         eq(planDays.status, "planned"),
         lt(planDays.scheduledDate, today),
         inArray(planDays.planId, zonePlanIds),
+        // A day with a workout on it was trained, whatever left it planned.
+        notExists(
+          db.select({ one: sql`1` }).from(workoutLogs).where(eq(workoutLogs.planDayId, planDays.id)),
+        ),
         // Days from a retired plan's cutoff onward are training the athlete
         // deliberately walked away from — writing `missed` across them is the
         // app telling them they failed at something they already decided not
@@ -897,28 +901,13 @@ export class PlanStorage {
     return "scheduled";
   }
 
-  async findMatchingPlanDay(planId: string, date: string): Promise<PlanDay | undefined> {
-    const [match] = await db
-      .select()
-      .from(planDays)
-      .where(
-        and(
-          eq(planDays.planId, planId),
-          eq(planDays.scheduledDate, date),
-          eq(planDays.status, "planned"),
-        ),
-      )
-      .limit(1);
-
-    return match;
-  }
-
   /**
-   * Plan days scheduled on `dates` that a device recording could complete
-   * (stravaReconciler): status planned or missed — skipped is the athlete's
-   * decision and completed already has its log — with no workout log pointing
-   * at them, inside their plan's lifetime. Ownership via the parent plan. One
-   * query for the whole sync batch.
+   * Plan days scheduled on `dates` that a session could complete, whether a
+   * device recorded it (stravaReconciler) or the athlete logged it without
+   * naming the day (createWorkoutAndScheduleCoaching): status planned or
+   * missed — skipped is the athlete's decision and completed already has its
+   * log — with no workout log pointing at them, inside their plan's lifetime.
+   * Ownership via the parent plan. One query for the whole sync batch.
    */
   async listOpenPlanDaysForDates(userId: string, dates: readonly string[]): Promise<PlanDay[]> {
     if (dates.length === 0) return [];

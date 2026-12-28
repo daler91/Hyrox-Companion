@@ -497,6 +497,13 @@ describe("NutritionStorage (real Postgres)", () => {
   // PF11 (CODEBASE_ANALYSIS_2026-10-03): two first opens of a USDA food at once
   // both cached its portions, so it listed each one twice.
   describe("shared servings are stored once", () => {
+    // The shared reset only clears custom foods, so a test that seeds another
+    // source removes its own: left behind, they turn up in the suites after it.
+    const catalogueFoodIds: string[] = [];
+    afterEach(async () => {
+      await db.delete(foods).where(inArray(foods.id, catalogueFoodIds.splice(0)));
+    });
+
     const PORTIONS = [
       { label: "1 bar", grams: 40 },
       { label: "2 bars", grams: 80 },
@@ -542,13 +549,6 @@ describe("NutritionStorage (real Postgres)", () => {
 
       expect(own).toMatchObject({ createdByUserId: ALICE });
       expect(await servingRows(bar.id)).toHaveLength(2);
-    });
-
-    // The shared reset only clears custom foods, so a test that seeds another
-    // source removes its own: left behind, they turn up in the suites after it.
-    const catalogueFoodIds: string[] = [];
-    afterEach(async () => {
-      await db.delete(foods).where(inArray(foods.id, catalogueFoodIds.splice(0)));
     });
 
     // Migration 0129: USDA's "3 oz" at 85 g was cached as "oz".

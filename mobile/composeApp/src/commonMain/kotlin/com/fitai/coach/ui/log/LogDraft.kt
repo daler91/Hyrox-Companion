@@ -36,6 +36,8 @@ data class LogDraft(
     /** The plan day it counts towards, and how that day reads. */
     val planDayId: String? = null,
     val planDayLabel: String? = null,
+    /** "Not part of the plan" was picked; without it, saving looks for the session it was. */
+    val offPlan: Boolean = false,
 ) {
     val isEmpty: Boolean get() = title.isBlank() && text.isBlank() && exercises.isEmpty() && notes.isBlank()
 }

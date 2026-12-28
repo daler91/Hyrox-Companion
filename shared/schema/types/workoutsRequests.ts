@@ -58,9 +58,16 @@ export type ExerciseHistoryQuery = z.infer<typeof exerciseHistoryQuerySchema>;
  * planId from the kept plan day. S9 (CODEBASE_ANALYSIS_2026-10-03)
  */
 export const combineWorkoutsSchema = z.object({
-  newWorkout: insertWorkoutLogRouteSchema,
+  newWorkout: insertWorkoutLogRouteSchema.openapi({
+    description:
+      "The combined workout. A metric left out (duration, calories, distance, heart rate, RPE and so on) is worked out from the sources; one sent is kept as sent",
+  }),
   deleteWorkoutIds: z.array(z.string().min(1)).min(1).max(10),
   skipPlanDayIds: z.array(z.string().min(1)).max(10).optional(),
+  sameSession: z.boolean().optional().openapi({
+    description:
+      "True when the sources record one session twice, such as a typed log and its device import: each metric is taken from one source and only one source's sets are kept. False or omitted, they are parts of one workout: times, calories and sets add up",
+  }),
 });
 export type CombineWorkoutsBody = z.infer<typeof combineWorkoutsSchema>;
 

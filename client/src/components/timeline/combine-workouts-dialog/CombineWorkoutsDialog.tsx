@@ -14,9 +14,40 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { CombinedResultSummary } from "./CombinedResultSummary";
+import { CombineKindSelector } from "./CombineKindSelector";
+import { combinedAmount, type CombineKind, defaultSource, initialKind } from "./combineModel";
 import { FieldSelector } from "./FieldSelector";
-import type { CombineWorkoutsDialogProps,FieldSource } from "./types";
+import type { CombineWorkoutsDialogProps, FieldSource } from "./types";
 import { WorkoutCard } from "./WorkoutCard";
+
+/** A text field's choice; no source until the athlete picks one. */
+interface FieldState {
+  readonly source: FieldSource | null;
+  readonly customValue: string;
+}
+
+const UNTOUCHED: FieldState = { source: null, customValue: "" };
+
+const joinCombined = (
+  source: FieldSource,
+  val1: string | null | undefined,
+  val2: string | null | undefined,
+  customVal: string,
+  separator: string,
+): string => {
+  switch (source) {
+    case "entry1":
+      return val1 || "";
+    case "entry2":
+      return val2 || "";
+    case "both":
+      return [val1, val2].filter(Boolean).join(separator);
+    case "custom":
+      return customVal;
+    default:
+      return "";
+  }
+};
 
 export function CombineWorkoutsDialog({
   open,
@@ -26,62 +57,54 @@ export function CombineWorkoutsDialog({
   onConfirm,
   isPending,
 }: Readonly<CombineWorkoutsDialogProps>) {
-  const initialFieldState = { source: "both" as FieldSource, customValue: "" };
+  const [pickedKind, setPickedKind] = useState<CombineKind | null>(null);
   const [fields, setFields] = useState({
-    focus: { ...initialFieldState },
-    mainWorkout: { ...initialFieldState },
-    notes: { ...initialFieldState },
+    focus: UNTOUCHED,
+    mainWorkout: UNTOUCHED,
+    notes: UNTOUCHED,
   });
 
-  const updateField = (key: keyof typeof fields, changes: Partial<typeof initialFieldState>) => {
+  const updateField = (key: keyof typeof fields, changes: Partial<FieldState>) => {
     setFields((prev) => ({ ...prev, [key]: { ...prev[key], ...changes } }));
   };
 
   if (!entry1 || !entry2) return null;
 
-  const getFieldValue = (
-    source: FieldSource,
-    val1: string | null | undefined,
-    val2: string | null | undefined,
-    customVal: string,
-    separator: string = " + "
-  ): string => {
-    switch (source) {
-      case "entry1":
-        return val1 || "";
-      case "entry2":
-        return val2 || "";
-      case "both":
-        return [val1, val2].filter(Boolean).join(separator);
-      case "custom":
-        return customVal;
-      default:
-        return "";
-    }
-  };
+  const kind = pickedKind ?? initialKind(entry1, entry2);
+  const focusSource =
+    fields.focus.source ?? defaultSource(kind, entry1, entry2, (entry) => entry.focus);
+  const mainWorkoutSource =
+    fields.mainWorkout.source ?? defaultSource(kind, entry1, entry2, (entry) => entry.mainWorkout);
+  // Both sides' notes either way: a recording's name is not the athlete's note.
+  const notesSource = fields.notes.source ?? "both";
+  const duration = kind ? combinedAmount(kind, entry1, entry2, (entry) => entry.duration) : 0;
+  const calories = kind ? combinedAmount(kind, entry1, entry2, (entry) => entry.calories) : 0;
 
   const handleConfirm = () => {
-    const combinedDuration = (entry1.duration || 0) + (entry2.duration || 0);
-    const combinedCalories = (entry1.calories || 0) + (entry2.calories || 0);
-
-    const combinedWorkout = {
-      date: entry1.date,
-      focus: getFieldValue(fields.focus.source, entry1.focus, entry2.focus, fields.focus.customValue),
-      mainWorkout: getFieldValue(fields.mainWorkout.source, entry1.mainWorkout, entry2.mainWorkout, fields.mainWorkout.customValue, "\n---\n"),
-      duration: combinedDuration || undefined,
-      calories: combinedCalories || undefined,
-      notes: getFieldValue(fields.notes.source, entry1.notes, entry2.notes, fields.notes.customValue, "\n\n") || undefined,
-    };
-
-    onConfirm(combinedWorkout);
+    onConfirm(
+      {
+        date: entry1.date,
+        focus: joinCombined(focusSource, entry1.focus, entry2.focus, fields.focus.customValue, " + "),
+        mainWorkout: joinCombined(
+          mainWorkoutSource,
+          entry1.mainWorkout,
+          entry2.mainWorkout,
+          fields.mainWorkout.customValue,
+          "\n---\n",
+        ),
+        duration: duration || undefined,
+        calories: calories || undefined,
+        notes:
+          joinCombined(notesSource, entry1.notes, entry2.notes, fields.notes.customValue, "\n\n") ||
+          undefined,
+      },
+      kind === "sameSession",
+    );
   };
 
   const resetState = () => {
-    setFields({
-      focus: { ...initialFieldState },
-      mainWorkout: { ...initialFieldState },
-      notes: { ...initialFieldState },
-    });
+    setPickedKind(null);
+    setFields({ focus: UNTOUCHED, mainWorkout: UNTOUCHED, notes: UNTOUCHED });
   };
 
   const handleOpenChange = (newOpen: boolean) => {
@@ -91,16 +114,13 @@ export function CombineWorkoutsDialog({
     onOpenChange(newOpen);
   };
 
-  const combinedDuration = (entry1.duration || 0) + (entry2.duration || 0);
-  const combinedCalories = (entry1.calories || 0) + (entry2.calories || 0);
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>Combine Workouts</DialogTitle>
           <DialogDescription>
-            Compare both workouts side by side and choose which fields to keep.
+            Say what the two workouts are, then choose what to keep from each.
           </DialogDescription>
         </DialogHeader>
 
@@ -120,22 +140,28 @@ export function CombineWorkoutsDialog({
               />
             </div>
 
-            <CombinedResultSummary duration={combinedDuration} calories={combinedCalories} />
+            <CombineKindSelector kind={kind} onChange={setPickedKind} />
+
+            <CombinedResultSummary
+              duration={duration}
+              calories={calories}
+              addedUp={kind === "parts"}
+            />
 
             {/* Field selection */}
             <div className="space-y-4">
               <Label className="text-base font-semibold">Choose what to keep for each field</Label>
               {[
-                { key: "focus" as const, label: "Focus", val1: entry1.focus, val2: entry2.focus },
-                { key: "mainWorkout" as const, label: "Main Workout", val1: entry1.mainWorkout, val2: entry2.mainWorkout, isTextArea: true },
-                { key: "notes" as const, label: "Notes", val1: entry1.notes, val2: entry2.notes, isTextArea: true }
+                { key: "focus" as const, label: "Focus", val1: entry1.focus, val2: entry2.focus, source: focusSource },
+                { key: "mainWorkout" as const, label: "Main Workout", val1: entry1.mainWorkout, val2: entry2.mainWorkout, source: mainWorkoutSource, isTextArea: true },
+                { key: "notes" as const, label: "Notes", val1: entry1.notes, val2: entry2.notes, source: notesSource, isTextArea: true }
               ].map(f => (
                 <FieldSelector
                   key={f.key}
                   label={f.label}
                   entry1Value={f.val1}
                   entry2Value={f.val2}
-                  source={fields[f.key].source}
+                  source={f.source}
                   onSourceChange={(source) => updateField(f.key, { source })}
                   customValue={fields[f.key].customValue}
                   onCustomChange={(customValue) => updateField(f.key, { customValue })}
@@ -157,7 +183,7 @@ export function CombineWorkoutsDialog({
           </Button>
           <Button
             onClick={handleConfirm}
-            disabled={isPending}
+            disabled={isPending || !kind}
             data-testid="button-confirm-combine"
           >
             {isPending ? (

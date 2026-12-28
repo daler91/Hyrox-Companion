@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { storage } from "../storage";
 import {
   dropCrossProviderDuplicates,
+  dropRecordingsKeptFromHealthConnect,
   isSameRecording,
   type RecordingTiming,
   recordingTimingFromLog,
@@ -18,6 +19,7 @@ vi.mock("../storage", () => ({
   storage: {
     workouts: {
       listDeviceRecordingsForDates: vi.fn(),
+      listKeptHealthConnectLogsForDates: vi.fn(),
       listUntouchedHealthConnectLogsForDates: vi.fn(),
       binWorkoutLogs: vi.fn(),
     },
@@ -179,6 +181,23 @@ describe("dropCrossProviderDuplicates", () => {
       duplicates: 0,
     });
     expect(storage.workouts.listDeviceRecordingsForDates).not.toHaveBeenCalled();
+  });
+});
+
+describe("dropRecordingsKeptFromHealthConnect", () => {
+  it("leaves out the recording of a session the athlete kept from Health Connect", async () => {
+    vi.mocked(storage.workouts.listKeptHealthConnectLogsForDates).mockResolvedValue([
+      { id: "hc-run", startedAt: new Date(START + MIN), duration: minutes(46), focus: "Run" },
+    ]);
+    const evening = stravaRun({ id: 9002, start_date: "2026-09-08T22:00:00Z" });
+
+    const result = await dropRecordingsKeptFromHealthConnect(USER, [stravaRun(), evening], (a) => ({
+      date: "2026-09-08",
+      timing: recordingTimingFromStrava(a),
+    }));
+
+    expect(result).toEqual({ kept: [evening], duplicates: 1 });
+    expect(storage.workouts.listKeptHealthConnectLogsForDates).toHaveBeenCalledWith(USER, ["2026-09-08"]);
   });
 });
 

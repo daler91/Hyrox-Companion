@@ -23,34 +23,85 @@ data class FieldChoice(val pick: FieldPick = FieldPick.Both, val custom: String 
     }
 }
 
-/** What two workouts become, field by field (CombineWorkoutsDialog); each starts as both combined. */
+/** What the two workouts are to each other, which decides whether they add up (CombineKind). */
+enum class CombineKind(val label: String, val hint: String) {
+    Parts("Two parts of one workout", "Time and calories add up, and the sets of both are kept."),
+    SameSession("The same session, recorded twice", "Time and calories count once, and the sets you logged are kept."),
+}
+
+/** What the athlete chose for the combined workout (CombineWorkoutsDialog); null where they haven't, for [filledFor] to fill in. */
 data class CombineDraft(
-    val title: FieldChoice = FieldChoice(),
-    val description: FieldChoice = FieldChoice(),
-    val notes: FieldChoice = FieldChoice(),
+    val kind: CombineKind? = null,
+    val title: FieldChoice? = null,
+    val description: FieldChoice? = null,
+    val notes: FieldChoice? = null,
 )
+
+/** A [CombineDraft] with every field chosen; [kind] stays null while the athlete still has to say. */
+data class FilledCombine(val kind: CombineKind?, val title: FieldChoice, val description: FieldChoice, val notes: FieldChoice)
 
 const val TITLE_SEPARATOR = " + "
 const val DESCRIPTION_SEPARATOR = "\n---\n"
 const val NOTES_SEPARATOR = "\n\n"
 
-/** The combined workout: [first]'s day, the chosen text, and the two durations and calories added up. */
-fun combinedWorkout(first: WorkoutLogDetail, second: TimelineEntry, draft: CombineDraft): CombinedWorkout = CombinedWorkout(
-    date = first.date,
-    focus = draft.title.text(first.focus, second.focus, TITLE_SEPARATOR),
-    mainWorkout = draft.description.text(first.mainWorkout, second.mainWorkout, DESCRIPTION_SEPARATOR),
-    duration = sumOrNull(first.duration, second.duration),
-    calories = sumOrNull(first.calories, second.calories),
-    notes = draft.notes.text(first.notes, second.notes, NOTES_SEPARATOR).ifEmpty { null },
-)
+/** A log a device sync created, as opposed to one the athlete logged. */
+private fun isImport(source: String?): Boolean = source != null && source != "manual"
 
-/** The added-up duration and calories (CombinedResultSummary); null when neither has any. */
-fun combinedTotals(first: WorkoutLogDetail, second: TimelineEntry): String? = listOfNotNull(
-    sumOrNull(first.duration, second.duration)?.let { "$it min total" },
-    sumOrNull(first.calories, second.calories)?.let { "$it kcal total" },
-).joinToString(" · ").ifEmpty { null }
+/**
+ * [this] with what the athlete hasn't chosen filled in (initialKind,
+ * defaultSource): the text of both, or for one session the athlete's own,
+ * where they wrote any. No kind once an import is involved: a run typed in and
+ * recorded is one session, a recorded run and a typed lift are two.
+ */
+fun CombineDraft.filledFor(first: WorkoutLogDetail, second: TimelineEntry): FilledCombine {
+    val imported = isImport(first.source) || isImport(second.source)
+    val answer = kind ?: CombineKind.Parts.takeUnless { imported }
+    fun start(firstText: String, secondText: String): FieldChoice {
+        val own = if (secondIsTheirs(first, second)) FieldPick.Second else FieldPick.First
+        val ownText = if (own == FieldPick.First) firstText else secondText
+        return FieldChoice(if (answer == CombineKind.SameSession && ownText.isNotEmpty()) own else FieldPick.Both)
+    }
+    return FilledCombine(
+        kind = answer,
+        title = title ?: start(first.focus, second.focus),
+        description = description ?: start(first.mainWorkout, second.mainWorkout),
+        notes = notes ?: FieldChoice(),
+    )
+}
 
-private fun sumOrNull(a: Int?, b: Int?): Int? = ((a ?: 0) + (b ?: 0)).takeIf { it > 0 }
+/** Only the second is the athlete's own log; the first is an import. */
+private fun secondIsTheirs(first: WorkoutLogDetail, second: TimelineEntry) = isImport(first.source) && !isImport(second.source)
+
+/** The combined workout: [first]'s day, the chosen text, and the time and calories of [CombineDraft.kind]. */
+fun combinedWorkout(first: WorkoutLogDetail, second: TimelineEntry, draft: CombineDraft): CombinedWorkout {
+    val filled = draft.filledFor(first, second)
+    return CombinedWorkout(
+        date = first.date,
+        focus = filled.title.text(first.focus, second.focus, TITLE_SEPARATOR),
+        mainWorkout = filled.description.text(first.mainWorkout, second.mainWorkout, DESCRIPTION_SEPARATOR),
+        duration = combinedAmount(first, second, filled.kind, first.duration, second.duration),
+        calories = combinedAmount(first, second, filled.kind, first.calories, second.calories),
+        notes = filled.notes.text(first.notes, second.notes, NOTES_SEPARATOR).ifEmpty { null },
+        sameSession = filled.kind == CombineKind.SameSession,
+    )
+}
+
+/** The combined time and calories (CombinedResultSummary); null when neither has any, or [CombineDraft.kind] is still open. */
+fun combinedTotals(first: WorkoutLogDetail, second: TimelineEntry, draft: CombineDraft): String? {
+    if (draft.filledFor(first, second).kind == null) return null
+    val combined = combinedWorkout(first, second, draft)
+    return listOfNotNull(
+        combined.duration?.let { "$it min" },
+        combined.calories?.let { "$it kcal" },
+    ).joinToString(" · ").ifEmpty { null }
+}
+
+/** Added up for two parts; for one session the athlete's own figure, or the other's where they left it empty. */
+private fun combinedAmount(first: WorkoutLogDetail, second: TimelineEntry, kind: CombineKind?, a: Int?, b: Int?): Int? {
+    if (kind != CombineKind.SameSession) return ((a ?: 0) + (b ?: 0)).takeIf { it > 0 }
+    val inOrder = if (secondIsTheirs(first, second)) listOf(b, a) else listOf(a, b)
+    return inOrder.firstOrNull { it != null && it > 0 }
+}
 
 /**
  * The other logged workouts on [workout]'s day, the ones it can be combined

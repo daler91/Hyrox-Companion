@@ -714,6 +714,7 @@ describe('syncStravaForUser', () => {
   let getStravaConnection: ReturnType<typeof vi.fn>;
   let getExistingStravaActivityIds: ReturnType<typeof vi.fn>;
   let listDeviceRecordingsForDates: ReturnType<typeof vi.fn>;
+  let listKeptHealthConnectLogsForDates: ReturnType<typeof vi.fn>;
   let updateStravaLastSync: ReturnType<typeof vi.fn>;
   let setStravaReauthRequired: ReturnType<typeof vi.fn>;
   let reconcileStravaActivities: ReturnType<typeof vi.fn>;
@@ -729,6 +730,7 @@ describe('syncStravaForUser', () => {
     getStravaConnection = vi.fn().mockResolvedValue(connection);
     getExistingStravaActivityIds = vi.fn().mockResolvedValue([]);
     listDeviceRecordingsForDates = vi.fn().mockResolvedValue([]);
+    listKeptHealthConnectLogsForDates = vi.fn().mockResolvedValue([]);
     updateStravaLastSync = vi.fn().mockResolvedValue(undefined);
     setStravaReauthRequired = vi.fn().mockResolvedValue(undefined);
     reconcileStravaActivities = vi.fn().mockResolvedValue({ ...zeroCounts });
@@ -751,7 +753,11 @@ describe('syncStravaForUser', () => {
           updateStravaLastSync,
           setStravaReauthRequired,
         },
-        workouts: { getExistingStravaActivityIds, listDeviceRecordingsForDates },
+        workouts: {
+          getExistingStravaActivityIds,
+          listDeviceRecordingsForDates,
+          listKeptHealthConnectLogsForDates,
+        },
       },
     }));
     vi.doMock('./advisoryLock', () => ({
@@ -862,6 +868,20 @@ describe('syncStravaForUser', () => {
     // One list page and one detail read: none for the duplicate.
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[1][0])).toContain('/api/v3/activities/9');
+  });
+
+  it('skips an activity the athlete has from Health Connect and rated or put on a plan day', async () => {
+    const run = activity(7);
+    fetchMock.mockResolvedValueOnce(stravaResponse([run]));
+    listKeptHealthConnectLogsForDates.mockResolvedValue([
+      { id: 'hc-run', startedAt: new Date(run.start_date), duration: 26, focus: 'Run' },
+    ]);
+
+    const outcome = await syncStravaForUser('user-1', log);
+
+    expect(outcome).toMatchObject({ ok: true, imported: 0, skipped: 1, total: 1 });
+    // Only the list page: no detail read for a session already counted.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('queues no stream fetch when nothing was linked to a log or plan day', async () => {

@@ -193,8 +193,12 @@ class LogWorkoutViewModel(private val session: UserSession, todayIn: (String?) -
         }
     }
 
-    /** Counts the workout towards a plan day, or (null) not. */
-    fun connectPlanDay(option: PlanDayOption?) = edit { it.copy(planDayId = option?.planDayId, planDayLabel = option?.label) }
+    /** Counts the workout towards a plan day, or (null) keeps it out of the plan. */
+    fun connectPlanDay(option: PlanDayOption?) =
+        edit { it.copy(planDayId = option?.planDayId, planDayLabel = option?.label, offPlan = option == null) }
+
+    /** Leaves it to the server: the workout completes that day's session if it reads as that session. */
+    fun matchPlanDay() = edit { it.copy(planDayId = null, planDayLabel = null, offPlan = false) }
 
     /** Starts from the last workout logged: its exercises, title and notes, dated today. */
     fun duplicateLast() {
@@ -317,7 +321,7 @@ fun LogDraft.toRequest(distanceUnit: String? = null): CreateWorkoutRequest = Cre
     distanceMeters = distance.trim().toDoubleOrNull()?.let { userDistanceToMeters(it, distanceUnit).roundToLong().toDouble() }.sent(),
     avgHeartrate = avgHeartrate.trim().toIntOrNull().sent(),
     maxHeartrate = maxHeartrate.trim().toIntOrNull().sent(),
-    planDayId = planDayId.sent(),
+    planDayId = if (offPlan) Patch.clear() else planDayId.sent(),
     exercises = exercises.takeIf { it.isNotEmpty() }?.map { it.toCreateExercise() },
     structureBlocks = blocks.takeIf { it.isNotEmpty() }?.map { it.toCreateBlock() },
 )

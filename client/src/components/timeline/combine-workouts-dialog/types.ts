@@ -2,19 +2,23 @@ import type { TimelineEntry } from "@shared/schema";
 
 export type FieldSource = "entry1" | "entry2" | "both" | "custom";
 
+/** The combined workout as the dialog hands it over. */
+export interface CombinedWorkoutDraft {
+  readonly date: string;
+  readonly focus: string;
+  readonly mainWorkout: string;
+  readonly duration?: number;
+  readonly calories?: number;
+  readonly notes?: string;
+}
+
 export interface CombineWorkoutsDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly entry1: TimelineEntry | null;
   readonly entry2: TimelineEntry | null;
-  readonly onConfirm: (combinedWorkout: {
-    readonly date: string;
-    readonly focus: string;
-    readonly mainWorkout: string;
-    readonly duration?: number;
-    readonly calories?: number;
-    readonly notes?: string;
-  }) => void;
+  /** `sameSession`: the two record one session, so nothing adds up. */
+  readonly onConfirm: (combinedWorkout: CombinedWorkoutDraft, sameSession: boolean) => void;
   isPending: boolean;
 }
 
