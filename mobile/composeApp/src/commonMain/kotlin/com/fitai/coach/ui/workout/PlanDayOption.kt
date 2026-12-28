@@ -47,7 +47,7 @@ private const val LINK_WINDOW_DAYS = 7
 private const val MAX_OPTIONS = 8
 
 /** The choice only a workout not saved yet has: leaving it to the server to find its session. */
-class AutomaticPlanDay(val selected: Boolean, val onPick: () -> Unit)
+data class AutomaticPlanDay(val selected: Boolean, val onPick: () -> Unit)
 
 /** Choosing the plan day a workout counts towards, or none. */
 @Composable

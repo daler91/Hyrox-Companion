@@ -8,15 +8,18 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+private const val DAY = "2026-11-08"
+private const val STRAVA = "strava"
+
 class CombineModelTest {
     private val run = ApiJson.decodeFromString(
         WorkoutLogDetail.serializer(),
-        """{"id":"w1","userId":"u1","date":"2026-11-08","focus":"Run","mainWorkout":"5 km easy","notes":"Windy",""" +
+        """{"id":"w1","userId":"u1","date":"$DAY","focus":"Run","mainWorkout":"5 km easy","notes":"Windy",""" +
             """"duration":30,"calories":250,"countsAsTraining":true,"autoLinkRecordingOnly":false,"deviceActivity":{},""" +
             """"exerciseSets":[],"structureBlocks":[]}""",
     )
 
-    private fun logged(id: String, workoutLogId: String?, date: String = "2026-11-08", focus: String = "Lift") = TimelineEntry(
+    private fun logged(id: String, workoutLogId: String?, date: String = DAY, focus: String = "Lift") = TimelineEntry(
         id = id,
         date = date,
         type = TimelineEntry.Type.Logged,
@@ -44,7 +47,7 @@ class CombineModelTest {
     fun theCombinedWorkoutJoinsTheTextAndAddsUpTimeAndCalories() {
         assertEquals(
             CombinedWorkout(
-                date = "2026-11-08",
+                date = DAY,
                 focus = "Run + Lift",
                 mainWorkout = "5 km easy\n---\nSquats 5x5",
                 duration = 75,
@@ -58,13 +61,13 @@ class CombineModelTest {
 
     @Test
     fun oneSessionRecordedTwiceCountsOnceAndKeepsTheAthletesText() {
-        val recording = lift.copy(source = "strava", focus = "Run", mainWorkout = "Run", duration = 31, calories = 280)
+        val recording = lift.copy(source = STRAVA, focus = "Run", mainWorkout = "Run", duration = 31, calories = 280)
         val typed = run.copy(calories = null)
         val same = CombineDraft(kind = CombineKind.SameSession)
 
         assertEquals(
             CombinedWorkout(
-                date = "2026-11-08",
+                date = DAY,
                 focus = "Run",
                 mainWorkout = "5 km easy",
                 duration = 30,
@@ -84,7 +87,7 @@ class CombineModelTest {
 
     @Test
     fun anImportLeavesItToTheAthleteToSayWhatTheTwoAre() {
-        val recording = lift.copy(source = "strava")
+        val recording = lift.copy(source = STRAVA)
 
         assertNull(CombineDraft().filledFor(run, recording).kind)
         assertNull(combinedTotals(run, recording, CombineDraft()))
@@ -96,7 +99,7 @@ class CombineModelTest {
     fun aFieldTheAthleteChoseStaysWhateverTheTwoAre() {
         val draft = CombineDraft(kind = CombineKind.SameSession, title = FieldChoice(FieldPick.Second))
 
-        val combined = combinedWorkout(run, lift.copy(source = "strava"), draft)
+        val combined = combinedWorkout(run, lift.copy(source = STRAVA), draft)
 
         assertEquals("Lift", combined.focus)
         assertEquals("5 km easy", combined.mainWorkout)

@@ -11,16 +11,17 @@ import kotlin.test.assertNull
 
 private const val BULK = "/api/v1/workouts/bulk-delete"
 private const val COMBINE = "/api/v1/workouts/combine"
+private const val DAY = "2026-11-08"
 
 private fun entry(id: String, status: String, planDayId: String? = null, workoutLogId: String? = null) =
-    """{"id":"$id","date":"2026-11-08","type":"${if (workoutLogId != null) "logged" else "planned"}","status":"$status",""" +
+    """{"id":"$id","date":"$DAY","type":"${if (workoutLogId != null) "logged" else "planned"}","status":"$status",""" +
         """"focus":"$id","mainWorkout":""""" +
         (planDayId?.let { ""","planDayId":"$it"""" } ?: "") +
         (workoutLogId?.let { ""","workoutLogId":"$it"""" } ?: "") + "}"
 
 /** The combined workout the server answers with. */
 private fun combined(focus: String) =
-    """{"id":"w9","userId":"u1","date":"2026-11-08","focus":"$focus","mainWorkout":"","countsAsTraining":true,""" +
+    """{"id":"w9","userId":"u1","date":"$DAY","focus":"$focus","mainWorkout":"","countsAsTraining":true,""" +
         """"autoLinkRecordingOnly":false,"deviceActivity":{}}"""
 
 /** Deleting a selection with one undo, and combining workouts into one. */
@@ -127,12 +128,12 @@ class WorkoutBatchTest {
 
         val id = batches.combine(
             listOf(CombineSource("w1", planDayId = "d1"), CombineSource("w2"), CombineSource("w3", planDayId = "d3")),
-            CombinedWorkout(date = "2026-11-08", focus = "Run + Lift", mainWorkout = "5 km\n---\nSquats", duration = 75, calories = 600),
+            CombinedWorkout(date = DAY, focus = "Run + Lift", mainWorkout = "5 km\n---\nSquats", duration = 75, calories = 600),
         )
 
         assertEquals("w9", id)
         assertEquals(
-            """{"newWorkout":{"date":"2026-11-08","focus":"Run + Lift","mainWorkout":"5 km\n---\nSquats","duration":75,""" +
+            """{"newWorkout":{"date":"$DAY","focus":"Run + Lift","mainWorkout":"5 km\n---\nSquats","duration":75,""" +
                 """"planDayId":"d1","calories":600},"deleteWorkoutIds":["w1","w2","w3"],"skipPlanDayIds":["d3"]}""",
             server.sentTo("POST", COMBINE).single().body,
         )
@@ -143,10 +144,10 @@ class WorkoutBatchTest {
     fun combiningOneSessionRecordedTwiceSaysSo() = runTest {
         server.on("POST", COMBINE, 201, combined("Run"))
 
-        batches.combine(listOf(CombineSource("w1"), CombineSource("w2")), CombinedWorkout("2026-11-08", "Run", "", sameSession = true))
+        batches.combine(listOf(CombineSource("w1"), CombineSource("w2")), CombinedWorkout(DAY, "Run", "", sameSession = true))
 
         assertEquals(
-            """{"newWorkout":{"date":"2026-11-08","focus":"Run","mainWorkout":""},"deleteWorkoutIds":["w1","w2"],"sameSession":true}""",
+            """{"newWorkout":{"date":"$DAY","focus":"Run","mainWorkout":""},"deleteWorkoutIds":["w1","w2"],"sameSession":true}""",
             server.sentTo("POST", COMBINE).single().body,
         )
     }
@@ -160,10 +161,10 @@ class WorkoutBatchTest {
             combined("Run"),
         )
 
-        batches.combine(listOf(CombineSource("w1"), CombineSource("w2")), CombinedWorkout("2026-11-08", "Run", "", notes = "Felt good"))
+        batches.combine(listOf(CombineSource("w1"), CombineSource("w2")), CombinedWorkout(DAY, "Run", "", notes = "Felt good"))
 
         assertEquals(
-            """{"newWorkout":{"date":"2026-11-08","focus":"Run","mainWorkout":"","notes":"Felt good"},"deleteWorkoutIds":["w1","w2"]}""",
+            """{"newWorkout":{"date":"$DAY","focus":"Run","mainWorkout":"","notes":"Felt good"},"deleteWorkoutIds":["w1","w2"]}""",
             server.sentTo("POST", COMBINE).single().body,
         )
     }

@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 
 private const val WORKOUTS = "/api/v1/workouts"
 private const val AUTOMATIC = "Match automatically"
+private const val CHOOSE_DAY = "Choose a plan day"
 private const val OFF_PLAN = "Not part of the plan"
 
 /** Logging a workout nobody planned: whether it counts towards the plan is the server's to work out, or the athlete's to say. */
@@ -54,7 +55,7 @@ class LogWorkoutPlanUiTest {
         val api = api()
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             describeWorkout()
-            press("Choose a plan day")
+            press(CHOOSE_DAY)
             // Until they choose, the server matches it.
             awaitNode(hasText("✓ $AUTOMATIC"))
             press(OFF_PLAN)
@@ -70,11 +71,11 @@ class LogWorkoutPlanUiTest {
         val api = api()
         appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
             describeWorkout()
-            press("Choose a plan day")
+            press(CHOOSE_DAY)
             press(OFF_PLAN)
             press("Change")
             press(AUTOMATIC)
-            awaitNode(hasText("Choose a plan day"))
+            awaitNode(hasText(CHOOSE_DAY))
 
             val sent = savedWorkout(api)
             assertTrue("planDayId" !in sent, sent)
