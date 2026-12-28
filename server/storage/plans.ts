@@ -173,6 +173,10 @@ async function sweepMissedPlanDaysInZone(tz: string, today: string): Promise<Swe
         eq(planDays.status, "planned"),
         lt(planDays.scheduledDate, today),
         inArray(planDays.planId, zonePlanIds),
+        // A day with a workout on it was trained, whatever left it planned.
+        notExists(
+          db.select({ one: sql`1` }).from(workoutLogs).where(eq(workoutLogs.planDayId, planDays.id)),
+        ),
         // Days from a retired plan's cutoff onward are training the athlete
         // deliberately walked away from — writing `missed` across them is the
         // app telling them they failed at something they already decided not

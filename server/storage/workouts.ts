@@ -35,7 +35,7 @@ import {
   getExistingHealthConnectIds,
   listUntouchedHealthConnectLogsForDates,
 } from "./healthConnectLogs";
-import { syncPlanDayStatusFromWorkouts } from "./planDayStatus";
+import { COMPLETED_PLAN_DAY, syncPlanDayStatusFromWorkouts } from "./planDayStatus";
 import { captureWorkoutLogs } from "./recycleBinCapture";
 import {
   ownsPlanDay,
@@ -398,7 +398,7 @@ export class WorkoutStorage {
       // and use direct JOIN via .from() instead of inArray() subquery to prevent N+1 execution
       await executor
         .update(planDays)
-        .set({ status: "completed" })
+        .set(COMPLETED_PLAN_DAY)
         .from(trainingPlans)
         .where(or(...updateConditions));
     }

@@ -128,7 +128,7 @@ describe("WorkoutStorage.createWorkoutLogs", () => {
     expect(result).toEqual(mockLogs);
     expect(db.insert).toHaveBeenCalledTimes(1);
     expect(db.update).toHaveBeenCalledTimes(1);
-    expect(updateSetMock).toHaveBeenCalledWith({ status: "completed" });
+    expect(updateSetMock).toHaveBeenCalledWith({ status: "completed", skipReason: null });
     expect(updateWhereMock).toHaveBeenCalled();
   });
 

@@ -62,11 +62,6 @@ describe("syncPlanDayStatusFromWorkouts", () => {
     { name: "plan_day does not exist", planDayRow: undefined },
     { name: "wrong owner", planDayRow: { status: "completed", ownerId: "other-user" } },
     { name: "status is 'skipped'", planDayRow: { status: "skipped", ownerId: "u1" } },
-    {
-      name: "status is 'skipped' with a linked log",
-      planDayRow: { status: "skipped", ownerId: "u1" },
-      workoutCount: 1,
-    },
     // A delete never turns the cron's "missed" back into "planned".
     {
       name: "status is 'missed' with no linked log",
@@ -105,13 +100,24 @@ describe("syncPlanDayStatusFromWorkouts", () => {
       workoutCount: 1,
       expected: "completed",
     },
+    {
+      // Left skipped, the day read completed on the timeline and skipped in
+      // every count.
+      name: "'skipped' with a linked workout promotes to 'completed'",
+      status: "skipped",
+      workoutCount: 1,
+      expected: "completed",
+    },
   ])("$name", async ({ status, workoutCount, expected }) => {
     const { tx, updateSet } = makeTxStub({
       planDayRow: { status, ownerId: "u1" },
       workoutCount,
     });
     await syncPlanDayStatusFromWorkouts("pd1", "u1", tx);
-    expect(updateSet).toHaveBeenCalledWith({ status: expected });
+    // A day that is done has no reason for being skipped any more.
+    expect(updateSet).toHaveBeenCalledWith(
+      expected === "completed" ? { status: expected, skipReason: null } : { status: expected },
+    );
   });
 });
 
@@ -169,7 +175,7 @@ describe("syncPlanDayStatusesFromWorkouts (batched)", () => {
   it("skips the count query and update when no row is eligible", async () => {
     const { tx, select, update } = makeManyTxStub({
       lockedRows: [
-        { id: "pd1", status: "skipped", ownerId: "u1" },
+        { id: "pd1", status: "planned", ownerId: "other-user" },
         { id: "pd2", status: "completed", ownerId: "other-user" },
       ],
     });
@@ -184,15 +190,19 @@ describe("syncPlanDayStatusesFromWorkouts (batched)", () => {
         { id: "pd1", status: "planned", ownerId: "u1" }, // -> completed (has a workout)
         { id: "pd2", status: "completed", ownerId: "u1" }, // -> planned (workout removed)
         { id: "pd3", status: "planned", ownerId: "u1" }, // stays planned (already correct)
-        { id: "pd4", status: "skipped", ownerId: "u1" }, // never touched
+        { id: "pd4", status: "skipped", ownerId: "u1" }, // stays skipped (no workout)
+        { id: "pd5", status: "skipped", ownerId: "u1" }, // -> completed (a workout was put on it)
       ],
-      counts: [{ planDayId: "pd1", count: 2 }],
+      counts: [
+        { planDayId: "pd1", count: 2 },
+        { planDayId: "pd5", count: 1 },
+      ],
     });
 
-    await syncPlanDayStatusesFromWorkouts(["pd1", "pd2", "pd3", "pd4"], "u1", tx);
+    await syncPlanDayStatusesFromWorkouts(["pd1", "pd2", "pd3", "pd4", "pd5"], "u1", tx);
 
     expect(updateSet).toHaveBeenCalledTimes(2);
-    expect(updateSet).toHaveBeenCalledWith({ status: "completed" });
+    expect(updateSet).toHaveBeenCalledWith({ status: "completed", skipReason: null });
     expect(updateSet).toHaveBeenCalledWith({ status: "planned" });
     expect(updateWhere).toHaveBeenCalledTimes(2);
   });
@@ -210,7 +220,7 @@ describe("syncPlanDayStatusesFromWorkouts (batched)", () => {
 
     expect(select).toHaveBeenCalledTimes(2);
     expect(updateSet).toHaveBeenCalledTimes(1);
-    expect(updateSet).toHaveBeenCalledWith({ status: "completed" });
+    expect(updateSet).toHaveBeenCalledWith({ status: "completed", skipReason: null });
     expect(updateWhere).toHaveBeenCalledTimes(1);
   });
 });
@@ -222,7 +232,7 @@ describe("derivedPlanDayStatus", () => {
     { status: "completed", logCount: 0, expected: "planned" },
     { status: "missed", logCount: 1, expected: "completed" },
     { status: "missed", logCount: 0, expected: null },
-    { status: "skipped", logCount: 1, expected: null },
+    { status: "skipped", logCount: 1, expected: "completed" },
     { status: "skipped", logCount: 0, expected: null },
   ])("$status with $logCount log(s) -> $expected", ({ status, logCount, expected }) => {
     expect(derivedPlanDayStatus(status, logCount)).toBe(expected);
