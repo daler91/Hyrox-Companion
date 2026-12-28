@@ -448,6 +448,8 @@ export function TimelineWorkoutSurfaces({
       />
 
       <CombineWorkoutsDialog
+        // A new pair starts from its own answers, not the last pair's.
+        key={`${combiningEntry?.id}+${combineSecondEntry?.id}`}
         open={showCombineDialog}
         onOpenChange={(open) => {
           setShowCombineDialog(open);

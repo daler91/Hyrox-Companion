@@ -2113,7 +2113,7 @@ public object ApiEndpoints {
 
     /**
      * POST /api/v1/workouts/combine: Combine workouts into one
-     * Creates newWorkout, moves the sources' exercise sets onto it, deletes the sources and marks skipPlanDayIds as skipped, in one transaction. Every source linked to a plan day must be on the kept day (newWorkout.planDayId) or in skipPlanDayIds.
+     * Creates newWorkout, with the metrics it leaves out worked out from the sources, moves the sources' exercise sets and structure onto it (one source's only, with sameSession), deletes the sources and marks skipPlanDayIds as skipped, in one transaction. Every source linked to a plan day must be on the kept day (newWorkout.planDayId) or in skipPlanDayIds.
      */
     public object PostWorkoutsCombine : ApiEndpoint<PostWorkoutsCombineRequest, WorkoutLog>(
         method = HttpMethod.Post,

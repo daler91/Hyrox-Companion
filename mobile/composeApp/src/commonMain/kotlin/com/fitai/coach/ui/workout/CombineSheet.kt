@@ -28,9 +28,9 @@ private const val PREVIEW_LINES = 3
 
 /**
  * Combining this workout with another logged the same day
- * (CombineWorkoutsDialog): pick the other, then what to keep for the title,
- * description and notes. Duration and calories add up; the sets of both move
- * onto the combined workout, which replaces them.
+ * (CombineWorkoutsDialog): pick the other, say whether they are two parts of
+ * one workout or one session recorded twice, then what to keep for the title,
+ * description and notes. The combined workout replaces both.
  */
 @Composable
 fun CombineSheet(
@@ -41,8 +41,10 @@ fun CombineSheet(
     onDismiss: () -> Unit,
 ) {
     var otherId by remember { mutableStateOf(candidates.firstOrNull()?.workoutLogId) }
-    var draft by remember { mutableStateOf(CombineDraft()) }
+    // Another workout to combine with starts from its own answers.
+    var draft by remember(otherId) { mutableStateOf(CombineDraft()) }
     val other = candidates.firstOrNull { it.workoutLogId == otherId } ?: return
+    val shown = draft.filledFor(workout, other)
     val colors = FitaiTheme.colors
     val type = FitaiTheme.typography
     FitaiBottomSheet(onDismissRequest = onDismiss) {
@@ -52,7 +54,7 @@ fun CombineSheet(
         ) {
             Text("Combine workouts", style = type.h3, color = colors.text)
             Text(
-                "Choose what to keep from each. Both workouts' sets move onto the combined one, which replaces them.",
+                "Say what the two are, then choose what to keep from each. The combined workout replaces them.",
                 style = type.bodySm,
                 color = colors.textMuted,
             )
@@ -62,29 +64,34 @@ fun CombineSheet(
                     FitaiChip(candidate.focus, selected = candidate.workoutLogId == otherId, onClick = { otherId = candidate.workoutLogId })
                 }
             }
-            FieldChooser("Title", draft.title, draft.title.text(workout.focus, other.focus, TITLE_SEPARATOR)) {
-                draft = draft.copy(title = it)
-            }
-            FieldChooser(
-                "Description",
-                draft.description,
-                draft.description.text(workout.mainWorkout, other.mainWorkout, DESCRIPTION_SEPARATOR),
-            ) {
-                draft = draft.copy(description = it)
-            }
-            FieldChooser("Notes", draft.notes, draft.notes.text(workout.notes, other.notes, NOTES_SEPARATOR)) {
-                draft = draft.copy(notes = it)
-            }
-            combinedTotals(workout, other)?.let { Text(it, style = type.body, color = colors.text) }
+            KindChooser(shown.kind) { draft = draft.copy(kind = it) }
             val combined = combinedWorkout(workout, other, draft)
+            FieldChooser("Title", shown.title, combined.focus) { draft = draft.copy(title = it) }
+            FieldChooser("Description", shown.description, combined.mainWorkout) { draft = draft.copy(description = it) }
+            FieldChooser("Notes", shown.notes, combined.notes.orEmpty()) { draft = draft.copy(notes = it) }
+            combinedTotals(workout, other, draft)?.let { Text(it, style = type.body, color = colors.text) }
             FitaiButton(
                 "Combine workouts",
                 onClick = { onCombine(other, draft) },
-                enabled = !busy && combined.focus.isNotBlank(),
+                enabled = !busy && shown.kind != null && combined.focus.isNotBlank(),
                 loading = busy,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/** What the two workouts are to each other; nothing is chosen until the athlete says, once an import is involved. */
+@Composable
+private fun KindChooser(kind: CombineKind?, onPick: (CombineKind) -> Unit) {
+    val colors = FitaiTheme.colors
+    val type = FitaiTheme.typography
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+        Text("What are these two workouts?", style = type.label, color = colors.text)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+            CombineKind.entries.forEach { FitaiChip(it.label, selected = kind == it, onClick = { onPick(it) }) }
+        }
+        Text(kind?.hint ?: "Choose one to combine them.", style = type.bodySm, color = colors.textMuted)
     }
 }
 

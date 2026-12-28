@@ -140,6 +140,18 @@ class WorkoutBatchTest {
     }
 
     @Test
+    fun combiningOneSessionRecordedTwiceSaysSo() = runTest {
+        server.on("POST", COMBINE, 201, combined("Run"))
+
+        batches.combine(listOf(CombineSource("w1"), CombineSource("w2")), CombinedWorkout("2026-11-08", "Run", "", sameSession = true))
+
+        assertEquals(
+            """{"newWorkout":{"date":"2026-11-08","focus":"Run","mainWorkout":""},"deleteWorkoutIds":["w1","w2"],"sameSession":true}""",
+            server.sentTo("POST", COMBINE).single().body,
+        )
+    }
+
+    @Test
     fun combiningUnplannedWorkoutsSendsNoPlanDays() = runTest {
         server.on(
             "POST",

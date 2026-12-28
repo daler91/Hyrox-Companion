@@ -144,6 +144,26 @@ describe("useCombineWorkouts", () => {
       }
     });
 
+    it("says when the two record one session", async () => {
+      const second = createMockEntry("e2", "2024-05-01", "completed", { workoutLogId: "log-2" });
+      const { result } = renderHook(() => useCombineWorkouts(), { wrapper });
+      act(() => {
+        result.current.setCombiningEntry(eLog);
+        result.current.setCombineSecondEntry(second);
+      });
+
+      act(() => { result.current.handleConfirmCombine(combinedWorkout, true); });
+
+      await waitFor(() => {
+        expect(queryClientLib.apiRequest).toHaveBeenCalledWith(
+          "POST",
+          "/api/v1/workouts/combine",
+          expect.objectContaining({ deleteWorkoutIds: ["log-1", "log-2"], sameSession: true }),
+          expect.any(AbortSignal),
+        );
+      });
+    });
+
     it("hands a logged source's plan day to the merged workout instead of skipping it (A3)", async () => {
       const planLinkedLog = createMockEntry("e1", "2024-05-01", "completed", { workoutLogId: "log-1", planDayId: "plan-1" });
       const stravaImport = createMockEntry("e2", "2024-05-01", "completed", { workoutLogId: "log-2" });

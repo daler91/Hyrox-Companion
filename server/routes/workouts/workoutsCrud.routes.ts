@@ -246,8 +246,8 @@ export function registerWorkoutCrudRoutes(router: Router): void {
 
   protectedPost(router, "/api/v1/workouts/combine", { limiter: rateLimiter("workout", 10), middleware: [validateBody(combineWorkoutsSchema)] }, async (req: Request, res: Response) => {
     const userId = getUserId(req);
-    const { newWorkout, deleteWorkoutIds, skipPlanDayIds } = req.body as z.infer<typeof combineWorkoutsSchema>;
-    const result = await combineWorkouts({ userId, newWorkout, deleteWorkoutIds, skipPlanDayIds });
+    const body = req.body as z.infer<typeof combineWorkoutsSchema>;
+    const result = await combineWorkouts({ userId, ...body });
     invalidateAnalyticsCachesForUser(userId); // D10
     res.status(201).json(result);
   });

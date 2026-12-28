@@ -41,7 +41,11 @@ public fun bulkDeleteTargets(entries: Collection<TimelineEntry>): BulkDeleteTarg
 /** A workout being combined: its id, and the plan day it completed, if any. */
 public data class CombineSource(val workoutLogId: String, val planDayId: String? = null)
 
-/** The workout two or more are combined into; the sources' sets move onto it. */
+/**
+ * The workout two or more are combined into; the sources' sets move onto it.
+ * With [sameSession] they record one session twice, and only one source's do.
+ * The server works out the metrics that aren't here, such as distance and heart rate.
+ */
 public data class CombinedWorkout(
     val date: String,
     val focus: String,
@@ -49,6 +53,7 @@ public data class CombinedWorkout(
     val duration: Int? = null,
     val calories: Int? = null,
     val notes: String? = null,
+    val sameSession: Boolean = false,
 )
 
 /**
@@ -125,6 +130,7 @@ public class WorkoutBatchRepository(
                 ),
                 deleteWorkoutIds = sources.map { it.workoutLogId },
                 skipPlanDayIds = skipped.ifEmpty { null },
+                sameSession = true.takeIf { workout.sameSession },
             ),
         )
         val gone = sources.map { it.workoutLogId }

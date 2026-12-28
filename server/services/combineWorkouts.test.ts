@@ -63,8 +63,8 @@ describe("combineWorkouts", () => {
   it("inserts the merged log, deletes the sources and returns the new row", async () => {
     // 1: source lookup; 2: source delete
     mockTx.where.mockResolvedValueOnce([{ id: "w1", planDayId: null }, { id: "w2", planDayId: null }]);
-    // Set re-parent lookup chains .where().orderBy(): its .where() returns the builder.
-    mockTx.where.mockReturnValueOnce(mockTx);
+    // The set and structure lookups chain .where().orderBy(): each .where() returns the builder.
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
     mockTx.where.mockResolvedValueOnce({ rowCount: 2 });
 
     const created = await combineWorkouts({ userId: "user-1", newWorkout: NEW_WORKOUT, deleteWorkoutIds: ["w1", "w2"] });
@@ -112,8 +112,8 @@ describe("combineWorkouts", () => {
     // The ownership check chains .where().limit(): its .where() must return the builder.
     mockTx.where.mockReturnValueOnce(mockTx);
     mockTx.limit.mockResolvedValueOnce([{ id: "pd-kept", planId: "plan-own" }]);
-    // Set re-parent lookup chains .where().orderBy(): its .where() returns the builder.
-    mockTx.where.mockReturnValueOnce(mockTx);
+    // The set and structure lookups chain .where().orderBy(): each .where() returns the builder.
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
     mockTx.where.mockResolvedValueOnce({ rowCount: 1 });
 
     const created = await combineWorkouts({
@@ -136,12 +136,12 @@ describe("combineWorkouts", () => {
 
   it("moves the sources' logged sets onto the merged log before deleting them", async () => {
     mockTx.where.mockResolvedValueOnce([{ id: "w1", planDayId: null }, { id: "w2", planDayId: null }]);
-    // Set re-parent lookup chains .where().orderBy(): its .where() returns the builder.
-    mockTx.where.mockReturnValueOnce(mockTx);
+    // The set and structure lookups chain .where().orderBy(): each .where() returns the builder.
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
     mockTx.orderBy.mockResolvedValueOnce([
-      { id: "s1", exerciseName: "Squat" },
-      { id: "s2", exerciseName: "Squat" },
-      { id: "s3", exerciseName: "Bench" },
+      { id: "s1", exerciseName: "Squat", workoutLogId: "w1" },
+      { id: "s2", exerciseName: "Squat", workoutLogId: "w2" },
+      { id: "s3", exerciseName: "Bench", workoutLogId: "w2" },
     ]);
     mockTx.where.mockResolvedValueOnce({ rowCount: 3 }); // set re-parent update
     mockTx.where.mockResolvedValueOnce({ rowCount: 2 }); // source delete
@@ -161,7 +161,7 @@ describe("combineWorkouts", () => {
 
   it("leaves the sources alone when they carry no logged sets", async () => {
     mockTx.where.mockResolvedValueOnce([{ id: "w1", planDayId: null }]);
-    mockTx.where.mockReturnValueOnce(mockTx);
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
     mockTx.orderBy.mockResolvedValueOnce([]);
     mockTx.where.mockResolvedValueOnce({ rowCount: 1 }); // source delete
 
@@ -175,8 +175,8 @@ describe("combineWorkouts", () => {
     mockTx.where.mockResolvedValueOnce([{ id: "w1", planDayId: "pd-skip" }, { id: "w2", planDayId: "pd-kept" }]);
     mockTx.where.mockReturnValueOnce(mockTx);
     mockTx.limit.mockResolvedValueOnce([{ id: "pd-kept" }]);
-    // Set re-parent lookup chains .where().orderBy(): its .where() returns the builder.
-    mockTx.where.mockReturnValueOnce(mockTx);
+    // The set and structure lookups chain .where().orderBy(): each .where() returns the builder.
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
     mockTx.where.mockResolvedValueOnce({ rowCount: 2 }); // source delete
     mockTx.where.mockResolvedValueOnce({ rowCount: 1 }); // skip update
 
@@ -200,8 +200,8 @@ describe("combineWorkouts", () => {
       { id: "w2", planDayId: null, stravaActivityId: null, garminActivityId: "garmin-2" },
       { id: "w3", planDayId: null, stravaActivityId: null, garminActivityId: null },
     ]);
-    mockTx.where.mockReturnValueOnce(mockTx);
-    mockTx.orderBy.mockResolvedValueOnce([{ id: "s1", exerciseName: "Squat" }]);
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
+    mockTx.orderBy.mockResolvedValueOnce([{ id: "s1", exerciseName: "Squat", workoutLogId: "w3" }]);
     mockTx.where.mockResolvedValueOnce({ rowCount: 1 }); // set re-parent update
     mockTx.where.mockResolvedValueOnce({ rowCount: 3 }); // source delete
     vi.mocked(captureWorkoutLogs).mockResolvedValueOnce(new Map([["w1", "rb-1"], ["w2", "rb-2"]]));
@@ -221,7 +221,7 @@ describe("combineWorkouts", () => {
 
   it("does not touch the recycle bin when no source came from a device", async () => {
     mockTx.where.mockResolvedValueOnce([{ id: "w1", planDayId: null }]);
-    mockTx.where.mockReturnValueOnce(mockTx);
+    mockTx.where.mockReturnValueOnce(mockTx).mockReturnValueOnce(mockTx);
     mockTx.where.mockResolvedValueOnce({ rowCount: 1 }); // source delete
 
     await combineWorkouts({ userId: "user-1", newWorkout: NEW_WORKOUT, deleteWorkoutIds: ["w1"] });

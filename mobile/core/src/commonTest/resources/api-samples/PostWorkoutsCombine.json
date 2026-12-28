@@ -36,7 +36,8 @@
       ],
       "skipPlanDayIds": [
         "sample text"
-      ]
+      ],
+      "sameSession": true
     }
   },
   "response": {

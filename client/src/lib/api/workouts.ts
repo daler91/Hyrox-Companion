@@ -158,7 +158,13 @@ export const workouts = {
   bulkDelete: (data: BulkDeleteWorkoutsPayload) =>
     typedRequest<BulkDeleteWorkoutsResponse>("POST", "/api/v1/workouts/bulk-delete", data),
 
-  combine: (data: { newWorkout: Record<string, unknown>; deleteWorkoutIds: string[]; skipPlanDayIds?: string[] }) =>
+  combine: (data: {
+    newWorkout: { date: string; focus: string; mainWorkout: string; planDayId?: string };
+    deleteWorkoutIds: string[];
+    skipPlanDayIds?: string[];
+    /** The sources record one session twice, rather than being parts of one workout. */
+    sameSession?: boolean;
+  }) =>
     typedRequest<WorkoutLog>("POST", "/api/v1/workouts/combine", data),
 
   // An AI parse: waits out the server's AI budget, not the 15 s default

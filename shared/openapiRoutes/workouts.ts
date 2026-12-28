@@ -473,7 +473,7 @@ function registerLinkPaths({ registry, common, WorkoutLog, workoutParams, workou
   registry.registerPath({
     method: "post", path: "/api/v1/workouts/combine", tags: ["Workouts"],
     summary: "Combine workouts into one",
-    description: "Creates newWorkout, moves the sources' exercise sets onto it, deletes the sources and marks skipPlanDayIds as skipped, in one transaction. Every source linked to a plan day must be on the kept day (newWorkout.planDayId) or in skipPlanDayIds.",
+    description: "Creates newWorkout, with the metrics it leaves out worked out from the sources, moves the sources' exercise sets and structure onto it (one source's only, with sameSession), deletes the sources and marks skipPlanDayIds as skipped, in one transaction. Every source linked to a plan day must be on the kept day (newWorkout.planDayId) or in skipPlanDayIds.",
     security,
     request: { body: { required: true, content: json(combineWorkoutsSchema) } },
     responses: {
