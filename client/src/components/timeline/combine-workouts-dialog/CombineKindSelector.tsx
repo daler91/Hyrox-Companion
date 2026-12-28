@@ -35,7 +35,9 @@ export function CombineKindSelector({
       <RadioGroup
         aria-labelledby={id}
         value={kind ?? ""}
-        onValueChange={(value) => onChange(value as CombineKind)}
+        onValueChange={(value) => {
+          onChange(value as CombineKind);
+        }}
         className="gap-3"
       >
         {KINDS.map(({ value, label, hint }) => (
