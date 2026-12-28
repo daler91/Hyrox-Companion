@@ -661,7 +661,7 @@ const [trainingContext, coachingContext] = await Promise.all([
 
 ### The chat's training-context cache
 
-`buildTrainingContext()` is the heaviest read on a chat turn (about eight queries, 70 days of sets among them), and a conversation used to pay it on every message. The chat routes and the welcome now pass `{ cachedTrainingContext: true }` and read it through `server/services/trainingContextCache.ts`, which keeps one context per athlete for up to five minutes (`TRAINING_CONTEXT_CACHE_TTL_MS`) and shares a build already under way. The auto-coach, workout suggestions and coach insights still build their own, because they run straight after a write and must see it.
+`buildTrainingContext()` is the heaviest read on a chat turn (about a dozen queries, 70 days of sets among them), and a conversation used to pay it on every message. The chat routes and the welcome now pass `{ cachedTrainingContext: true }` and read it through `server/services/trainingContextCache.ts`, which keeps one context per athlete for up to five minutes (`TRAINING_CONTEXT_CACHE_TTL_MS`) and shares a build already under way. The auto-coach, workout suggestions and coach insights still build their own, because they run straight after a write and must see it.
 
 An athlete's entry is dropped:
 

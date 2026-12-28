@@ -79,7 +79,7 @@ How it was checked:
 | `bodySystemLoad` | 163 | api | `GET /api/v1/training-overview`: `bodySystemLoad.divergence` | The server already builds the sentence for the AI analysis. Labels are render. **Shipped** (field 5) |
 | `coachNotes` | 149 | api | `GET /api/v1/timeline`: parsed `coachNotes` | It parses a format the server writes, and its regexes depend on JS `\s` semantics. **Shipped** (field 6) |
 | `deviceSportTypes` | 178 | api | `GET /api/v1/timeline`, `GET /api/v1/workouts/{id}`: `avgCadenceUnit` | The server owns the provider sport list, which the Health Connect import reads too (`server/services/healthConnectMapper.ts`). **Shipped** (field 7) |
-| `planDayKind` | 67 | api | `GET /api/v1/timeline`: `dayKind` | The server already runs `isRestLikePlanDay`. **Shipped** (field 8) |
+| `planDayKind` | 81 | api | `GET /api/v1/timeline`: `dayKind` | The server already runs `isRestLikePlanDay`. **Shipped** (field 8) |
 | `raceDay` | 10 | api | The same `dayKind` field | The server writes the race-day marker and already tests for it. **Shipped** (field 8) |
 | `ratio` | 76 | api | `GET /api/v1/training-overview/summary`: `completionRate` | The Coach panel's rate is computed on the client, and the server computes a different one for the coach. **Not added** (field 9): the app counts the rate from its own timeline, in `ui/coach/CoachStats.kt` |
 | `nutritionRange` | 29 | api | `GET /api/v1/nutrition/summary-range` clamps the range instead of rejecting it | The constant existed only so the client could narrow its own request. The response already echoes `from` and `to`. **Shipped** (field 10): the module now also holds `clampNutritionRange`, which the route and the web both call |
@@ -476,7 +476,7 @@ Boolean, `referenceMeasured`, in Kotlin; the fixture test maps it back.
 - `exerciseEquipment` uses types only from `schema/exercises` (`ExerciseName`) and
   `unitConversion` (`WeightUnit`).
 - The web feeds these functions sets already converted by `toPreferenceScaleAll`
-  (`components/workout-detail/exercise-table/LastTimeRow.tsx:55`), so the app needs the
+  (`components/workout-detail/exercise-table/LastTimeRow.tsx:61`), so the app needs the
   `unitConversion` stamp functions first.
 
 **Fixture inputs for `suggestNextTarget`** (category `"strength"` and kg unless noted):
@@ -679,7 +679,7 @@ fixture, so the app's %RDI matches the server's `GET /api/v1/nutrition/micros`.
 | 6 | `coachNotes` | `GET /api/v1/timeline`, and any workout or plan-day response that carries `notes` | `coachNotes: {athleteText, cues: [{label: string \| null, text}]}` | **No.** The server only writes the format, through `appendCoachCue` (`server/services/coachService.ts:80`, `server/services/aiSuggestionService.ts:120`). **Shipped on `GET /api/v1/timeline`** (`server/services/timelineCoachNotes.ts`), the only place the app shows cues |
 | 7 | `deviceSportTypes` | `GET /api/v1/timeline`, `GET /api/v1/workouts/{id}` | `avgCadenceUnit: "spm" \| "rpm"` | **No.** `cadenceUnitFor` exists in `shared/`, but only the client calls it. `server/services/stravaMapper.ts:86` says the UI labels cadence. **Shipped** on both, omitted without a cadence |
 | 8 | `planDayKind`, `raceDay` | `GET /api/v1/timeline` | `dayKind: "session" \| "rest" \| "race"` | **Yes.** `isRestLikePlanDay` runs in `server/storage/plans.ts:1037` and `server/emailScheduler.ts:463`. The race marker is written in `server/storage/raceDayView.ts:44` and tested in `server/storage/timeline.ts:187`. **Shipped** on every timeline entry. The app's own race check compared the focus with "race" rather than "Race Day", so it never matched; it reads `dayKind` now, and shows the web's "Rest day" badge on a missed rest day |
-| 9 | `ratio` | `GET /api/v1/training-overview/summary` | `completionRate: number \| null`: the plan's sessions of the last 28 days, excluding today, excused days and `let_go` misses | **No, a different number.** The coach context rate (`server/services/ai/trainingStats.ts:36`) counts every loaded entry, not the last 28 days. Both leave out workouts logged beside the plan and are `null` when no planned session came due (`lib/statsUtils.ts`). **Not needed for the Coach panel:** the app counts it on the device from its timeline, as the web panel does (`ui/coach/CoachStats.kt`, a port of `calculateStats`) |
+| 9 | `ratio` | `GET /api/v1/training-overview/summary` | `completionRate: number \| null`: the plan's sessions of the last 28 days, excluding today, excused days and `let_go` misses | **No, a different number.** The coach context rate (`server/services/ai/trainingStats.ts:65`) counts every loaded entry, not the last 28 days. Both leave out workouts logged beside the plan and are `null` when no planned session came due (`lib/statsUtils.ts`). **Not needed for the Coach panel:** the app counts it on the device from its timeline, as the web panel does (`ui/coach/CoachStats.kt`, a port of `calculateStats`) |
 | 10 | `nutritionRange` | `GET /api/v1/nutrition/summary-range` | Clamp a too-wide range to 731 days around the athlete's today, instead of a 400. The response's `from` and `to` already report the window served | **Yes**, the constant and the athlete's today. It rejected a wider range with a 400 (`checkRangeSpan` in `shared/schema/nutrition.ts`, which `/nutrition/block` still applies). The clamp was to make `pages/timeline/fuellingWindow.ts`'s narrowing unnecessary. **Shipped** (`clampNutritionRange`, `shared/nutritionRange.ts`). The web still narrows with the same function, so its query key is the range served; the app sends its window as it is |
 | 11 | Found along the way, `units` / `unitConversion` | `POST /api/v1/workouts` | Generate `mainWorkout` on the server when it is omitted, from `exercises` | **No.** When the free text is empty, the client writes `generateSummary(…)` (then defined in `hooks/workout-editor/blockHelpers.ts`, which now re-exports it; used at `hooks/workout-form/saveWorkoutPayload.ts:376`). That summary is built from `getWorkoutDistanceDisplay` and `formatMinutes`, so the app would otherwise have to port it byte for byte. **Shipped.** The summary moved to `shared/workoutSummary.ts`; POST /api/v1/workouts writes it in the athlete's units when `mainWorkout` is left out or blank. The app leaves it out |
 | 12 | Optional, `athleteFacts` | `GET /api/v1/athlete-facts` | `maxActive` (`MAX_ACTIVE_ATHLETE_FACTS`, 20) | Enforced in `server/storage/athleteFacts.ts:94`, but not in the contract. The fact `maxLength` (140) already is. **Shipped** as the `X-Max-Active-Facts` response header: the body is a bare array, so a field would have changed its shape. The app reads it, and until it has, only the server refuses one fact too many |
@@ -807,19 +807,20 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
     `components/settings/preferences/NutritionPreferencesCard.tsx` (type only).
   - **Exports used:** `mergeMealOverride`, `MealFuelValues`, `MealScheduleCount`.
 - **`sessionFuellingTargets`.** 126 lines. The server uses it in
-  `server/routes/nutrition/nutritionSummary.routes.ts`, `server/services/ai/nutritionContext.ts` and
-  `server/services/nutrition/reminders.ts`.
+  `server/routes/nutrition/nutritionSummary.routes.ts`, `server/services/ai/nutritionContext.ts`,
+  `server/services/nutrition/energy.ts` and `server/services/nutrition/reminders.ts`.
   - **Client use:** the fuel chip on planned cards and the fuelling panel.
   - **Importing files:** `components/timeline/timeline-workout-card/FuellingTargetChip.tsx`,
     `components/workout-detail/FuellingPlanPanel.tsx`.
   - **Exports used:** `computeSessionFuellingTarget`.
 - **`progression`.** 357 lines. The server uses it in
-  `server/services/workoutEngine/adaptation.ts`, `server/services/workoutEngine/adaptationWorking.ts`
-  and `server/services/workoutEngine/loadMath.ts`.
+  `server/services/workoutEngine/adaptation.ts`, `server/services/workoutEngine/adaptationWorking.ts`,
+  `server/services/workoutEngine/exposures.ts` and `server/services/workoutEngine/loadMath.ts`.
   - **Client use:** the "Next" chip.
   - **Importing files:** `components/workout-detail/exercise-table/nextTarget.ts`, which
-    re-exports `suggestNextTarget` to `LastTimeRow.tsx:80`.
-  - **Exports used:** `suggestNextTarget`, `NextTarget`.
+    re-exports `suggestNextTarget` and `previousAtThisLoad` to `LastTimeRow.tsx:98`, and
+    `hooks/useExerciseHistory.ts`.
+  - **Exports used:** `suggestNextTarget`, `previousAtThisLoad`, `SESSIONS_LOOKED_BACK`, `NextTarget`.
 - **`exerciseEquipment`.** 176 lines. The server uses it in 4 files, including
   `server/services/workoutEngine` and `server/services/ai/exerciseSelection.ts`.
   - **Client use:** none at runtime directly. It is a runtime dependency of `progression`.
@@ -878,7 +879,7 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
 
 ### api
 
-- **`plannedSessionEstimate`.** 519 lines. The server uses it in 7 files, including
+- **`plannedSessionEstimate`.** 519 lines. The server uses it in 10 files, including
   `server/services/sessionEstimate/plannedSessionEstimate.ts`,
   `server/services/sessionEstimate/timelineSessionEstimates.ts` (API field 1) and
   `server/services/missedRecovery/index.ts`.
@@ -888,9 +889,9 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Exports used:** `estimatePlannedSession`, `PlannedSessionEstimate`.
   - **Dependencies a port would need:** `schema/exercises` and
     `unitConversion.storedDistanceToMetersStamped`.
-- **`nutritionTargets`.** 756 lines. The server uses it in 12 files, for `effectiveTargetWindowed`,
+- **`nutritionTargets`.** 807 lines. The server uses it in 12 files, for `effectiveTargetWindowed`,
   `singleDayWindow` and types (eight of the twelve import only the `TrainingPhase` type). It never
-  calls `defaultPeriodizationConfig` or the three functions the client uses.
+  calls `defaultPeriodizationConfig` or the four functions the client uses.
   - **Client use:** the suggested target and the periodisation columns of the save payload.
   - **Importing files:** `components/onboarding/FuellingStep.tsx`, `hooks/onboardingProfile.ts`,
     `hooks/useOnboardingWizard.ts`, `pages/nutrition/TargetsDialog.tsx`.
@@ -934,13 +935,13 @@ Paths are relative to `client/src/`. "Server" means non-test files in `server/`.
   - **Importing files:** `components/timeline/timeline-workout-card/WorkoutStravaStats.tsx`,
     `components/workout-detail/shared/WorkoutSummaryHeader.tsx`.
   - **Exports used:** `cadenceUnitFor`.
-- **`planDayKind`.** 67 lines. The server uses it in 8 files.
+- **`planDayKind`.** 81 lines. The server uses it in 8 files.
   - **Client use:** the rest-day card, and leaving rest days out of the fuelling surfaces and the coach
     panel's counts.
   - **Importing files:** `components/timeline/timeline-workout-card/FuellingTargetChip.tsx`,
     `components/timeline/timeline-workout-card/TimelineWorkoutCard.tsx`,
     `components/workout-detail/FuellingPlanPanel.tsx`, `lib/statsUtils.ts`.
-  - **Exports used:** `isRestDayEntry`.
+  - **Exports used:** `isRestDayEntry`, `isUnplannedLog`.
 - **`raceDay`.** 10 lines. The server uses it in 3 files.
   - **Client use:** the race-day card.
   - **Importing files:** `components/timeline/timeline-workout-card/utils.tsx`.
