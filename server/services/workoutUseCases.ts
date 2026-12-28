@@ -161,8 +161,13 @@ export async function createWorkout(input: {
     // emailScheduler) — this call site was the one left on the fat query.
     // Switching cuts payload size, DB→JS deserialization, and memory on the
     // hottest write path proportionally to the user's history size.
+    //
+    // ⚡ Bolt: and only the history of the exercises just logged. A record is
+    // judged per exercise, so the rest of the athlete's sets can't change the
+    // answer, but every save waited for all of them to load.
+    const exerciseNames = [...new Set(createdWorkout.exerciseSets.map((set) => set.exerciseName))];
     const [allSets, user] = await Promise.all([
-      storage.analytics.getExerciseSetsForPersonalRecords(input.userId, undefined, undefined, { onlyTraining: true }),
+      storage.analytics.getExerciseSetsForPersonalRecords(input.userId, undefined, undefined, { onlyTraining: true, exerciseNames }),
       loadUser(),
     ]);
     const priorSets = allSets.filter((set) => set.workoutLogId !== createdWorkout.id);

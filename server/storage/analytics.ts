@@ -207,13 +207,14 @@ export class AnalyticsStorage {
   // Column-slim fetch for the Personal Records endpoint (only the fields
   // calculatePersonalRecords reads), so the all-time PR query doesn't hydrate
   // full set rows (incl. JSON columns) for tens of thousands of sets.
+  // `exerciseNames` narrows it further for a caller that only judges those.
   async getExerciseSetsForPersonalRecords(
     userId: string,
     from?: string,
     to?: string,
-    options?: { onlyTraining?: boolean },
+    options?: { onlyTraining?: boolean; exerciseNames?: readonly string[] },
   ): Promise<SlimLoggedExerciseSet[]> {
-    return await querySlimExerciseSetsWithDates(userId, { from, to, onlyTraining: options?.onlyTraining });
+    return await querySlimExerciseSetsWithDates(userId, { from, to, ...options });
   }
 
   /**
