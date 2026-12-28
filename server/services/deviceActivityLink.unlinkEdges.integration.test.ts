@@ -535,6 +535,35 @@ describe("linking the released recording again (item 3)", () => {
     return imported;
   }
 
+  it("to a day moved since: the log stays on the date the run was recorded, and unlinks cleanly", async () => {
+    const plan = await athletePlan();
+    const movedDay = await runDay(plan.id, "2026-06-05", "Easy run", 6000);
+    const imported = await standaloneImport("felt great");
+
+    const linked = await relink(imported.id, { planDayId: movedDay.id });
+
+    // Dated by the day, the run moved to June 5, four days after it happened.
+    expect(linked).toMatchObject({ planDayId: movedDay.id, date: DAY_DATE });
+    expect(await dayStatus(movedDay.id)).toBe("completed");
+
+    // Not being on the day's own date is no edit of the athlete's.
+    const { log: kept, standalone } = await unlink(linked.id);
+    expect(kept).toBeNull();
+    expect(standalone.date).toBe(DAY_DATE);
+    expect(await dayStatus(movedDay.id)).toBe("planned");
+  });
+
+  it("keeps the date the athlete corrected on the import", async () => {
+    const plan = await athletePlan();
+    const day = await runDay(plan.id, DAY_DATE, "Easy run", 6000);
+    const imported = await standaloneImport("felt great");
+    await db.update(workoutLogs).set({ date: "2026-05-31" }).where(eq(workoutLogs.id, imported.id));
+
+    const linked = await relink(imported.id, { planDayId: day.id });
+
+    expect(linked.date).toBe("2026-05-31");
+  });
+
   it("to a day with no log and off it again: the log goes, the day is planned, the run counts once with the note", async () => {
     const plan = await athletePlan();
     const easyDay = await runDay(plan.id, DAY_DATE, "Easy run", 6000);

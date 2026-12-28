@@ -515,7 +515,7 @@ taken from the request.
 
 ### POST /api/v1/workouts/:id/device-link
 
-Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. What the athlete typed on it goes to the target: sets and structure as they are, a title, a description and notes onto the target's notes. On a plan day with no log, those sets are what the new log records as performed; the prescription is copied in only when the athlete typed none. On a log that has sets, they go after its own. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
+Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. What the athlete typed on it goes to the target: sets and structure as they are, a title, a description and notes onto the target's notes. On a plan day with no log, the new log takes the import's own date, whatever date the day is on now, and those sets are what it records as performed; the prescription is copied in only when the athlete typed none. On a log that has sets, they go after its own. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
 
 - **Auth:** Required
 - **Rate limit:** `workout` category, 40/min

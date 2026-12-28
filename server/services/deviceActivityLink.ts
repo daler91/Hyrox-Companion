@@ -156,6 +156,11 @@ export function legacyRawFromLog(log: WorkoutLog): StravaActivitySummary {
   };
 }
 
+/** The athlete's local calendar date the recording was made on. */
+function recordingDate(raw: Pick<StravaActivitySummary, "start_date_local">): string {
+  return raw.start_date_local.split("T")[0];
+}
+
 /** The line a plan-day log created from a recording carries in its notes. */
 export function stravaActivityLabel(raw: Pick<StravaActivitySummary, "name">): string | null {
   const name = raw.name?.trim();
@@ -248,6 +253,8 @@ export interface CreateFromPlanDayInput {
   metrics: DeviceMetrics;
   linkSource: DeviceLinkSource;
   confidence: number | null;
+  /** The day the session was done: the import's own date for a manual link, else the recording's. */
+  recordedOn?: string;
   /**
    * What the athlete typed on the standalone import a manual link merges
    * (TypedOnImport): written after the activity label, as part of the notes
@@ -289,6 +296,12 @@ export interface CreateFromPlanDayInput {
  *    compliance, since one continuous recording cannot be compared set for
  *    set with a prescription. Editing the sets re-derives it like any log.
  *
+ * The log is dated the day the recording was made, not the day the plan has
+ * the session on. An auto link only ever matches the two on one date, but a
+ * manual one can join a recording to a day that has been moved since it was
+ * suggested: the log then landed on the day's new date, days after the run and
+ * even in the future, and the load, the streak and the week's totals with it.
+ *
  * The notes are the day's, the activity label, then `carriedNotes`, in that
  * order (notesCarriedByManualLink reads them back), and the log's notes
  * snapshot (prescribedNotes) holds all three. The carried note is part of
@@ -304,7 +317,7 @@ export async function createLogFromPlanDayWithStravaInTx(
   const { planDay, raw, metrics } = input;
   const filled = Object.fromEntries(Object.entries(metrics).filter(([, value]) => value != null));
   const payload = {
-    date: planDay.scheduledDate ?? raw.start_date_local.split("T")[0],
+    date: input.recordedOn ?? recordingDate(raw),
     focus: planDay.focus,
     mainWorkout: planDay.mainWorkout,
     accessory: planDay.accessory ?? null,
@@ -395,6 +408,7 @@ export async function linkStandaloneDeviceLog(input: {
       deviceLogId: deviceLog.id,
       target,
       raw,
+      recordedOn: deviceLog.date,
       metrics,
       typed,
     });
@@ -447,6 +461,8 @@ interface RecordingToLink {
   deviceLogId: string;
   target: ManualLinkTarget;
   raw: StravaActivitySummary;
+  /** The date the athlete has the recording on. */
+  recordedOn: string;
   metrics: DeviceMetrics;
   typed: TypedOnImport;
 }
@@ -489,6 +505,7 @@ async function linkRecordingToTarget(tx: WorkoutTx, input: RecordingToLink): Pro
     userId,
     planDay,
     raw: input.raw,
+    recordedOn: input.recordedOn,
     metrics: input.metrics,
     linkSource: "manual",
     confidence: null,
@@ -714,7 +731,8 @@ function hasAthleteStructure(
 
 /**
  * Whether the log still has the title and date the link gave it: its plan
- * day's, while it is on one.
+ * day's title, while it is on one, and the recording's date (or the plan day's,
+ * which is what a manual link used to write).
  *
  * A log an auto link created that the athlete moved off its day
  * (assignWorkoutPlanDay with no day), or whose day was deleted, no longer
@@ -736,14 +754,13 @@ function keepsTheLinksTitleAndDate(
   log: WorkoutLog,
   planDay: LinkCreatedLogContents["planDay"],
 ): boolean {
-  if (log.planDayId == null) {
-    const recordedOn = log.deviceActivity?.raw.start_date_local.split("T")[0];
-    return log.autoLinkRecordingOnly && log.date === recordedOn;
-  }
+  const raw = log.deviceActivity?.raw;
+  const onRecordingDate = raw !== undefined && log.date === recordingDate(raw);
+  if (log.planDayId == null) return log.autoLinkRecordingOnly && onRecordingDate;
   return (
     planDay !== undefined &&
     log.focus === planDay.focus &&
-    log.date === (planDay.scheduledDate ?? log.date)
+    (onRecordingDate || log.date === (planDay.scheduledDate ?? log.date))
   );
 }
 
