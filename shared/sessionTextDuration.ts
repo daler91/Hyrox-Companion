@@ -157,16 +157,26 @@ function readSegment(segment: string): SegmentReading {
   return { minutes: 0, untimedWork: untimedWork || repeatMatch !== null };
 }
 
-function normalise(text: string): string {
-  let out = text
+/** The text in one spelling: lower case, single spaces, one kind of dash and quote, "4 x 20s". */
+function tidy(text: string): string {
+  // Line breaks separate steps, like commas.
+  return text
     .toLowerCase()
-    // Line breaks separate steps, like commas.
     .replaceAll(/[\r\n]+/g, ";")
     .replaceAll(/\s+/g, " ")
     .replaceAll(/[–—]/g, "-")
     .replaceAll(/[’′]/g, "'")
     .replaceAll(/[”″]/g, '"')
-    .replaceAll(/(\d) ?[×*] ?(?=\d)/g, "$1 x ");
+    .replaceAll(/(\d) ?[x×*] ?(?=\d)/g, "$1 x ");
+}
+
+/** The session's steps as written, tidied: "15 min easy", "3 x 10 min @ 4:52/km with 2 min jog". */
+export function writtenSteps(text: string): string[] {
+  return tidy(text).split(STEP_BREAK);
+}
+
+function normalise(text: string): string {
+  let out = tidy(text);
   for (const pattern of NOT_WORK) out = out.replaceAll(pattern, " ");
   out = out.replaceAll(REP_DISTANCE_AFTER_REPEAT, "$1 m").replaceAll(TRACK_DISTANCE_PLURAL, "$1 m");
   return out.replaceAll(RANGE, (_range, low: string, high: string) => String((Number(low) + Number(high)) / 2));

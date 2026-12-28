@@ -14,6 +14,7 @@
  */
 import type { SessionGradeTargets } from "@shared/schema";
 import type { SessionGradeIntent } from "@shared/sessionIntent";
+import { writtenSteps } from "@shared/sessionTextDuration";
 
 import { hrZoneBoundaries } from "../trainingLoad/hrModel";
 import type { AthleteLoadContext } from "../trainingLoad/types";
@@ -46,12 +47,53 @@ function midpoint(pace: readonly number[]): number {
 }
 
 function writtenPaces(text: string): number[][] {
-  return readWrittenPaces(text).filter((pace) => pace.length > 0 && pace.every(plausible));
+  return readWrittenPaces(text)
+    .map(({ secondsPerKm }) => [...secondsPerKm])
+    .filter((pace) => pace.length > 0 && pace.every(plausible));
 }
 
-/** The fastest pace the day prescribes — the work, not the warm-up. */
+/** Leg-speed work by name. Plural only: "relaxed stride" is a cue on the work itself. */
+const LEG_SPEED = /\b(?:strides|sprints|accelerations|pick-?ups)\b/;
+/** "4 x 20s", "6 x 100 m": how long or how far each repeat is. Never minutes or miles. */
+const REP = /\d x (\d{1,4}) ?("|s(?:ec|\b)|m(?!i))/;
+/** Reps shorter than this are leg speed, whatever they are called. */
+const MIN_THRESHOLD_REP_S = 45;
+/** Under this, "3 x 10m" is somebody's ten minutes, not a ten-metre rep. */
+const MIN_REP_METRES = 50;
+/** An easy step's own words, straight before the pace: "15 min easy @ 6:05/km". */
+const EASY_BEFORE_PACE = /\b(?:easy|warm[- ]?up|cool[- ]?down)\b.{0,12}$/;
+
+/** How long one rep of the step takes at `secondsPerKm`, or null when it is not in short reps. */
+function shortRepSeconds(step: string, secondsPerKm: number): number | null {
+  const [, amount, unit] = REP.exec(step) ?? [];
+  if (!amount) return null;
+  const size = Number(amount);
+  if (unit !== "m") return size;
+  return size < MIN_REP_METRES ? null : (size * secondsPerKm) / 1000;
+}
+
+function isLegSpeed(step: string, secondsPerKm: number): boolean {
+  if (LEG_SPEED.test(step)) return true;
+  const rep = shortRepSeconds(step, secondsPerKm);
+  return rep !== null && rep < MIN_THRESHOLD_REP_S;
+}
+
+/**
+ * The pace of the day's work: the fastest one written, leaving out strides and
+ * the easy running around it. "3 x 10 min @ 4:52/km, 4 x 20s strides at
+ * 3:30/km" was graded against the strides, so a session run exactly as written
+ * read as far too slow. With the strides gone the warm-up's pace must not
+ * stand in for a threshold the text gives no pace for, either; null then, and
+ * the athlete's own fitness answers instead.
+ */
 function writtenThresholdPace(text: string): number | null {
-  const paces = writtenPaces(text).map(midpoint);
+  const paces = writtenSteps(text).flatMap((step) =>
+    readWrittenPaces(step)
+      .filter(({ start }) => !EASY_BEFORE_PACE.test(step.slice(0, start)))
+      .filter(({ secondsPerKm }) => secondsPerKm.every(plausible))
+      .map(({ secondsPerKm }) => midpoint(secondsPerKm))
+      .filter((pace) => !isLegSpeed(step, pace)),
+  );
   return paces.length > 0 ? Math.min(...paces) : null;
 }
 

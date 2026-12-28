@@ -53,6 +53,29 @@ describe("resolveGradeTargets", () => {
     });
   });
 
+  it.each([
+    "15 min easy @ 6:05-6:42/km, 3 x 10 min @ 4:52/km with 2 min jog, 4 x 20s strides at 3:30/km",
+    "3 x 10 min @ 4:52/km with 4x20s @ 3:30/km",
+    "3 x 10 min @ 4:52/km. Strides: 4 x 100 m @ 3:30/km",
+    "4 x 100m @ 3:30/km then 3 x 3 km @ 4:52/km",
+  ])("grades threshold against the work, not the strides beside it: %s", (planText) => {
+    expect(resolveGradeTargets(inputs({ planText, engineVdot: 50 }))).toMatchObject({
+      thresholdPace: 292,
+      paceSource: "plan",
+    });
+  });
+
+  it("still reads the pace of short threshold reps", () => {
+    const planText = "10 min easy @ 6:05/km, 20 x 400 m @ 4:52/km";
+    expect(resolveGradeTargets(inputs({ planText })).thresholdPace).toBe(292);
+  });
+
+  it("uses the athlete's own fitness when only the warm-up and the strides have a pace", () => {
+    const planText = "15 min easy @ 6:05/km, 30 min at threshold, 4 x 20s strides at 3:30/km";
+    expect(resolveGradeTargets(inputs({ planText, engineVdot: 45 })).paceSource).toBe("engine");
+    expect(resolveGradeTargets(inputs({ planText })).thresholdPace).toBeNull();
+  });
+
   it("reads per-mile paces in seconds per km", () => {
     const targets = resolveGradeTargets(inputs({ planText: "3 x 10 min @ 7:50/mi" }));
     expect(targets.thresholdPace).toBeCloseTo(470 / 1.609344, 0);

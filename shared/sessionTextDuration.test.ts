@@ -40,6 +40,8 @@ describe("readWrittenMinutes", () => {
   it.each([
     ["60 min zone 2 including 4 x 20s strides", 61],
     ["60 min easy with 6 x 20 sec strides", 62],
+    // Written tight, as most people type it, the repeats still belong to the strides.
+    ["60 min zone 2 including 4x20s strides", 61],
     ["3 x 8 min @ threshold with 4 x 30s strides", 26],
     ["3 x 8 min with 2 min jog", 30],
   ])("repeats only the reps, not the run they are part of: %j is %i min", (text, minutes) => {
