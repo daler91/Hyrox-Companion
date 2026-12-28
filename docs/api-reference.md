@@ -1324,7 +1324,7 @@ The home summary card's payload: only the numbers the card renders, from bounded
 
 ### GET /api/v1/training-overview
 
-Calculate weekly training summaries, category totals, station coverage, and week-over-week deltas.
+Calculate weekly training summaries, category totals, station coverage, and week-over-week deltas. `currentStreak` is the athlete's whole streak up to today, whatever `from` and `to` are.
 
 - **Auth:** Required
 - **Rate limit:** `analytics` category, 20/min

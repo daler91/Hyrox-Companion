@@ -218,17 +218,27 @@ export async function assembleTrainingOverview(
       ? [loadHistoryStart, loadCurrentDate]
       : [from, to];
 
-  const [wideWorkoutLogs, wideSets, previousWorkoutLogs, fetchedPreviousSets, user, loadTags] =
-    await Promise.all([
-      fetchers.workoutLogs(userId, wideFrom, wideTo),
-      fetchers.exerciseSets(userId, wideFrom, wideTo),
-      previousWindow
-        ? fetchers.workoutLogs(userId, previousWindow.from, previousWindow.to)
-        : Promise.resolve(undefined),
-      fetchPreviousSetsIfUncovered(userId, previousWindow, wideFrom, fetchers),
-      userPromise,
-      storage.analytics.getExerciseLoadTags(),
-    ]);
+  const [
+    wideWorkoutLogs,
+    wideSets,
+    previousWorkoutLogs,
+    fetchedPreviousSets,
+    user,
+    loadTags,
+    completedDates,
+  ] = await Promise.all([
+    fetchers.workoutLogs(userId, wideFrom, wideTo),
+    fetchers.exerciseSets(userId, wideFrom, wideTo),
+    previousWindow
+      ? fetchers.workoutLogs(userId, previousWindow.from, previousWindow.to)
+      : Promise.resolve(undefined),
+    fetchPreviousSetsIfUncovered(userId, previousWindow, wideFrom, fetchers),
+    userPromise,
+    storage.analytics.getExerciseLoadTags(),
+    // The streak runs up to today whatever range is on screen, so it reads
+    // every completed date, as the home card and the weekly email do.
+    storage.timeline.getCompletedWorkoutDates(userId),
+  ]);
 
   let workoutLogs: WorkoutLog[];
   let allSets: ExerciseSetWithDate[];
@@ -274,6 +284,7 @@ export async function assembleTrainingOverview(
     ...(previousExerciseSets ? { previousExerciseSets } : {}),
     ...settings,
     loadTags,
+    completedDates,
     trainingLoadInput: {
       workoutLogs: loadWorkoutLogs,
       exerciseSets: loadExerciseSets,
