@@ -2,6 +2,7 @@ package com.fitai.coach.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -19,8 +20,9 @@ import kotlin.test.assertTrue
 
 private val today = FakeApi.today
 
-private fun logged(id: String, focus: String) =
-    """{"id":"log-$id","date":"$today","type":"logged","status":"completed","focus":"$focus","mainWorkout":"","workoutLogId":"$id"}"""
+private fun logged(id: String, focus: String, extra: String = "") =
+    """{"id":"log-$id","date":"$today","type":"logged","status":"completed","focus":"$focus","mainWorkout":"",""" +
+        """"workoutLogId":"$id"$extra}"""
 
 private fun workout(id: String, focus: String, extra: String = "") =
     """{"id":"$id","userId":"u1","date":"$today","focus":"$focus","mainWorkout":"","countsAsTraining":true,""" +
@@ -102,6 +104,45 @@ class BulkDeleteAndCombineUiTest {
             val sent = api.sent("POST", "/api/v1/workouts/combine").single().body.orEmpty()
             assertTrue(""""focus":"Morning run"""" in sent, sent)
             assertTrue(""""deleteWorkoutIds":["w1","w2"]""" in sent, sent)
+            assertTrue(""""duration":30""" in sent, sent)
+        }
+    }
+
+    @Test
+    fun aRunAndItsImportAreCountedOnceWhenTheAthleteSaysSo() {
+        val api = FakeApi().apply {
+            establishedAccount(
+                logged("w1", "Morning run"),
+                logged("w2", "Run", ""","source":"strava","duration":29,"calories":280"""),
+            )
+            on("GET", "/api/v1/workouts/w1", workout("w1", "Morning run", ""","source":"manual","duration":30"""))
+            on(
+                "POST",
+                "/api/v1/workouts/combine",
+                """{"id":"w9","userId":"u1","date":"$today","focus":"Morning run","mainWorkout":"","countsAsTraining":true,""" +
+                    """"autoLinkRecordingOnly":false,"deviceActivity":{}}""",
+                status = 201,
+            )
+            on("GET", "/api/v1/workouts/w9", workout("w9", "Combined session"))
+        }
+        appTest(FakeAuth(AuthState.SignedIn("u1")), api) {
+            awaitNode(hasText("Morning run"))
+            onAllNodesWithText("Morning run").onLast().performClick()
+            awaitNode(hasContentDescription("Combine with another workout"))
+            onNodeWithContentDescription("Combine with another workout").performSemanticsAction(SemanticsActions.OnClick)
+
+            // An import could be the same run or another part of the workout, so the athlete says which first.
+            val combine = hasText("Combine workouts") and hasClickAction()
+            awaitNode(hasText("What are these two workouts?"))
+            onAllNodes(combine).onLast().assertIsNotEnabled()
+            onNode(hasText("The same session, recorded twice") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            awaitNode(hasText("30 min · 280 kcal"))
+            onAllNodes(combine).onLast().performSemanticsAction(SemanticsActions.OnClick)
+
+            awaitNode(hasText("Workouts combined"))
+            val sent = api.sent("POST", "/api/v1/workouts/combine").single().body.orEmpty()
+            assertTrue(""""sameSession":true""" in sent, sent)
+            assertTrue(""""focus":"Morning run"""" in sent, sent)
             assertTrue(""""duration":30""" in sent, sent)
         }
     }
