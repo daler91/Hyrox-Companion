@@ -29,7 +29,12 @@ vi.mock("../../storage", () => ({
       getDueSessionLogs: vi.fn(() => Promise.resolve([])),
       getExerciseLoadTags: vi.fn(),
     },
-    mafTests: { listTestResults: vi.fn(), listWorkoutAnalysis: vi.fn(), countTestResults: vi.fn() },
+    mafTests: {
+      listTestResults: vi.fn(),
+      listWorkoutAnalysis: vi.fn(),
+      countTestResults: vi.fn(),
+      getWorkoutDates: vi.fn(),
+    },
     timelineAnnotations: { list: vi.fn() },
     athleteFacts: { listActive: vi.fn() },
   },

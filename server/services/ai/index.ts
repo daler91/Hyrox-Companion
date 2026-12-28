@@ -21,6 +21,7 @@ import {
   computeAdherencePct,
   countPersonalRecordsInRange,
 } from "../analyticsService";
+import { taggedWorkoutLogIds } from "../mafWorkoutDates";
 import { computeRaceReadiness } from "../racePrediction/racePredictionService";
 import { calculateBodySystemLoad } from "../trainingLoad/bodySystemLoad";
 import { trainingLoadAthlete } from "../trainingLoad/types";
@@ -813,8 +814,14 @@ export async function buildTrainingContext(userId: string): Promise<TrainingCont
       storage.mafTests.listWorkoutAnalysis(userId, MAF_HISTORY_LIMIT),
       storage.mafTests.countTestResults(userId),
     ]);
-    mafTrend = summarizeMafTrend(mafTestRows, mafAnalysisRows, new Date(), {
+    // Dated by the workouts, as the charts are, not by when they were tagged.
+    const workoutDates = await storage.mafTests.getWorkoutDates(
+      userId,
+      taggedWorkoutLogIds(mafTestRows, mafAnalysisRows),
+    );
+    mafTrend = summarizeMafTrend(mafTestRows, mafAnalysisRows, today, {
       totalTestCount: mafTestTotal,
+      workoutDates,
     });
   }
 

@@ -4,32 +4,13 @@ import { type Request, type Response, Router } from "express";
 import { isAuthenticated } from "../../clerkAuth";
 import { asyncHandler, rateLimiter, sendNotFound, validateBody } from "../../routeUtils";
 import { recordMafTestFromWorkout, updateMafTestForWorkout } from "../../services/mafTestService";
+import { taggedWorkoutLogIds } from "../../services/mafWorkoutDates";
 import { storage } from "../../storage";
-import type { MafTestResult, MafWorkoutAnalysis } from "../../storage/mafTests";
 import { getUserId } from "../../types";
 import { protectedDelete, protectedPatch, protectedPost } from "../_helpers/protectedRouteBuilder";
 
 /** Rows of MAF history returned to the trend charts. */
 const MAF_HISTORY_LIMIT = 200;
-
-/**
- * Every workout the listed history points at: a test keeps its `workoutLogId`
- * inside the `conditions` JSONB, an analysis row as a column.
- */
-function taggedWorkoutLogIds(
-  tests: readonly MafTestResult[],
-  analysis: readonly MafWorkoutAnalysis[],
-): string[] {
-  const ids = new Set<string>();
-  for (const test of tests) {
-    const workoutLogId = (test.conditions as { workoutLogId?: unknown } | null)?.workoutLogId;
-    if (typeof workoutLogId === "string") ids.add(workoutLogId);
-  }
-  for (const row of analysis) {
-    if (row.workoutLogId) ids.add(row.workoutLogId);
-  }
-  return [...ids];
-}
 
 export function registerWorkoutMafRoutes(router: Router): void {
   // Tag an already-logged run as a MAF test: records a maf_test_results row and,

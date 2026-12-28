@@ -4,6 +4,7 @@ import { AI_CONTEXT_TIMELINE_LIMIT } from "../../constants";
 import { logger } from "../../logger";
 import { calculateStreak } from "../../routeUtils";
 import { storage } from "../../storage";
+import type { MafTestResult, MafWorkoutAnalysis } from "../../storage/mafTests";
 import { calculateTrainingLoad } from "../trainingLoadService";
 import {
   computeCurrentWeek,
@@ -69,7 +70,12 @@ vi.mock("../../storage", () => ({
       getDueSessionLogs: vi.fn(() => Promise.resolve([])),
       getExerciseLoadTags: vi.fn(),
     },
-    mafTests: { listTestResults: vi.fn(), listWorkoutAnalysis: vi.fn(), countTestResults: vi.fn() },
+    mafTests: {
+      listTestResults: vi.fn(),
+      listWorkoutAnalysis: vi.fn(),
+      countTestResults: vi.fn(),
+      getWorkoutDates: vi.fn(),
+    },
     timelineAnnotations: { list: vi.fn() },
     athleteFacts: { listActive: vi.fn() },
   },
@@ -170,6 +176,7 @@ beforeEach(() => {
   vi.mocked(storage.mafTests.listTestResults).mockResolvedValue([]);
   vi.mocked(storage.mafTests.listWorkoutAnalysis).mockResolvedValue([]);
   vi.mocked(storage.mafTests.countTestResults).mockResolvedValue(0);
+  vi.mocked(storage.mafTests.getWorkoutDates).mockResolvedValue({});
   vi.mocked(storage.timelineAnnotations.list).mockResolvedValue([]);
   vi.mocked(storage.athleteFacts.listActive).mockResolvedValue([]);
 });
@@ -376,6 +383,12 @@ describe("buildTrainingContext", () => {
 
   it("includes the MAF trend for MAF-method athletes", async () => {
     vi.mocked(storage.users.getUser).mockResolvedValue(makeUser({ trainingStyleId: "maf_method" }));
+    const tests = [{ conditions: { workoutLogId: "w1" } }] as unknown as MafTestResult[];
+    const analyses = [{ workoutLogId: "w2" }] as unknown as MafWorkoutAnalysis[];
+    const workoutDates = { w1: "2026-05-01", w2: "2026-05-08" };
+    vi.mocked(storage.mafTests.listTestResults).mockResolvedValue(tests);
+    vi.mocked(storage.mafTests.listWorkoutAnalysis).mockResolvedValue(analyses);
+    vi.mocked(storage.mafTests.getWorkoutDates).mockResolvedValue(workoutDates);
 
     const ctx = await buildTrainingContext(USER_ID);
 
@@ -384,7 +397,12 @@ describe("buildTrainingContext", () => {
     expect(storage.mafTests.listTestResults).toHaveBeenCalledWith(USER_ID, 200);
     expect(storage.mafTests.listWorkoutAnalysis).toHaveBeenCalledWith(USER_ID, 200);
     expect(storage.mafTests.countTestResults).toHaveBeenCalledWith(USER_ID);
-    expect(summarizeMafTrend).toHaveBeenCalled();
+    // Dated by the workouts the tests were tagged on, against the athlete's day.
+    expect(storage.mafTests.getWorkoutDates).toHaveBeenCalledWith(USER_ID, ["w1", "w2"]);
+    expect(summarizeMafTrend).toHaveBeenCalledWith(tests, analyses, TODAY, {
+      totalTestCount: 0,
+      workoutDates,
+    });
     expect(ctx.mafTrend).toEqual({ testCount: 2 });
   });
 

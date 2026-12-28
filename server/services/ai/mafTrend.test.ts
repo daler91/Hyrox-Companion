@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { MafTestResult, MafWorkoutAnalysis } from "../../storage/mafTests";
 import { summarizeMafTrend } from "./mafTrend";
 
-const NOW = new Date("2026-06-01T00:00:00Z");
+const TODAY = "2026-06-01";
 
 function test(createdAt: string): MafTestResult {
   return { createdAt: new Date(createdAt) } as MafTestResult;
@@ -15,7 +15,7 @@ function analysis(createdAt: string, compliancePct: number, classification: stri
 
 describe("summarizeMafTrend", () => {
   it("reports an empty trend when nothing is logged", () => {
-    expect(summarizeMafTrend([], [], NOW)).toEqual({
+    expect(summarizeMafTrend([], [], TODAY)).toEqual({
       testCount: 0,
       lastTestDaysAgo: null,
       latestClassification: null,
@@ -28,17 +28,17 @@ describe("summarizeMafTrend", () => {
     const result = summarizeMafTrend(
       [test("2026-05-01T00:00:00Z"), test("2026-05-22T00:00:00Z"), test("2026-05-10T00:00:00Z")],
       [],
-      NOW,
+      TODAY,
     );
     expect(result.testCount).toBe(3);
-    expect(result.lastTestDaysAgo).toBe(10); // newest is 2026-05-22, 10 days before NOW
+    expect(result.lastTestDaysAgo).toBe(10); // newest is 2026-05-22, 10 days before TODAY
   });
 
   it("needs at least two scored analyses to call a direction", () => {
     const result = summarizeMafTrend(
       [test("2026-05-22T00:00:00Z")],
       [analysis("2026-05-22T00:00:00Z", 82, "mostly_compliant")],
-      NOW,
+      TODAY,
     );
     expect(result.latestCompliancePct).toBe(82);
     expect(result.latestClassification).toBe("mostly_compliant");
@@ -53,7 +53,7 @@ describe("summarizeMafTrend", () => {
         analysis("2026-04-01T00:00:00Z", 85, "mostly_compliant"),
         analysis("2026-05-01T00:00:00Z", 95, "compliant"),
       ],
-      NOW,
+      TODAY,
     );
     expect(result.complianceTrend).toBe("improving");
     expect(result.latestClassification).toBe("compliant");
@@ -67,7 +67,7 @@ describe("summarizeMafTrend", () => {
         analysis("2026-03-01T00:00:00Z", 95, "compliant"),
         analysis("2026-05-01T00:00:00Z", 75, "over_ceiling"),
       ],
-      NOW,
+      TODAY,
     );
     expect(result.complianceTrend).toBe("declining");
   });
@@ -79,7 +79,7 @@ describe("summarizeMafTrend", () => {
         analysis("2026-03-01T00:00:00Z", 88, "mostly_compliant"),
         analysis("2026-05-01T00:00:00Z", 90, "mostly_compliant"),
       ],
-      NOW,
+      TODAY,
     );
     expect(result.complianceTrend).toBe("flat");
   });
@@ -91,13 +91,13 @@ describe("summarizeMafTrend", () => {
     const early = analysis("2026-02-01T00:00:00Z", 60, "over_ceiling");
     const later = analysis("2026-05-01T00:00:00Z", 90, "compliant");
 
-    const withTwo = summarizeMafTrend([], [early, later], NOW);
+    const withTwo = summarizeMafTrend([], [early, later], TODAY);
     // Twenty more recent, steady analyses — enough to have pushed `early` out of
     // any row-capped window.
     const filler = Array.from({ length: 20 }, (_, i) =>
       analysis(`2026-05-${String(2 + i).padStart(2, "0")}T00:00:00Z`, 90, "compliant"),
     );
-    const withMany = summarizeMafTrend([], [early, later, ...filler], NOW);
+    const withMany = summarizeMafTrend([], [early, later, ...filler], TODAY);
 
     expect(withTwo.complianceTrend).toBe("improving");
     expect(withMany.complianceTrend).toBe("improving");
@@ -109,10 +109,10 @@ describe("summarizeMafTrend", () => {
     const result = summarizeMafTrend(
       [],
       [
-        analysis("2025-06-01T00:00:00Z", 40, "over_ceiling"), // ~1 year before NOW
+        analysis("2025-06-01T00:00:00Z", 40, "over_ceiling"), // ~1 year before TODAY
         analysis("2026-05-01T00:00:00Z", 90, "compliant"),
       ],
-      NOW,
+      TODAY,
     );
 
     expect(result.complianceTrend).toBe("insufficient_data");
@@ -126,8 +126,8 @@ describe("summarizeMafTrend", () => {
       test(`2026-05-${String(1 + i).padStart(2, "0")}T00:00:00Z`),
     );
 
-    expect(summarizeMafTrend(page, [], NOW).testCount).toBe(20);
-    expect(summarizeMafTrend(page, [], NOW, { totalTestCount: 63 }).testCount).toBe(63);
+    expect(summarizeMafTrend(page, [], TODAY).testCount).toBe(20);
+    expect(summarizeMafTrend(page, [], TODAY, { totalTestCount: 63 }).testCount).toBe(63);
   });
 
   it("orders by createdAt regardless of input order and ignores unscored analyses", () => {
@@ -138,10 +138,37 @@ describe("summarizeMafTrend", () => {
         analysis("2026-03-01T00:00:00Z", 70, "over_ceiling"),
         { createdAt: new Date("2026-06-01T00:00:00Z"), compliancePct: null } as MafWorkoutAnalysis,
       ],
-      NOW,
+      TODAY,
     );
     // Latest *scored* is the 2026-05-01 row (the null-pct row is dropped).
     expect(result.latestCompliancePct).toBe(95);
     expect(result.complianceTrend).toBe("improving");
+  });
+
+  it("goes by when each test was run, not by when it was tagged", () => {
+    // This week's test was tagged the day it was run; last month's older one
+    // was tagged after it, today.
+    const tagged = (id: string, at: string) =>
+      ({ ...test(at), conditions: { workoutLogId: id } }) as unknown as MafTestResult;
+    const scored = (id: string, at: string, pct: number, classification: string) => ({
+      ...analysis(at, pct, classification),
+      workoutLogId: id,
+    });
+    const newest = "2026-05-30T07:00:00Z";
+    const today = "2026-06-01T07:00:00Z";
+
+    const result = summarizeMafTrend(
+      [tagged("may-30", newest), tagged("april-20", today)],
+      [scored("may-30", newest, 95, "compliant"), scored("april-20", today, 70, "over_ceiling")],
+      TODAY,
+      { workoutDates: { "may-30": "2026-05-30", "april-20": "2026-04-20" } },
+    );
+
+    expect(result).toMatchObject({
+      lastTestDaysAgo: 2,
+      latestCompliancePct: 95,
+      latestClassification: "compliant",
+      complianceTrend: "improving",
+    });
   });
 });
