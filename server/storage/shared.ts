@@ -270,9 +270,17 @@ export type SlimLoggedExerciseSet = Pick<
 
 export async function querySlimExerciseSetsWithDates(
   userId: string,
-  filters?: { from?: string; to?: string; onlyTraining?: boolean },
+  filters?: {
+    from?: string;
+    to?: string;
+    onlyTraining?: boolean;
+    /** Only sets of these exercises. Custom exercises all share the name
+     *  "custom", so asking for it returns every custom label. */
+    exerciseNames?: readonly string[];
+  },
 ): Promise<SlimLoggedExerciseSet[]> {
   const conditions = loggedSetScope(userId, filters);
+  const exerciseNames = filters?.exerciseNames;
 
   const logs = await db.query.workoutLogs.findMany({
     where: and(...conditions),
@@ -290,6 +298,8 @@ export async function querySlimExerciseSetsWithDates(
           weightUnit: true,
           distanceUnit: true,
         },
+        // Runs in SQL, on idx_exercise_sets_workout_exercise.
+        where: exerciseNames ? (es, { inArray }) => inArray(es.exerciseName, [...exerciseNames]) : undefined,
       },
     },
     orderBy: desc(workoutLogs.date),

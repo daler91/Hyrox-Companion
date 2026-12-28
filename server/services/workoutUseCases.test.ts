@@ -152,6 +152,33 @@ describe("createWorkout writes the text the athlete left out", () => {
     expect(vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mock.calls.length).toBeGreaterThan(0);
     expect(vi.mocked(storage.users).getUser.mock.calls).toHaveLength(1);
   });
+
+  // ⚡ Bolt: the PR check used to load the athlete's whole set history.
+  it("checks for records against the history of the logged exercises only", async () => {
+    const set = { workoutLogId: "w1", category: "strength", setNumber: 1, reps: 5, weightUnit: "kg" };
+    const history = { ...set, workoutLogId: "w0", date: "2026-09-01", exerciseName: "back_squat", weight: 90 };
+    vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mockResolvedValue([history] as never);
+    vi.mocked(createWorkoutAndScheduleCoaching).mockResolvedValue({
+      id: "w1",
+      date: "2026-10-01",
+      exerciseSets: [
+        { ...set, exerciseName: "back_squat", weight: 95 },
+        { ...set, exerciseName: "back_squat", weight: 100 },
+        { ...set, exerciseName: "deadlift", weight: 140 },
+      ],
+    } as never);
+
+    const created = await createWorkout({ userId: USER_ID, payload: ROWS });
+
+    expect(vi.mocked(storage.analytics).getExerciseSetsForPersonalRecords.mock.calls).toEqual([
+      [USER_ID, undefined, undefined, { onlyTraining: true, exerciseNames: ["back_squat", "deadlift"] }],
+    ]);
+    expect(created).toMatchObject({
+      newPersonalRecords: expect.arrayContaining([
+        expect.objectContaining({ exerciseKey: "back_squat", metric: "maxWeight", value: 100, previousValue: 90 }),
+      ]),
+    });
+  });
 });
 
 // D10 (CODEBASE_ANALYSIS_2026-10-03): the analytics routes cache an athlete's
