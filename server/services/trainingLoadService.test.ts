@@ -546,7 +546,7 @@ describe("trainingLoadService", () => {
         {
           name: "with a set that says nothing",
           focus: "Ride",
-          sets: [{ ...cardio("custom"), customLabel: "VO2 block" }],
+          sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "VO2 block" }],
         },
       ])("scores a ride $name by its power", ({ focus, sets }) => {
         expect(combined(focus, sets)?.tss).toBeCloseTo(111.2, 0);
@@ -580,6 +580,27 @@ describe("trainingLoadService", () => {
           name: "a bike and a lift",
           focus: "Bike",
           sets: [cardio("cycling"), set({ workoutLogId: "power", reps: 5, weight: 100 })],
+        },
+        {
+          name: "a bike and a lift the catalogue does not know",
+          focus: "Bike",
+          sets: [
+            cardio("cycling"),
+            { ...cardio("custom", "strength"), customLabel: "Garage special" },
+          ],
+        },
+        {
+          name: "a bike and a lift with a bike word in its name",
+          focus: "Bike",
+          sets: [
+            cardio("cycling"),
+            { ...cardio("custom", "strength"), customLabel: "Cycle squats heels up" },
+          ],
+        },
+        {
+          name: "a bike and a set that says nothing, under a title that does not either",
+          focus: "Morning session",
+          sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "Finisher" }],
         },
         { name: "a session that names no sport", focus: "Morning session", sets: [] },
       ])("does not score $name by its power", ({ focus, sets }) => {

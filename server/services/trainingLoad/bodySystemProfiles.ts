@@ -370,27 +370,32 @@ const BIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
   "stationary_bike",
 ]);
 
-/** Whether a set is on a bike, or null when nothing says what it is. */
+/**
+ * Whether a set is on a bike, or null when nothing says: a custom conditioning
+ * set whose label names no exercise ("VO2 block"). Every bike in the catalogue
+ * is conditioning, so a custom set of any other category is not one, whatever
+ * its label ("Cycle squats").
+ */
 function isBikeSet(set: NamedSet): boolean | null {
-  if (set.category === "running") return false;
-  const exercise =
-    catalogueExerciseOfSet(set) ??
-    inferExerciseFromTitle({ focus: set.customLabel ?? "", mainWorkout: "" });
-  return exercise && BIKE_EXERCISES.has(exercise);
+  const known = catalogueExerciseOfSet(set);
+  if (known) return BIKE_EXERCISES.has(known);
+  if (set.category !== "conditioning") return false;
+  const named = inferExerciseFromTitle({ focus: set.customLabel ?? "", mainWorkout: "" });
+  return named && BIKE_EXERCISES.has(named);
 }
 
 /**
  * Whether a session with no recorded sport was a ride, going by what it holds:
- * every set that says what it is is on a bike or, with no such set, the title
- * names one. A bike beside anything else, a run, a row or a lift, is a mixed
- * session: its power is not the whole session's.
+ * every set is on a bike, or its title names one when there are no sets. A set
+ * that does not say what it is goes by the title too. A bike beside anything
+ * else, a run, a row or a lift, is a mixed session: its power is not the whole
+ * session's.
  */
 export function readsAsRide(
   log: { focus: string; mainWorkout: string },
   sets: readonly NamedSet[],
 ): boolean {
-  const onBike = sets.map(isBikeSet).filter((answer) => answer != null);
-  if (onBike.length > 0) return onBike.every(Boolean);
   const named = inferExerciseFromTitle(log);
-  return named != null && BIKE_EXERCISES.has(named);
+  const titledRide = named != null && BIKE_EXERCISES.has(named);
+  return sets.length > 0 ? sets.every((set) => isBikeSet(set) ?? titledRide) : titledRide;
 }
