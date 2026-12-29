@@ -26,7 +26,9 @@
 import {
   type BodySystem,
   EXERCISE_DEFINITIONS,
+  EXERCISE_NAME_ALIASES,
   type ExerciseName,
+  exerciseNames,
   getExerciseHeatMapMuscles,
   getExerciseMovementPatterns,
   type HeatMapMuscle,
@@ -370,18 +372,62 @@ const BIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
   "stationary_bike",
 ]);
 
+// Catalogue names that say how a session is laid out rather than what was done:
+// "Hill repeats" and "Sprints" are as much a ride's name as a run's.
+const FORMAT_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
+  "hill_repeats",
+  "sprints",
+  "emom",
+  "amrap",
+]);
+
+// Work off the bike that is no catalogue exercise. A "brick" is a ride straight
+// into a run. Places and formats are left out ("Spin at the gym", "HIIT ride").
+const OFF_BIKE_WORK = [
+  "strength",
+  "weights",
+  "weight training",
+  "weightlifting",
+  "lift",
+  "lifts",
+  "lifting",
+  "squat",
+  "squats",
+  "press",
+  "presses",
+  "core",
+  "yoga",
+  "pilates",
+  "brick",
+  "treadmill",
+  "skiing",
+  "skating",
+];
+
+/** What a text can name, as it reads in `titleWords` with a space either side. */
+const NAMED_WORK: ReadonlyArray<{ phrase: string; onBike: boolean }> = [
+  ...OFF_BIKE_WORK.map((work) => ({ phrase: ` ${work} `, onBike: false })),
+  ...[...exerciseNames, ...Object.keys(EXERCISE_NAME_ALIASES)].flatMap((key) => {
+    const name = normalizeExerciseName(key);
+    if (!name || name === "custom" || FORMAT_EXERCISES.has(name)) return [];
+    return [{ phrase: ` ${key.replaceAll("_", " ")} `, onBike: BIKE_EXERCISES.has(name) }];
+  }),
+];
+
 /**
  * Whether everything a text names is done on a bike, or null when it names no
- * exercise. Every name counts, not only the first: "Bike and swim" is not all
- * on a bike.
+ * exercise. Every name counts, wherever it stands: "Bike, then 3x10 back squat"
+ * is not all on a bike.
  */
 function namesOnlyBikes(...texts: readonly string[]): boolean | null {
-  const words = titleWords(texts.join(" "));
+  const words = ` ${titleWords(texts.join(" ").replaceAll(/['’]/g, ""))} `;
   const named = [
-    ...texts.map((text) => normalizeExerciseName(text)),
-    ...TEXT_SPORT_EXERCISES.filter(([pattern]) => pattern.test(words)).map(([, name]) => name),
-  ].filter((name) => name != null && name !== "custom");
-  return named.length > 0 ? named.every((name) => BIKE_EXERCISES.has(name)) : null;
+    ...NAMED_WORK.filter(({ phrase }) => words.includes(phrase)).map(({ onBike }) => onBike),
+    ...TEXT_SPORT_EXERCISES.filter(([pattern]) => pattern.test(words)).map(([, name]) =>
+      BIKE_EXERCISES.has(name),
+    ),
+  ];
+  return named.length > 0 ? named.every(Boolean) : null;
 }
 
 /**
@@ -399,7 +445,7 @@ function isBikeSet(set: NamedSet): boolean | null {
 
 /**
  * Whether a session with no recorded sport was a ride, going by what it holds.
- * Its title and main text must name no other sport, and every set must be on a
+ * Its title and main text must name no other work, and every set must be on a
  * bike. Without sets the text has to name a bike itself, and so it does for a
  * set that does not say what it is. A bike beside anything else, a run, a row
  * or a lift, is a mixed session: its power is not the whole session's.

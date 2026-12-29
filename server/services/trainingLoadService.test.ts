@@ -548,6 +548,8 @@ describe("trainingLoadService", () => {
           focus: "Ride",
           sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "VO2 block" }],
         },
+        { name: "titled hill repeats", focus: "Hill repeats", sets: [cardio("cycling")] },
+        { name: "titled sprints", focus: "Bike sprints", sets: [] },
       ])("scores a ride $name by its power", ({ focus, sets }) => {
         expect(combined(focus, sets)?.tss).toBeCloseTo(111.2, 0);
       });
@@ -566,6 +568,10 @@ describe("trainingLoadService", () => {
           focus: "Bike 40k, run 5k",
           sets: [cardio("cycling")],
         },
+        { name: "a bike and strength work", focus: "Bike + strength training", sets: [] },
+        { name: "a bike and a named lift", focus: "Bike, then 3x10 back squat", sets: [] },
+        { name: "a bike and a carry", focus: "Bike and farmer's carry", sets: [cardio("cycling")] },
+        { name: "a brick", focus: "Brick: bike 40k", sets: [] },
         { name: "a bike and a row", focus: "Bike", sets: [cardio("cycling"), cardio("rowing")] },
         {
           name: "a bike and rowing intervals",
