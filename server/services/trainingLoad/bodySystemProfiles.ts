@@ -371,6 +371,20 @@ const BIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
 ]);
 
 /**
+ * Whether everything a text names is done on a bike, or null when it names no
+ * exercise. Every name counts, not only the first: "Bike and swim" is not all
+ * on a bike.
+ */
+function namesOnlyBikes(...texts: readonly string[]): boolean | null {
+  const words = titleWords(texts.join(" "));
+  const named = [
+    ...texts.map((text) => normalizeExerciseName(text)),
+    ...TEXT_SPORT_EXERCISES.filter(([pattern]) => pattern.test(words)).map(([, name]) => name),
+  ].filter((name) => name != null && name !== "custom");
+  return named.length > 0 ? named.every((name) => BIKE_EXERCISES.has(name)) : null;
+}
+
+/**
  * Whether a set is on a bike, or null when nothing says: a custom conditioning
  * set whose label names no exercise ("VO2 block"). Every bike in the catalogue
  * is conditioning, so a custom set of any other category is not one, whatever
@@ -380,22 +394,22 @@ function isBikeSet(set: NamedSet): boolean | null {
   const known = catalogueExerciseOfSet(set);
   if (known) return BIKE_EXERCISES.has(known);
   if (set.category !== "conditioning") return false;
-  const named = inferExerciseFromTitle({ focus: set.customLabel ?? "", mainWorkout: "" });
-  return named && BIKE_EXERCISES.has(named);
+  return namesOnlyBikes(set.customLabel ?? "");
 }
 
 /**
- * Whether a session with no recorded sport was a ride, going by what it holds:
- * every set is on a bike, or its title names one when there are no sets. A set
- * that does not say what it is goes by the title too. A bike beside anything
- * else, a run, a row or a lift, is a mixed session: its power is not the whole
- * session's.
+ * Whether a session with no recorded sport was a ride, going by what it holds.
+ * Its title and main text must name no other sport, and every set must be on a
+ * bike. Without sets the text has to name a bike itself, and so it does for a
+ * set that does not say what it is. A bike beside anything else, a run, a row
+ * or a lift, is a mixed session: its power is not the whole session's.
  */
 export function readsAsRide(
   log: { focus: string; mainWorkout: string },
   sets: readonly NamedSet[],
 ): boolean {
-  const named = inferExerciseFromTitle(log);
-  const titledRide = named != null && BIKE_EXERCISES.has(named);
+  const byText = namesOnlyBikes(log.focus, log.mainWorkout);
+  if (byText === false) return false;
+  const titledRide = byText ?? false;
   return sets.length > 0 ? sets.every((set) => isBikeSet(set) ?? titledRide) : titledRide;
 }

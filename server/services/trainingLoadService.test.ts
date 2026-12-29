@@ -560,6 +560,12 @@ describe("trainingLoadService", () => {
           focus: "Bike",
           sets: [cardio("cycling"), cardio("run", "running")],
         },
+        { name: "a bike and a swim by its title", focus: "Bike and swim", sets: [] },
+        {
+          name: "a bike and a run by its title, with only the ride's set",
+          focus: "Bike 40k, run 5k",
+          sets: [cardio("cycling")],
+        },
         { name: "a bike and a row", focus: "Bike", sets: [cardio("cycling"), cardio("rowing")] },
         {
           name: "a bike and rowing intervals",
