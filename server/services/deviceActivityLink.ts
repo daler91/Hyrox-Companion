@@ -100,6 +100,12 @@ export function pickDeviceMetrics(row: Partial<WorkoutLog>): DeviceMetrics {
  */
 type LinkSnapshot = DeviceActivitySnapshot & {
   filledValues?: Readonly<Record<string, unknown>>;
+  /**
+   * The date a link gave the log it created. Not always the raw activity's:
+   * the athlete may have corrected it on the import first. Links made before
+   * this was recorded have none.
+   */
+  recordedOn?: string;
 };
 
 export function stravaSnapshot(
@@ -315,9 +321,14 @@ export async function createLogFromPlanDayWithStravaInTx(
   input: CreateFromPlanDayInput,
 ): Promise<WorkoutLog> {
   const { planDay, raw, metrics } = input;
+  const recordedOn = input.recordedOn ?? recordingDate(raw);
   const filled = Object.fromEntries(Object.entries(metrics).filter(([, value]) => value != null));
+  const deviceActivity: LinkSnapshot = {
+    ...stravaSnapshot(raw, Object.keys(filled), filled),
+    recordedOn,
+  };
   const payload = {
-    date: input.recordedOn ?? recordingDate(raw),
+    date: recordedOn,
     focus: planDay.focus,
     mainWorkout: planDay.mainWorkout,
     accessory: planDay.accessory ?? null,
@@ -329,7 +340,7 @@ export async function createLogFromPlanDayWithStravaInTx(
     ...metrics,
     deviceLinkSource: input.linkSource,
     deviceLinkConfidence: input.confidence,
-    deviceActivity: stravaSnapshot(raw, Object.keys(filled), filled),
+    deviceActivity,
   };
   if (input.linkSource === "manual") {
     const created = input.sessionTypedOnImport
@@ -731,8 +742,9 @@ function hasAthleteStructure(
 
 /**
  * Whether the log still has the title and date the link gave it: its plan
- * day's title, while it is on one, and the recording's date (or the plan day's,
- * which is what a manual link used to write).
+ * day's title, while it is on one, and the date the link recorded writing
+ * (LinkSnapshot). For a link made before that was recorded, the recording's
+ * date, or the plan day's, which is what a manual link used to write.
  *
  * A log an auto link created that the athlete moved off its day
  * (assignWorkoutPlanDay with no day), or whose day was deleted, no longer
@@ -743,8 +755,8 @@ function hasAthleteStructure(
  * log; everything else hasAthleteEdits reads is still checked. Moving the
  * log off its day is not an edit of its own: the log still holds nothing of
  * the athlete's. Any other log without a day reads as edited. So does one
- * the athlete reassigned to another plan day, unless the two days share both
- * focus and date: the move changes neither on the log, so it keeps the first
+ * the athlete reassigned to another plan day, unless the two days share a
+ * focus: the move leaves the log's title as it was, so it keeps the first
  * day's, and unlink keeps it on the new day as a manual log, without the
  * recording's set, rather than deleting it. That errs towards edited, and
  * nothing is counted twice.
@@ -754,14 +766,13 @@ function keepsTheLinksTitleAndDate(
   log: WorkoutLog,
   planDay: LinkCreatedLogContents["planDay"],
 ): boolean {
-  const raw = log.deviceActivity?.raw;
-  const onRecordingDate = raw !== undefined && log.date === recordingDate(raw);
+  const snapshot: LinkSnapshot | null = log.deviceActivity;
+  const onRecordingDate =
+    snapshot !== null && log.date === (snapshot.recordedOn ?? recordingDate(snapshot.raw));
   if (log.planDayId == null) return log.autoLinkRecordingOnly && onRecordingDate;
-  return (
-    planDay !== undefined &&
-    log.focus === planDay.focus &&
-    (onRecordingDate || log.date === (planDay.scheduledDate ?? log.date))
-  );
+  if (planDay === undefined || log.focus !== planDay.focus) return false;
+  if (onRecordingDate) return true;
+  return snapshot?.recordedOn === undefined && log.date === (planDay.scheduledDate ?? log.date);
 }
 
 /**
@@ -1369,10 +1380,12 @@ export async function releaseStravaActivityInTx(
   recordingSetNotes: string | null = null,
   session: LoggedSession | null = null,
 ): Promise<WorkoutLog> {
-  const snapshot = log.deviceActivity;
+  const snapshot: LinkSnapshot | null = log.deviceActivity;
   const raw = snapshot?.raw ?? legacyRawFromLog(log);
 
   const standaloneRow = mapStravaActivityToWorkout(raw, userId, distanceUnit);
+  // The import comes back on the date it was linked with, corrected or not.
+  if (snapshot?.recordedOn) standaloneRow.date = snapshot.recordedOn;
   // The list row never carries calories or the athlete's Strava rating; the
   // linked row does if the link filled them. Carry them across so the split
   // loses nothing.
