@@ -420,7 +420,7 @@ const NAMED_WORK: ReadonlyArray<{ phrase: string; onBike: boolean }> = [
  * is not all on a bike.
  */
 function namesOnlyBikes(...texts: readonly string[]): boolean | null {
-  const words = ` ${titleWords(texts.join(" ").replaceAll(/['’]/g, ""))} `;
+  const words = ` ${titleWords(texts.join(" ").replaceAll(/['’]/gu, ""))} `;
   const named = [
     ...NAMED_WORK.filter(({ phrase }) => words.includes(phrase)).map(({ onBike }) => onBike),
     ...TEXT_SPORT_EXERCISES.filter(([pattern]) => pattern.test(words)).map(([, name]) =>
