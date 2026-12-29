@@ -403,6 +403,7 @@ export async function fetchTrainingLoadWindows(
   const user = opts.user ?? (await storage.users.getUser(userId));
   const distanceUnit = user?.distanceUnit ?? null;
   const today = getLocalDateStrSafe(new Date(), user?.userTimezone);
+  const lastPastDay = last < today ? last : addDaysToISODate(today, -1);
   const [history, planned, scheduled, activePlan] = await Promise.all([
     fetchLoadHistory(userId, windowHistoryStart(first), last, { user }),
     fetchPlannedSessions(
@@ -415,7 +416,7 @@ export async function fetchTrainingLoadWindows(
       ? storage.timeline.getPlannedDaysBetween(
           userId,
           addDaysToISODate(first, 1),
-          addDaysToISODate(last < today ? last : addDaysToISODate(today, -1), PRELOAD_HORIZON_DAYS),
+          addDaysToISODate(lastPastDay, PRELOAD_HORIZON_DAYS),
         )
       : [],
     opts.includeFuture ? storage.plans.getActivePlan(userId) : undefined,
