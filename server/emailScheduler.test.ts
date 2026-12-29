@@ -1211,16 +1211,18 @@ describe('weekly summary window', () => {
     const getWeeklyStats = vi.fn().mockResolvedValue({
       completedCount: 3, plannedCount: 4, missedCount: 1, skippedCount: 0, totalDuration: 180,
     });
+    const getExerciseSetsForPersonalRecords = vi.fn().mockResolvedValue([]);
     return {
       storage: {
         users: {
           getUser: vi.fn().mockResolvedValue(user),
           claimWeeklySummary: vi.fn().mockResolvedValue(true),
         },
-        analytics: { getWeeklyStats, getExerciseSetsForPersonalRecords: vi.fn().mockResolvedValue([]) },
+        analytics: { getWeeklyStats, getExerciseSetsForPersonalRecords },
         timeline: { getCompletedWorkoutDates: vi.fn().mockResolvedValue(new Set<string>()) },
       } as unknown as IStorage,
       getWeeklyStats,
+      getExerciseSetsForPersonalRecords,
     };
   }
 
@@ -1258,11 +1260,11 @@ describe('weekly summary window', () => {
 
   it('counts new records from training only, as the review it links to does', async () => {
     const user = makeMockUser({ id: 1, email: 'a@example.com' });
-    const { storage } = windowStorage(user);
+    const { storage, getExerciseSetsForPersonalRecords } = windowStorage(user);
 
     await processWeeklySummary(storage, user as never, new Date('2026-07-20T09:00:00Z'));
 
-    expect(storage.analytics.getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(1, undefined, undefined, {
+    expect(getExerciseSetsForPersonalRecords).toHaveBeenCalledWith(1, undefined, undefined, {
       onlyTraining: true,
     });
   });
