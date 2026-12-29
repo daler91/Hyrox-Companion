@@ -370,22 +370,26 @@ const BIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
   "stationary_bike",
 ]);
 
+/** Whether a set is on a bike, or null when nothing says what it is. */
+function isBikeSet(set: NamedSet): boolean | null {
+  if (set.category === "running") return false;
+  const exercise =
+    catalogueExerciseOfSet(set) ??
+    inferExerciseFromTitle({ focus: set.customLabel ?? "", mainWorkout: "" });
+  return exercise && BIKE_EXERCISES.has(exercise);
+}
+
 /**
  * Whether a session with no recorded sport was a ride, going by what it holds:
- * all its endurance sets are on a bike or, with no such set, its title names
- * one. A bike and a run together are not a ride.
+ * every set that says what it is is on a bike or, with no such set, the title
+ * names one. A bike beside anything else, a run, a row or a lift, is a mixed
+ * session: its power is not the whole session's.
  */
 export function readsAsRide(
   log: { focus: string; mainWorkout: string },
   sets: readonly NamedSet[],
 ): boolean {
-  const onBike = sets.flatMap((set) => {
-    const exercise = catalogueExerciseOfSet(set);
-    if (exercise && BIKE_EXERCISES.has(exercise)) return [true];
-    const otherSport =
-      set.category === "running" || (exercise && ENDURANCE_SPORT_EXERCISES.has(exercise));
-    return otherSport ? [false] : [];
-  });
+  const onBike = sets.map(isBikeSet).filter((answer) => answer != null);
   if (onBike.length > 0) return onBike.every(Boolean);
   const named = inferExerciseFromTitle(log);
   return named != null && BIKE_EXERCISES.has(named);

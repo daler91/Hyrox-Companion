@@ -538,6 +538,16 @@ describe("trainingLoadService", () => {
           focus: "Morning session",
           sets: [{ ...cardio("custom"), customLabel: "Assault Bike" }],
         },
+        {
+          name: "with a bike set in the athlete's words",
+          focus: "Morning session",
+          sets: [{ ...cardio("custom"), customLabel: "Bike 5x3 min hard" }],
+        },
+        {
+          name: "with a set that says nothing",
+          focus: "Ride",
+          sets: [{ ...cardio("custom"), customLabel: "VO2 block" }],
+        },
       ])("scores a ride $name by its power", ({ focus, sets }) => {
         expect(combined(focus, sets)?.tss).toBeCloseTo(111.2, 0);
       });
@@ -551,6 +561,26 @@ describe("trainingLoadService", () => {
           sets: [cardio("cycling"), cardio("run", "running")],
         },
         { name: "a bike and a row", focus: "Bike", sets: [cardio("cycling"), cardio("rowing")] },
+        {
+          name: "a bike and rowing intervals",
+          focus: "Bike",
+          sets: [cardio("cycling"), cardio("rowing_intervals")],
+        },
+        {
+          name: "rowing intervals titled as a bike",
+          focus: "Bike",
+          sets: [cardio("rowing_intervals")],
+        },
+        {
+          name: "a bike and a row in the athlete's words",
+          focus: "Bike",
+          sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "Row 4x500s" }],
+        },
+        {
+          name: "a bike and a lift",
+          focus: "Bike",
+          sets: [cardio("cycling"), set({ workoutLogId: "power", reps: 5, weight: 100 })],
+        },
         { name: "a session that names no sport", focus: "Morning session", sets: [] },
       ])("does not score $name by its power", ({ focus, sets }) => {
         expect(combined(focus, sets)?.tss ?? null).toBeNull();
