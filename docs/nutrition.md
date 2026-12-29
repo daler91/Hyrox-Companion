@@ -417,7 +417,11 @@ to resolve against real food data.
     - **pre-load (FUTURE)** — bring carbs forward ahead of a big upcoming planned
       session (the same estimate, `estimatePlannedDayUtss` over `getUpcomingPlannedDays`;
       sessions up to `preload_days_ahead` days out count, weighted by 1/days-ahead,
-      and the server looks at most 2 days ahead) and carb-load through **race week**
+      and the server looks at most 2 days ahead). Today and later days read the
+      sessions still open; a past day reads the ones that were ahead of it then
+      (`getPlannedDaysBetween`), so doing, skipping or missing the next day's session
+      doesn't change its target afterwards. A session moved to another day does take
+      its pre-load with it. Pre-load also carb-loads through **race week**
       (+25% of the baseline carbs, and a light race-week day is not cut). In
       **taper** the load-driven change is damped instead: a rise to 85%, a cut to
       half. The phase comes from the active plan (`computePlanPhase`).
