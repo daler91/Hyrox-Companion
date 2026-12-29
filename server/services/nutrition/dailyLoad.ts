@@ -93,6 +93,13 @@ interface PlannedSession {
   readonly day: UpcomingPlannedDay;
 }
 
+function withPlannedLoad(
+  days: readonly UpcomingPlannedDay[],
+  distanceUnit: string | null,
+): PlannedSession[] {
+  return days.map((day) => ({ date: day.date, utss: plannedUtss(day, distanceUnit), day }));
+}
+
 /**
  * The athlete's open planned sessions dated from their today up to `through`.
  * A session leaves the list when its log completes it, or when it is skipped
@@ -109,12 +116,6 @@ async function fetchPlannedSessions(
   ]);
   return withPlannedLoad(days, unit);
 }
-
-const withPlannedLoad = (
-  days: readonly UpcomingPlannedDay[],
-  distanceUnit: string | null,
-): PlannedSession[] =>
-  days.map((day) => ({ date: day.date, utss: plannedUtss(day, distanceUnit), day }));
 
 function plannedUtss(day: UpcomingPlannedDay, distanceUnit: string | null): number {
   // Before anything else: a day turned into a rest day can keep the duration and

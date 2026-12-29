@@ -278,7 +278,7 @@ describe("the sessions a past day had ahead of it", () => {
     vi.clearAllMocks();
     vi.mocked(storage.analytics).getTrainingLoadSets.mockResolvedValue([]);
     vi.mocked(storage.users).getUser.mockResolvedValue({ distanceUnit: "km" } as never);
-    vi.mocked(storage.plans).getActivePlan.mockResolvedValue(undefined);
+    vi.mocked(storage.plans).getActivePlan.mockReset();
     vi.mocked(calculateTrainingLoad).mockReturnValue({ dailyLoads: [] } as never);
   });
 

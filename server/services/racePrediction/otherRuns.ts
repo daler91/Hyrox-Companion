@@ -12,7 +12,7 @@
 import { addDaysToISODate, toIsoDateUtc } from "@shared/dateUtils";
 import { GENERIC_RUN_PACE_SEC_PER_M, PACE_SEC_PER_M } from "@shared/plannedSessionEstimate";
 import { RUN_EXERCISE_NAME } from "@shared/raceSpec";
-import { EXERCISE_DEFINITIONS, type ExerciseName } from "@shared/schema";
+import { type ExerciseName, isRunningExerciseName } from "@shared/schema";
 import { storedDistanceToMetersStamped } from "@shared/unitConversion";
 
 import type { LoggedExerciseSetWithDate } from "../../storage/shared";
@@ -24,8 +24,9 @@ const RECENT_RUN_DAYS = 90;
 /** One lap of a track. A shorter rep is a sprint, which says little about a 1 km leg. */
 const MIN_RUN_METERS = 400;
 
-const typicalPace = (name: ExerciseName): number =>
-  PACE_SEC_PER_M[name] ?? GENERIC_RUN_PACE_SEC_PER_M;
+// Looked up by a runtime name, so read through a Map rather than by indexing.
+const PACES: ReadonlyMap<string, number> = new Map(Object.entries(PACE_SEC_PER_M));
+const typicalPace = (name: ExerciseName): number => PACES.get(name) ?? GENERIC_RUN_PACE_SEC_PER_M;
 
 /**
  * The pace a race leg is run at, next to the paces the app takes as typical for
@@ -75,7 +76,7 @@ export function raceLegsFromRuns(
   const from = addDaysToISODate(toIsoDateUtc(now), -RECENT_RUN_DAYS);
   const legs = new Map<LoggedExerciseSetWithDate, number>();
   for (const [name, sets] of setsByExercise) {
-    if (EXERCISE_DEFINITIONS[name].category !== "running") continue;
+    if (!isRunningExerciseName(name)) continue;
     for (const set of sets) {
       const seconds = set.date >= from ? raceLegFrom(name, set, distanceUnit) : null;
       if (seconds != null) legs.set(set, seconds);

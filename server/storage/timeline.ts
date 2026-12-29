@@ -1001,7 +1001,7 @@ export class TimelineStorage {
    * was ahead of the athlete on a day that is now past, when the sessions since
    * done, skipped or missed were still to come.
    */
-  async getPlannedDaysBetween(
+  getPlannedDaysBetween(
     userId: string,
     from: string,
     through: string,
