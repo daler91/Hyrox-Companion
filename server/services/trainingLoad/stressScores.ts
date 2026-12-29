@@ -278,7 +278,7 @@ function inferCardioIntensityFactor(
 ): number {
   const hrr = hasUsableHeartRate(log) ? hrReserveRatio(log.avgHeartrate, athlete) : null;
   if (hrr != null) return hrIntensityFactor(hrr);
-  const powerIf = powerIntensityFactor(cyclingWatts(log), athlete?.ftp);
+  const powerIf = powerIntensityFactor(cyclingWatts(log, sets), athlete?.ftp);
   if (powerIf != null) return powerIf;
   if (log.rpe) {
     return round(0.6 + Math.pow(log.rpe / 10, 2) * 2, 2);

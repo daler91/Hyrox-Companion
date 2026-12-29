@@ -10,7 +10,11 @@ import {
 } from "@shared/schema";
 import { type Minutes, minutesOrAbsent } from "@shared/units";
 
-import { ENDURANCE_SPORT_EXERCISES, inferExerciseFromTitle } from "./trainingLoad/bodySystemProfiles";
+import {
+  catalogueExerciseOfSet,
+  ENDURANCE_SPORT_EXERCISES,
+  inferExerciseFromTitle,
+} from "./trainingLoad/bodySystemProfiles";
 import { cyclingWatts } from "./trainingLoad/heartRateRpe";
 import {
   classifyHrZone,
@@ -366,8 +370,7 @@ const FOOT_STRIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
  */
 function isEnduranceSet(set: TrainingLoadSet): boolean {
   if (isCardioSet(set)) return true;
-  const named = normalizeExerciseName(set.exerciseName);
-  const exercise = named && named !== "custom" ? named : normalizeExerciseName(set.customLabel ?? "");
+  const exercise = catalogueExerciseOfSet(set);
   return exercise != null && ENDURANCE_SPORT_EXERCISES.has(exercise);
 }
 
@@ -489,7 +492,7 @@ function applyCardioLoad(
   ) {
     day.hrZone = sessionZone;
   }
-  const tss = powerTss(log.duration, cyclingWatts(log), athlete?.ftp);
+  const tss = powerTss(log.duration, cyclingWatts(log, sets), athlete?.ftp);
   if (tss != null) day.tss = round((day.tss ?? 0) + tss, 1);
 
   const cardioSets = sets.filter(isCardioSet);

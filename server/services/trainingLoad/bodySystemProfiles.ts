@@ -274,22 +274,32 @@ export function catalogueBodySystemProfile(name: ExerciseName): BodySystemProfil
   return profile;
 }
 
-/**
- * The profile of one logged set, or null when nothing about it is known.
- *
- * A set named "custom" is resolved through its label first ("Bulgarian split
- * squats" is a catalogue exercise under an alias); a label that resolves to
- * nothing falls back to the set's category.
- */
-export function bodySystemProfileForSet(set: {
+interface NamedSet {
   exerciseName: string;
   customLabel?: string | null;
   category?: string | null;
-}): BodySystemProfile | null {
-  const canonical = normalizeExerciseName(set.exerciseName);
-  if (canonical && canonical !== "custom") return catalogueBodySystemProfile(canonical);
-  const fromLabel = set.customLabel ? normalizeExerciseName(set.customLabel) : null;
-  if (fromLabel && fromLabel !== "custom") return catalogueBodySystemProfile(fromLabel);
+}
+
+/**
+ * The catalogue exercise a set is, or null. A set named "custom" is resolved
+ * through its label ("Bulgarian split squats" is a catalogue exercise under an
+ * alias).
+ */
+export function catalogueExerciseOfSet(set: NamedSet): ExerciseName | null {
+  for (const text of [set.exerciseName, set.customLabel]) {
+    const resolved = text ? normalizeExerciseName(text) : null;
+    if (resolved && resolved !== "custom") return resolved;
+  }
+  return null;
+}
+
+/**
+ * The profile of one logged set, or null when nothing about it is known. A set
+ * that is no catalogue exercise falls back to its category.
+ */
+export function bodySystemProfileForSet(set: NamedSet): BodySystemProfile | null {
+  const exercise = catalogueExerciseOfSet(set);
+  if (exercise) return catalogueBodySystemProfile(exercise);
   const fallback = set.category ? CATEGORY_FALLBACK.get(set.category) : undefined;
   return fallback ? toProfile(fallback) : null;
 }
@@ -349,4 +359,34 @@ export function inferExerciseFromTitle(log: {
     if (pattern.test(words)) return exercise;
   }
   return null;
+}
+
+/** Every exercise done on a bike. */
+const BIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
+  "cycling",
+  "bike_erg",
+  "assault_bike",
+  "echo_bike",
+  "stationary_bike",
+]);
+
+/**
+ * Whether a session with no recorded sport was a ride, going by what it holds:
+ * all its endurance sets are on a bike or, with no such set, its title names
+ * one. A bike and a run together are not a ride.
+ */
+export function readsAsRide(
+  log: { focus: string; mainWorkout: string },
+  sets: readonly NamedSet[],
+): boolean {
+  const onBike = sets.flatMap((set) => {
+    const exercise = catalogueExerciseOfSet(set);
+    if (exercise && BIKE_EXERCISES.has(exercise)) return [true];
+    const otherSport =
+      set.category === "running" || (exercise && ENDURANCE_SPORT_EXERCISES.has(exercise));
+    return otherSport ? [false] : [];
+  });
+  if (onBike.length > 0) return onBike.every(Boolean);
+  const named = inferExerciseFromTitle(log);
+  return named != null && BIKE_EXERCISES.has(named);
 }
