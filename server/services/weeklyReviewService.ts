@@ -257,7 +257,7 @@ function buildPlannedDays(
 /**
  * All-time bests whose first achievement lands inside the week.
  *
- * Needs the athlete's full history, not the week's sets: "a PR" means an
+ * Needs the full history of the week's exercises, not just the week's sets: "a PR" means an
  * all-time best, and a week-scoped fetch would call every heaviest lift of the
  * week a record. Same computation the weekly email's PR count runs, kept at the
  * same per-metric grain — this returns the records themselves so the review can
@@ -335,7 +335,7 @@ export async function buildWeeklyReview(
     storage.analytics.getPlanDaysByDateRange(userId, week.weekStart, week.weekEnd),
     storage.analytics.getWorkoutLogsByDateRange(userId, prior.weekStart, prior.weekEnd, { onlyTraining: true }),
     storage.analytics.getPlanDaysByDateRange(userId, prior.weekStart, prior.weekEnd),
-    storage.analytics.getExerciseSetsForPersonalRecords(userId, undefined, undefined, { onlyTraining: true }),
+    storage.analytics.getExerciseSetsForRecordsInRange(userId, week.weekStart, week.weekEnd, { onlyTraining: true }),
     storage.timelineAnnotations.list(userId),
     // Both weeks in one round trip — this week's intent to edit, last week's
     // to show back.

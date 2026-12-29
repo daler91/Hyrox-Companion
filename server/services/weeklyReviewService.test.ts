@@ -88,7 +88,7 @@ function storageFor(fixture: StorageFixture = {}) {
     analytics: {
       getWorkoutLogsByDateRange,
       getPlanDaysByDateRange,
-      getExerciseSetsForPersonalRecords: vi.fn().mockResolvedValue([]),
+      getExerciseSetsForRecordsInRange: vi.fn().mockResolvedValue([]),
     },
     timelineAnnotations: { list: vi.fn().mockResolvedValue(annotations) },
     weeklyReviews: { getIntents: vi.fn().mockResolvedValue(fixture.intents ?? new Map()) },
@@ -191,6 +191,17 @@ describe("listPersonalRecordsInRange", () => {
 
 describe("buildWeeklyReview", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  // ⚡ Bolt: the review used to load the athlete's whole set history.
+  it("reads the full history of only the exercises logged that week for its records", async () => {
+    const storage = storageFor({});
+
+    await buildWeeklyReview(storage, "u1", { now: WEDNESDAY });
+
+    expect(vi.mocked(storage.analytics).getExerciseSetsForRecordsInRange.mock.calls).toEqual([
+      ["u1", LAST_WEEK.start, LAST_WEEK.end, { onlyTraining: true }],
+    ]);
+  });
 
   it("reports sessions logged and plan completions as separate numbers", async () => {
     // Three sessions logged, only one of them planned: a single rate over these

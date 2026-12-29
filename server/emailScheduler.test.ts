@@ -1101,7 +1101,7 @@ describe('claim-before-send ledger', () => {
         },
         analytics: {
           getWeeklyStats: vi.fn().mockResolvedValue({}),
-          getExerciseSetsForPersonalRecords: vi.fn().mockResolvedValue([]),
+          getExerciseSetsForRecordsInRange: vi.fn().mockResolvedValue([]),
           getMissedWorkoutsForDate: vi
             .fn()
             .mockResolvedValue([{ planDayId: 'pd-1', date: '2026-07-19', focus: 'Easy Run', mainWorkout: '5k', planName: 'Plan' }]),
@@ -1128,6 +1128,10 @@ describe('claim-before-send ledger', () => {
     expect(claim).toHaveBeenCalledTimes(2);
     expect([first, second].filter(Boolean)).toHaveLength(1);
     expect(sendWeeklySummary).toHaveBeenCalledTimes(1);
+    // ⚡ Bolt: the PR count reads only the exercises logged in the week it covers.
+    expect(vi.mocked(storage.analytics).getExerciseSetsForRecordsInRange.mock.calls).toEqual([
+      [1, '2026-07-13', '2026-07-19'],
+    ]);
   });
 
   it('claims before handing anything to the mailer', async () => {
@@ -1217,7 +1221,7 @@ describe('weekly summary window', () => {
           getUser: vi.fn().mockResolvedValue(user),
           claimWeeklySummary: vi.fn().mockResolvedValue(true),
         },
-        analytics: { getWeeklyStats, getExerciseSetsForPersonalRecords: vi.fn().mockResolvedValue([]) },
+        analytics: { getWeeklyStats, getExerciseSetsForRecordsInRange: vi.fn().mockResolvedValue([]) },
         timeline: { getCompletedWorkoutDates: vi.fn().mockResolvedValue(new Set<string>()) },
       } as unknown as IStorage,
       getWeeklyStats,

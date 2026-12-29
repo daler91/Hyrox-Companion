@@ -19,7 +19,7 @@ import { absenceDeclaredForPlanDay, noAbsenceDeclaredForUserDate } from "./absen
 import { planDayLetGo } from "./letGoGuard";
 import { planDayWithinPlanLifetime } from "./planRetirement";
 import { deriveRaceDayOverride } from "./raceDayView";
-import { type LoggedExerciseSetWithDate, MAX_WORKOUT_LOGS_PER_QUERY, queryExerciseSetsWithDates, querySlimExerciseSetsWithDates, type SlimLoggedExerciseSet } from "./shared";
+import { type LoggedExerciseSetWithDate, MAX_WORKOUT_LOGS_PER_QUERY, queryExerciseNamesLoggedIn, queryExerciseSetsWithDates, querySlimExerciseSetsWithDates, type SlimLoggedExerciseSet } from "./shared";
 
 /** A not-yet-logged plan day on a given date, as the session brief email reads it. */
 export interface PlannedSessionForDate {
@@ -215,6 +215,25 @@ export class AnalyticsStorage {
     options?: { onlyTraining?: boolean; exerciseNames?: readonly string[] },
   ): Promise<SlimLoggedExerciseSet[]> {
     return await querySlimExerciseSetsWithDates(userId, { from, to, ...options });
+  }
+
+  /**
+   * The sets needed to find the all-time records dated in [from, to]: the full
+   * history, but only of the exercises logged in that range. No other exercise
+   * can hold a record dated in it.
+   *
+   * ⚡ Bolt: two queries on purpose. With the names as a subquery Postgres can't
+   * see how few there are, and the read was no faster than the whole history.
+   */
+  async getExerciseSetsForRecordsInRange(
+    userId: string,
+    from: string,
+    to: string,
+    options?: { onlyTraining?: boolean },
+  ): Promise<SlimLoggedExerciseSet[]> {
+    const exerciseNames = await queryExerciseNamesLoggedIn(userId, { from, to, ...options });
+    if (exerciseNames.length === 0) return [];
+    return await querySlimExerciseSetsWithDates(userId, { ...options, exerciseNames });
   }
 
   /**

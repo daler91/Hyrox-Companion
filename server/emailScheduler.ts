@@ -131,11 +131,12 @@ export async function processWeeklySummary(storage: IStorage, user: User, now: D
   const [stats, completedDates, allSets] = await Promise.all([
     storage.analytics.getWeeklyStats(user.id, weekStartStr, weekEndStr),
     storage.timeline.getCompletedWorkoutDates(user.id),
-    storage.analytics.getExerciseSetsForPersonalRecords(user.id),
+    storage.analytics.getExerciseSetsForRecordsInRange(user.id, weekStartStr, weekEndStr),
   ]);
   const streak = calculateStreak(completedDates, tz);
   // "PRs This Week" = all-time bests first achieved within last week's window
-  // (W18). Computed over the user's full history so only true records count.
+  // (W18). Computed over the full history of last week's exercises, so only true
+  // records count.
   const prsThisWeek = countPersonalRecordsInRange(
     calculatePersonalRecords(allSets, { weightUnit: user.weightUnit, distanceUnit: user.distanceUnit }),
     weekStartStr,

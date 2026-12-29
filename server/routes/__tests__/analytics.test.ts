@@ -27,6 +27,7 @@ vi.mock("../../storage", () => ({
       getExerciseLoadTags: vi.fn(async () => []),
       getAllExerciseSetsWithDates: vi.fn(async () => []),
       getExerciseSetsForPersonalRecords: vi.fn(async () => []),
+      getExerciseSetsForRecordsInRange: vi.fn(async () => []),
       getWorkoutLogsByDateRange: vi.fn(async () => []),
       getPlanDaysByDateRange: vi.fn(async () => []),
       // Denominator for "Avg Adherence" (audit H10). Defaults to 0 so the
@@ -570,7 +571,7 @@ describe("Analytics Routes", () => {
       vi.mocked(storage.users.getUser).mockResolvedValue({ weeklyGoal: 4, userTimezone: "UTC" });
       vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
       vi.mocked(storage.analytics.getPlanDaysByDateRange).mockResolvedValue([]);
-      vi.mocked(storage.analytics.getExerciseSetsForPersonalRecords).mockResolvedValue([]);
+      vi.mocked(storage.analytics.getExerciseSetsForRecordsInRange).mockResolvedValue([]);
       vi.mocked(storage.timelineAnnotations.list).mockResolvedValue([]);
       vi.mocked(storage.weeklyReviews.getIntents).mockResolvedValue(new Map());
       vi.mocked(calculatePersonalRecords).mockReturnValue({});

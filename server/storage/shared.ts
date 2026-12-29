@@ -1,5 +1,6 @@
 import {
   type ExerciseSet,
+  exerciseSets,
   type InsertExerciseSet,
   planDays,
   type StructureBlockInput,
@@ -267,6 +268,19 @@ export type SlimLoggedExerciseSet = Pick<
   | "weightUnit"
   | "distanceUnit"
 > & { workoutLogId: string; date: string };
+
+/** The distinct names of the exercises logged in [from, to] (inclusive). */
+export async function queryExerciseNamesLoggedIn(
+  userId: string,
+  filters: { from: string; to: string; onlyTraining?: boolean },
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ exerciseName: exerciseSets.exerciseName })
+    .from(exerciseSets)
+    .innerJoin(workoutLogs, eq(exerciseSets.workoutLogId, workoutLogs.id))
+    .where(and(...loggedSetScope(userId, filters)));
+  return rows.map((row) => row.exerciseName);
+}
 
 export async function querySlimExerciseSetsWithDates(
   userId: string,
