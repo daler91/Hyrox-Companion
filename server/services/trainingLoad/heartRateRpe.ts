@@ -51,17 +51,18 @@ export function hasUsableHeartRate(log: HeartRateRpeLog): boolean {
  * counts; anything else falls back to its RPE or its text, as it does with no
  * power at all.
  *
- * The recording says which sport it was. A log combined with its recording
- * keeps the watts but not the recording, so that one goes by its own sets and
- * title.
+ * The recording says which sport it was. Two kinds of log have watts without
+ * one, and go by their own sets and title: a log combined with its recording,
+ * and a Garmin import the athlete renamed, whose sport was only its title.
  */
 export function cyclingWatts(
   log: RecordedSportLog & Pick<WorkoutLog, "avgWatts" | "mainWorkout">,
   sets: readonly TrainingLoadSet[],
 ): number | null {
   if (log.avgWatts == null) return null;
-  const sport = recordedSportType(log);
-  const isRide = sport == null ? readsAsRide(log, sets) : isCyclingSportType(sport);
+  const isRide =
+    isCyclingSportType(recordedSportType(log)) ||
+    (!log.deviceActivity?.raw && readsAsRide(log, sets));
   return isRide ? log.avgWatts : null;
 }
 

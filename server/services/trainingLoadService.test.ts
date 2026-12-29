@@ -511,6 +511,15 @@ describe("trainingLoadService", () => {
       expect(dayOf({ source: "manual", focus: "Ride", deviceActivity })?.tss ?? null).toBeNull();
     });
 
+    it("still knows a renamed Garmin ride by its set", () => {
+      const renamed = { source: "garmin", focus: "Sunday with the club", mainWorkout: "Steady" };
+      const setOf = (exerciseName: string, category: string) =>
+        set({ workoutLogId: "power", exerciseName, category, distance: 20_000 });
+
+      expect(dayOf(renamed, [setOf("cycling", "conditioning")])?.tss).toBeCloseTo(111.2, 0);
+      expect(dayOf(renamed, [setOf("run", "running")])?.tss ?? null).toBeNull();
+    });
+
     // Combining a log with its own recording keeps the watts, but the result
     // is the athlete's log: nothing on it says which sport was recorded.
     describe("on a log combined with its recording", () => {
