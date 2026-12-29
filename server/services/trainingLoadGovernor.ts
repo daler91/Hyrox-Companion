@@ -31,11 +31,16 @@ export type { LoadGovernorSuggestion } from "./trainingLoadService";
 // use a session word for something else ("rest intervals", "track your RPE").
 const NOT_THE_SESSION =
   /\b(?:(?:no|not|avoid(?:ing)?|without|skip)\b[^.,;\n]*|rest(?:ing)? intervals?\b|keep track\b|track your\b)/g;
+// How slowly a weight is lowered and lifted ("tempo 3-1-1", "3/0/1 tempo"),
+// which is no tempo run and not hard work: beside an easy run it read as a hard
+// one, and protecting the legs swapped the whole day for a recovery run.
+const LIFTING_TEMPO = /\btempo:? ?\d(?:[-/]\d){2,3}\b|\b\d(?:[-/]\d){2,3} tempo\b/g;
 
 function workoutText(workout: UpcomingWorkoutForLoad): string {
   return [workout.focus, workout.mainWorkout, workout.accessory ?? "", workout.notes ?? ""]
     .join("\n")
     .toLowerCase()
+    .replaceAll(LIFTING_TEMPO, " ")
     .replaceAll(NOT_THE_SESSION, " ");
 }
 

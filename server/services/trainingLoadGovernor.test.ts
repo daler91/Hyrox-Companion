@@ -322,6 +322,35 @@ describe("buildLoadGovernorSuggestions — a run written beside a table that has
   });
 });
 
+describe("buildLoadGovernorSuggestions — a lifting tempo", () => {
+  const rulesHit = (spec: WorkoutSpec) =>
+    [
+      "posterior_chain_velocity_lock",
+      "elastic_tendon_speed_guard",
+      "anterior_chain_braking_guard",
+      "acwr_yellow_guard",
+    ].filter((rid) => runGovernor([restriction(rid)], [nextDay(spec)]).length > 0);
+  const easyRun = exercise({ exerciseName: "easy_run", distance: 5000 });
+  const curls = exercise({ exerciseName: "bicep_curl", category: "strength", reps: 12 });
+
+  // The hard word was the curls', and the day has a run in it, so the whole
+  // session was swapped for a recovery run.
+  it.each(["tempo 3-1-1", "Tempo: 3-0-1-0", "3/1/1 tempo"])("%s is not a hard run", (tempo) => {
+    const mainWorkout = `Easy run 5 km. Bicep curl 3 x 12, ${tempo}`;
+    expect(rulesHit({ focus: "Run and arms", mainWorkout })).toEqual([]);
+    expect(
+      rulesHit({ focus: "Run and arms", mainWorkout, exerciseDetails: [easyRun, curls] }),
+    ).toEqual([]);
+  });
+
+  it.each(["Tempo run", "Tempo 3 x 8 min", "Run 10 km, last 3 at tempo"])(
+    "%s still is one",
+    (mainWorkout) => {
+      expect(rulesHit({ focus: "Run", mainWorkout })).toHaveLength(4);
+    },
+  );
+});
+
 describe("buildLoadGovernorSuggestions — date windows", () => {
   // Each rule has a `maxDaysAhead`; the last in-window day must produce a
   // suggestion and the next day must not.
