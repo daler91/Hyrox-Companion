@@ -37,6 +37,9 @@ vi.mock("../../storage", () => ({
     users: {
       getUser: vi.fn(),
     },
+    timeline: {
+      getCompletedWorkoutDates: vi.fn(() => Promise.resolve(new Set<string>())),
+    },
     timelineAnnotations: {
       list: vi.fn(async () => []),
     },

@@ -51,6 +51,29 @@ describe("plan day week and weekday follow the date (real Postgres)", () => {
     expect(outcome).toMatchObject({ outcome: "applied", day: { scheduledDate: "2026-08-11", weekNumber: 2, dayName: "Tuesday" } });
   });
 
+  it("keeps the plan's week numbers after the only session in week 1 is deleted", async () => {
+    const plan = await seedPlan("2026-08-03");
+    const session = { planId: plan.id, focus: "Easy Run", mainWorkout: "40min easy" };
+    const [first, second] = await db
+      .insert(planDays)
+      .values([
+        { ...session, weekNumber: 1, dayName: "Tuesday", scheduledDate: "2026-08-04" },
+        { ...session, weekNumber: 2, dayName: "Tuesday", scheduledDate: "2026-08-11" },
+        { ...session, weekNumber: 3, dayName: "Tuesday", scheduledDate: "2026-08-18" },
+      ])
+      .returning();
+    await storage.plans.deletePlanDay(first.id, ATHLETE);
+
+    // Two days on, still in the plan's second week.
+    const moved = await storage.plans.updatePlanDay(
+      second.id,
+      { scheduledDate: "2026-08-13" },
+      ATHLETE,
+    );
+
+    expect(moved).toMatchObject({ weekNumber: 2, dayName: "Thursday" });
+  });
+
   it("migration 0117 puts days moved before the fix back in step with their dates, once", async () => {
     // Week 1 starts Monday Aug 31: week 5 runs Sep 28 to Oct 4, week 6 from Oct 5.
     // Strength and Wall Balls (laid out on week 6's Monday) and Rest (week 5's

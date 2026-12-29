@@ -14,16 +14,16 @@
 // rate (`rpeEquivalentOfHrReserve`), so it describes the session the way its
 // training load already does.
 
-import { heartRateReflectsEffort } from "@shared/deviceSportTypes";
+import { heartRateReflectsEffort, isCyclingSportType } from "@shared/deviceSportTypes";
 import type { WorkoutLog } from "@shared/schema";
 
 import { hrReserveRatio, rpeEquivalentOfHrReserve } from "./hrModel";
 import type { AthleteLoadContext } from "./types";
 
-export type HeartRateRpeLog = Pick<
-  WorkoutLog,
-  "avgHeartrate" | "focus" | "source" | "deviceActivity"
->;
+/** What says which sport a log's recording was. */
+type RecordedSportLog = Pick<WorkoutLog, "focus" | "source" | "deviceActivity">;
+
+export type HeartRateRpeLog = RecordedSportLog & Pick<WorkoutLog, "avgHeartrate">;
 
 /**
  * The sport the recording says this was. A linked log's own focus is the
@@ -31,7 +31,7 @@ export type HeartRateRpeLog = Pick<
  * snapshot is read first. A standalone import's focus IS the sport type,
  * because both mappers write it there.
  */
-function recordedSportType(log: HeartRateRpeLog): string | null {
+function recordedSportType(log: RecordedSportLog): string | null {
   const raw = log.deviceActivity?.raw;
   if (raw) return raw.sport_type || raw.type || null;
   return log.source === "strava" || log.source === "garmin" ? log.focus : null;
@@ -40,6 +40,18 @@ function recordedSportType(log: HeartRateRpeLog): string | null {
 /** Whether this log could get a suggestion from anyone's heart-rate profile. */
 export function hasUsableHeartRate(log: HeartRateRpeLog): boolean {
   return (log.avgHeartrate ?? 0) > 0 && heartRateReflectsEffort(recordedSportType(log));
+}
+
+/**
+ * The log's average power when it can be read against the athlete's FTP, else
+ * null. FTP is a cycling number, and a watch's running power runs far above
+ * what the same athlete holds on a bike: an easy 45-minute run at 280 W against
+ * an FTP of 230 W scored as a session harder than threshold. So only a
+ * recording known to be a ride counts; any other falls back to its RPE or its
+ * text, as it does with no power at all.
+ */
+export function cyclingWatts(log: RecordedSportLog & Pick<WorkoutLog, "avgWatts">): number | null {
+  return isCyclingSportType(recordedSportType(log)) ? log.avgWatts : null;
 }
 
 /**

@@ -135,6 +135,7 @@ class WeeklyReviewModelTest {
         assertEquals("1000 m", recordValue(record(WeeklyReview.PersonalRecordsItem.Metric.MaxDistance, 1000.0), "kg", "km"))
         assertEquals("3280 ft", recordValue(record(WeeklyReview.PersonalRecordsItem.Metric.MaxDistance, 3280.0), "kg", "miles"))
         assertEquals(formatClock(4.5), recordValue(record(WeeklyReview.PersonalRecordsItem.Metric.BestTime, 4.5), "kg", "km"))
+        assertEquals("Best time", recordMetricLabel(WeeklyReview.PersonalRecordsItem.Metric.BestTime))
         assertEquals("Est. 1RM", recordMetricLabel(WeeklyReview.PersonalRecordsItem.Metric.Estimated1Rm))
         assertTrue(contextLabel("injury") == "Injury")
     }

@@ -94,6 +94,10 @@ describe("calculateNutritionTarget", () => {
     expect(r.reasonCodes).toContain("carbs_clamped_zero");
     // protein 216g + fat 120g = 864 + 1080 = 1944 kcal
     expect(r.calories).toBe(1944);
+    // The goal alone was under the 1500 kcal floor, but the target is not at
+    // it: the note says why carbs are 0, and nothing claims a floor.
+    expect(r.warning).toMatch(/carbs set to 0/i);
+    expect(r.reasonCodes).not.toContain("calorie_floor_applied");
   });
 
   it("honours overridden g/kg anchors", () => {

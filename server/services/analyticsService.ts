@@ -954,6 +954,13 @@ export interface TrainingOverviewOptions {
    * no delta rather than as a 100% drop.
    */
   previousExerciseSets?: readonly DistanceSet[];
+  /**
+   * Every date the athlete completed a session on, for the streak, which runs
+   * up to today and not to the edge of the range on screen: "Last 30 days"
+   * told an athlete on a 45-day streak it was 30. Omitted, the streak only
+   * sees the logs passed in.
+   */
+  completedDates?: Set<string>;
   weeklyGoal?: number;
   loadTags?: ExerciseLoadTag[];
   trainingLoadInput?: {
@@ -1089,7 +1096,7 @@ export function calculateTrainingOverview(
   });
   const periodDays = periodLengthDays(period);
   const currentStats = computeOverviewStats(weeklySummaries, periodDays);
-  const completedDates = new Set(workoutLogs.map((log) => log.date));
+  const completedDates = options.completedDates ?? new Set(workoutLogs.map((log) => log.date));
   // The athlete's week, not the server's: a UTC-8 athlete's weekly count used
   // to reset on Sunday afternoon (audit H11). `userTimezone` was already in
   // scope here for the coverage dates.

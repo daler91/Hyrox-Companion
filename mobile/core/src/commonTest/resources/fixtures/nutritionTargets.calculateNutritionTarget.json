@@ -97,10 +97,9 @@
         "fatG": 150,
         "goalCalorieDelta": -1650,
         "reasonCodes": [
-          "calorie_floor_applied",
           "carbs_clamped_zero"
         ],
-        "warning": "Calorie target floored at 1200 kcal for safety.",
+        "warning": "Protein and fat alone meet the calorie target; carbs set to 0.",
         "explanation": "BMR 1877 kcal (Mifflin–St Jeor), TDEE 2252 kcal (×1.2), goal -1650 kcal → 2430 kcal. Protein 270g + fat 150g anchored to 150kg; carbs 0g fill the remainder."
       }
     },
@@ -123,10 +122,9 @@
         "fatG": 150,
         "goalCalorieDelta": -1650,
         "reasonCodes": [
-          "calorie_floor_applied",
           "carbs_clamped_zero"
         ],
-        "warning": "Calorie target floored at 1500 kcal for safety.",
+        "warning": "Protein and fat alone meet the calorie target; carbs set to 0.",
         "explanation": "BMR 2043 kcal (Mifflin–St Jeor), TDEE 2451 kcal (×1.2), goal -1650 kcal → 2430 kcal. Protein 270g + fat 150g anchored to 150kg; carbs 0g fill the remainder."
       }
     },

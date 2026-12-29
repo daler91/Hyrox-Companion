@@ -97,7 +97,7 @@ export function HealthMetricsCard({
         <MetricRow
           id="ftp"
           label="Functional threshold power"
-          description="Your FTP in watts — unlocks power-based load (TSS)."
+          description="Your cycling FTP in watts — unlocks power-based load (TSS) for rides."
           unit="W"
           value={ftp}
           min={50}

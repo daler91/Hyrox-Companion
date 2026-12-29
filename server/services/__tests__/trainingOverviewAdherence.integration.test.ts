@@ -104,6 +104,20 @@ describe("assembleTrainingOverview all-time adherence (real Postgres)", () => {
     expect(ranged.currentStats.avgCompliancePct).toBe(57);
   });
 
+  // A range on screen says nothing about a streak that runs up to today: seen
+  // through "last 7 days" a 12-day streak read 7.
+  it("shows the whole current streak whatever range is selected", async () => {
+    for (let day = 19; day <= 30; day += 1) await seedWorkoutLog(ALICE, `2026-06-${day}`);
+    // A synced walk the day before is not training, so it extends nothing.
+    await seedWorkoutLog(ALICE, "2026-06-18", { countsAsTraining: false });
+
+    const lastWeek = await assembleTrainingOverview(ALICE, "2026-06-24", "2026-06-30");
+    const allTime = await assembleTrainingOverview(ALICE);
+
+    expect(lastWeek.currentStreak).toBe(12);
+    expect(allTime.currentStreak).toBe(12);
+  });
+
   // The due count goes by the plan day, so the logs must too. A log assigned to
   // a day keeps its own title: "Easy Run" on the rest day made up for a missed
   // session, and a session logged as "Recovery" was not counted as done.

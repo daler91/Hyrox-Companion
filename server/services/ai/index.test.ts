@@ -26,6 +26,15 @@ import {
   getStructuredExerciseStats,
 } from "./trainingStats";
 
+const { mafTestsMock } = vi.hoisted(() => ({
+  mafTestsMock: {
+    listTestResults: vi.fn(),
+    listWorkoutAnalysis: vi.fn(),
+    countTestResults: vi.fn(),
+    getWorkoutDates: vi.fn(),
+  },
+}));
+
 vi.mock("../../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("../../routeUtils", () => ({ calculateStreak: vi.fn() }));
 vi.mock("../trainingLoadService", () => ({ calculateTrainingLoad: vi.fn() }));
@@ -69,7 +78,7 @@ vi.mock("../../storage", () => ({
       getDueSessionLogs: vi.fn(() => Promise.resolve([])),
       getExerciseLoadTags: vi.fn(),
     },
-    mafTests: { listTestResults: vi.fn(), listWorkoutAnalysis: vi.fn(), countTestResults: vi.fn() },
+    mafTests: mafTestsMock,
     timelineAnnotations: { list: vi.fn() },
     athleteFacts: { listActive: vi.fn() },
   },
@@ -167,9 +176,10 @@ beforeEach(() => {
   vi.mocked(storage.analytics.getWorkoutLogsByDateRange).mockResolvedValue([]);
   vi.mocked(storage.analytics.getAllExerciseSetsWithDates).mockResolvedValue([]);
   vi.mocked(storage.analytics.getExerciseLoadTags).mockResolvedValue([]);
-  vi.mocked(storage.mafTests.listTestResults).mockResolvedValue([]);
-  vi.mocked(storage.mafTests.listWorkoutAnalysis).mockResolvedValue([]);
-  vi.mocked(storage.mafTests.countTestResults).mockResolvedValue(0);
+  mafTestsMock.listTestResults.mockResolvedValue([]);
+  mafTestsMock.listWorkoutAnalysis.mockResolvedValue([]);
+  mafTestsMock.countTestResults.mockResolvedValue(0);
+  mafTestsMock.getWorkoutDates.mockResolvedValue({});
   vi.mocked(storage.timelineAnnotations.list).mockResolvedValue([]);
   vi.mocked(storage.athleteFacts.listActive).mockResolvedValue([]);
 });
@@ -376,15 +386,26 @@ describe("buildTrainingContext", () => {
 
   it("includes the MAF trend for MAF-method athletes", async () => {
     vi.mocked(storage.users.getUser).mockResolvedValue(makeUser({ trainingStyleId: "maf_method" }));
+    const tests = [{ conditions: { workoutLogId: "w1" } }];
+    const analyses = [{ workoutLogId: "w2" }];
+    const workoutDates = { w1: "2026-05-01", w2: "2026-05-08" };
+    mafTestsMock.listTestResults.mockResolvedValue(tests);
+    mafTestsMock.listWorkoutAnalysis.mockResolvedValue(analyses);
+    mafTestsMock.getWorkoutDates.mockResolvedValue(workoutDates);
 
     const ctx = await buildTrainingContext(USER_ID);
 
     // Asserts the LIMIT, not just the user: the default was a silent 20, which
     // truncated both the count and the trend's history (audit M14).
-    expect(storage.mafTests.listTestResults).toHaveBeenCalledWith(USER_ID, 200);
-    expect(storage.mafTests.listWorkoutAnalysis).toHaveBeenCalledWith(USER_ID, 200);
-    expect(storage.mafTests.countTestResults).toHaveBeenCalledWith(USER_ID);
-    expect(summarizeMafTrend).toHaveBeenCalled();
+    expect(mafTestsMock.listTestResults).toHaveBeenCalledWith(USER_ID, 200);
+    expect(mafTestsMock.listWorkoutAnalysis).toHaveBeenCalledWith(USER_ID, 200);
+    expect(mafTestsMock.countTestResults).toHaveBeenCalledWith(USER_ID);
+    // Dated by the workouts the tests were tagged on, against the athlete's day.
+    expect(mafTestsMock.getWorkoutDates).toHaveBeenCalledWith(USER_ID, ["w1", "w2"]);
+    expect(summarizeMafTrend).toHaveBeenCalledWith(tests, analyses, TODAY, {
+      totalTestCount: 0,
+      workoutDates,
+    });
     expect(ctx.mafTrend).toEqual({ testCount: 2 });
   });
 
@@ -393,7 +414,7 @@ describe("buildTrainingContext", () => {
 
     const ctx = await buildTrainingContext(USER_ID);
 
-    expect(storage.mafTests.listTestResults).not.toHaveBeenCalled();
+    expect(mafTestsMock.listTestResults).not.toHaveBeenCalled();
     expect(ctx.mafTrend).toBeUndefined();
   });
 
@@ -691,7 +712,7 @@ describe("buildTrainingContext", () => {
     expect(ctx.weeklyGoal).toBeUndefined();
     expect(ctx.weightUnit).toBe("kg");
     expect(computeWeeklyVolume).not.toHaveBeenCalled();
-    expect(storage.mafTests.listTestResults).not.toHaveBeenCalled();
+    expect(mafTestsMock.listTestResults).not.toHaveBeenCalled();
   });
 
   /** The same history for the 70-day read and the all-time one. */

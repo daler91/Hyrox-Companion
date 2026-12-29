@@ -459,13 +459,57 @@ describe("trainingLoadService", () => {
     expect(today?.utss).not.toBe(today?.hrTss);
     expect(overview.hrTss).toBe(today?.hrTss ?? null);
 
-    const powerLog = log({ id: "pw", date: currentDate, duration: 60, avgWatts: 200 });
+    const ride = { source: "strava", focus: "Ride", duration: 60, avgWatts: 200 };
+    const powerLog = log({ id: "pw", date: currentDate, ...ride });
     const power = calculateTrainingLoad([powerLog], [], [], {
       currentDate,
       athlete: { ftp: 250 },
     });
     const powerDay = power.dailyLoads.find((d) => d.date === currentDate);
     expect(powerDay?.tss).toBeCloseTo(64, 0); // (60/60)·(200/250)²·100
+  });
+
+  describe("power is read against FTP for rides only", () => {
+    const currentDate = "2026-05-22";
+    const athlete = { ftp: 230 };
+    const easy = { date: currentDate, duration: 45, rpe: 3, avgWatts: 280 };
+    const dayOf = (overrides: Partial<WorkoutLog>) =>
+      calculateTrainingLoad([log({ id: "power", ...easy, ...overrides })], [], [], {
+        currentDate,
+        athlete,
+      }).dailyLoads.find((day) => day.date === currentDate);
+
+    // 280 W is easy running for an athlete with a cycling FTP of 230 W, and
+    // read against it the run scored 117 where its RPE of 3 says 35.
+    it.each([
+      { name: "a Strava run", source: "strava", focus: "Run" },
+      { name: "a Garmin run", source: "garmin", focus: "trail_running" },
+      { name: "a rowing piece", source: "strava", focus: "Rowing" },
+      { name: "a log that does not say its sport", source: "manual", focus: "Morning session" },
+    ])("scores $name by its RPE", ({ source, focus }) => {
+      const day = dayOf({ source, focus });
+
+      expect(day?.utss).toBe(dayOf({ source, focus, avgWatts: null })?.utss);
+      expect(day?.utss).toBeLessThan(40);
+      expect(day?.tss ?? null).toBeNull();
+    });
+
+    it.each([
+      { source: "strava", focus: "VirtualRide" },
+      { source: "garmin", focus: "road_biking" },
+    ])("scores a $focus from $source by its power", ({ source, focus }) => {
+      const day = dayOf({ source, focus });
+
+      expect(day?.utss).toBeGreaterThan(100);
+      expect(day?.tss).toBeCloseTo(111.2, 0); // (45/60)·(280/230)²·100
+    });
+
+    it("goes by the linked recording, not by the log's own title", () => {
+      const raw = { sport_type: "Run", type: "Run" };
+      const deviceActivity = { provider: "strava", raw } as unknown as WorkoutLog["deviceActivity"];
+
+      expect(dayOf({ source: "manual", focus: "Ride", deviceActivity })?.tss ?? null).toBeNull();
+    });
   });
 
   it("estimates LTHR at ~88% of max HR, floored above resting", () => {
@@ -565,8 +609,9 @@ describe("trainingLoadService", () => {
 
   it("threads power TSS and EWMA fitness/fatigue into the overview trend", () => {
     const currentDate = "2026-05-22";
+    const ride = { source: "strava", focus: "Ride", avgHeartrate: 150, avgWatts: 200 };
     const logs = Array.from({ length: 5 }, (_, i) =>
-      log({ id: `t-${i}`, date: daysBefore(currentDate, i), duration: 60, avgHeartrate: 150, avgWatts: 200, rpe: 6 }),
+      log({ id: `t-${i}`, date: daysBefore(currentDate, i), ...ride, duration: 60, rpe: 6 }),
     );
     const { overview } = calculateTrainingLoad(logs, [], [], {
       currentDate,

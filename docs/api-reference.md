@@ -515,7 +515,7 @@ taken from the request.
 
 ### POST /api/v1/workouts/:id/device-link
 
-Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. What the athlete typed on it goes to the target: sets and structure as they are, a title, a description and notes onto the target's notes. On a plan day with no log, those sets are what the new log records as performed; the prescription is copied in only when the athlete typed none. On a log that has sets, they go after its own. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
+Merge a standalone Strava import (`:id`) into the plan day or the manually logged workout it was a recording of. The recording's metrics fill only the target's NULL columns and the standalone row is removed. What the athlete typed on it goes to the target: sets and structure as they are, a title, a description and notes onto the target's notes. On a plan day with no log, the new log takes the import's own date, whatever date the day is on now, and those sets are what it records as performed; the prescription is copied in only when the athlete typed none. On a log that has sets, they go after its own. A manual link is never revisited by the sync. See [Integrations → Activity Sync](integrations.md#activity-sync) for how the sync links automatically.
 
 - **Auth:** Required
 - **Rate limit:** `workout` category, 40/min
@@ -1324,7 +1324,7 @@ The home summary card's payload: only the numbers the card renders, from bounded
 
 ### GET /api/v1/training-overview
 
-Calculate weekly training summaries, category totals, station coverage, and week-over-week deltas.
+Calculate weekly training summaries, category totals, station coverage, and week-over-week deltas. `currentStreak` is the athlete's whole streak up to today, whatever `from` and `to` are.
 
 - **Auth:** Required
 - **Rate limit:** `analytics` category, 20/min
@@ -1405,7 +1405,7 @@ Write or clear the athlete's intent for a week. `POST` rather than `PUT` despite
 - **Rate limit:** `analytics` category, 20/min
 - **Query:** `planId` (optional, 1-255 chars) — defaults to the active plan. Unknown query keys are rejected (`400`).
 - **Response:** `SessionGradesResponse` — `{ plan: { id, name, totalWeeks, startDate, currentWeek } | null, sessions: SessionGrade[] (newest first), weeks: SessionGradeWeek[], blocks: SessionGradeBlock[], totals: SessionGradeRollupCounts | null }`. No plan at all is `plan: null` with empty lists, not an error.
-- **`SessionGrade`:** `intent` (`easy` | `threshold`), `purpose` (`easy` | `recovery` | `long` | `threshold`), `verdict` (`on_target`, `crept_up`, `too_hard`, `drifted_harder`, `under`, `inconclusive`, `ungradeable`), `headline`, 1-3 `evidence` sentences, `confidence` (`high` | `medium` | `low`), `dataSource` (`stream` | `summary`), `streamStatus` (`ok`, `no_heartrate`, `unavailable`, `failed`, `skipped`, `pending`, `not_applicable`), `ungradeableReason` (`no_targets` | `no_data` | `too_short`), the `targets` it was measured against (HR bands from the app's Karvonen zones or the MAF ceiling; pace from the plan text, the plan's engine VDOT, or recent runs), and `easy` / `threshold` metrics. A long run's planned harder finish is left out of an `easy` grade; a `summary` grade has only whole-run averages, so it allows for the finish instead and marks the run down only for what the finish cannot account for. `countsInRollup` is false for all but the best-recorded log when a plan day has several.
+- **`SessionGrade`:** `intent` (`easy` | `threshold`), `purpose` (`easy` | `recovery` | `long` | `threshold`), `verdict` (`on_target`, `crept_up`, `too_hard`, `drifted_harder`, `under`, `inconclusive`, `ungradeable`), `headline`, 1-3 `evidence` sentences, `confidence` (`high` | `medium` | `low`), `dataSource` (`stream` | `summary`), `streamStatus` (`ok`, `no_heartrate`, `unavailable`, `failed`, `skipped`, `pending`, `not_applicable`), `ungradeableReason` (`no_targets` | `no_data` | `too_short`), the `targets` it was measured against (HR bands from the app's Karvonen zones or the MAF ceiling; pace from the plan text, leaving out strides and the warm-up for a `threshold` run, the plan's engine VDOT, or recent runs), and `easy` / `threshold` metrics. A long run's planned harder finish is left out of an `easy` grade; a `summary` grade has only whole-run averages, so it allows for the finish instead and marks the run down only for what the finish cannot account for. `countsInRollup` is false for all but the best-recorded log when a plan day has several.
 - **Rollups:** weeks are the plan's own `week_number`; blocks come from the plan generator's outline (a new block after each deload), or from the weeks whose text says "deload". Counts per verdict and intent, `graded`, `onTarget`, `onTargetRate`, `driftedHarder`, `easyTooHard`, `ungradeable`, `pending`, `plannedGradeable`.
 - **Errors:** `400` (validation), `404` (`planId` is not the athlete's)
 

@@ -11,6 +11,7 @@ import {
 import { type Minutes, minutesOrAbsent } from "@shared/units";
 
 import { ENDURANCE_SPORT_EXERCISES, inferExerciseFromTitle } from "./trainingLoad/bodySystemProfiles";
+import { cyclingWatts } from "./trainingLoad/heartRateRpe";
 import {
   classifyHrZone,
   estimateLthr,
@@ -488,7 +489,7 @@ function applyCardioLoad(
   ) {
     day.hrZone = sessionZone;
   }
-  const tss = powerTss(log.duration, log.avgWatts, athlete?.ftp);
+  const tss = powerTss(log.duration, cyclingWatts(log), athlete?.ftp);
   if (tss != null) day.tss = round((day.tss ?? 0) + tss, 1);
 
   const cardioSets = sets.filter(isCardioSet);

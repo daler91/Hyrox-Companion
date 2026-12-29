@@ -51,7 +51,10 @@ data class LogUiState(
     val problem: String? = null,
     /** "Duplicate last workout" is fetching it. */
     val duplicating: Boolean = false,
-)
+) {
+    /** The date and any unsaved draft are in. Until then there's no form: loading them would replace what was typed. */
+    val loaded: Boolean get() = today.isNotEmpty()
+}
 
 /** A set field the confirm step edits. */
 enum class SetField { Reps, Weight, Distance, Time }
@@ -63,7 +66,7 @@ enum class SetField { Reps, Weight, Distance, Time }
  */
 @OptIn(FlowPreview::class)
 @Suppress("TooGenericExceptionCaught", "TooManyFunctions")
-class LogWorkoutViewModel(private val session: UserSession, todayIn: (String?) -> String) : ViewModel() {
+class LogWorkoutViewModel(private val session: UserSession, todayIn: suspend (String?) -> String) : ViewModel() {
     private val _state = MutableStateFlow(LogUiState())
     val state: StateFlow<LogUiState> = _state.asStateFlow()
 
@@ -84,7 +87,8 @@ class LogWorkoutViewModel(private val session: UserSession, todayIn: (String?) -
         viewModelScope.launch {
             val today = todayIn(session.preferences.preferences.first()?.userTimezone)
             val stored = session.cache.get(DRAFT_KEY, LogDraft.serializer())?.takeUnless { it.isEmpty }
-            _state.value = LogUiState(draft = stored ?: LogDraft(date = today), today = today, restored = stored != null)
+            // Only what was loaded: a photo handed over as the screen opens may already have moved it on a step.
+            _state.update { it.copy(draft = stored ?: LogDraft(date = today), today = today, restored = stored != null) }
             // Keep the draft as it changes; debounced as the web's 400 ms localStorage write is.
             _state.map { it.draft }.drop(1).debounce(DRAFT_DEBOUNCE_MS).collect { saveDraft(it) }
         }

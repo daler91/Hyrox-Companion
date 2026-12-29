@@ -134,29 +134,26 @@ public fun calculateNutritionTarget(input: NutritionTargetInput): NutritionTarge
         WeightGoalDirection.Gain -> dailyKcalFromRate
         WeightGoalDirection.Maintain -> 0.0
     }
-    var calories = tdee + goalCalorieDelta
-
+    val goalCalories = tdee + goalCalorieDelta
     val floor = if (input.sex == BmrSex.Female) CALORIE_FLOOR_FEMALE else CALORIE_FLOOR_DEFAULT
-    if (calories < floor) {
-        calories = floor
-        warning = "Calorie target floored at ${jsNumberToString(floor)} kcal for safety."
-        reasonCodes += "calorie_floor_applied"
-    }
 
     val proteinG = (input.proteinGPerKg ?: DEFAULT_PROTEIN_G_PER_KG) * input.bodyweightKg
     val fatG = (input.fatGPerKg ?: DEFAULT_FAT_G_PER_KG) * input.bodyweightKg
     val proteinFatKcal = proteinG * KCAL_PER_G_PROTEIN + fatG * KCAL_PER_G_FAT
 
     // Carbs fill the remainder; when protein and fat alone pass the calories,
-    // carbs clamp to 0 and the calories rise to match the macros.
-    var carbKcal = calories - proteinFatKcal
-    if (carbKcal < 0) {
-        carbKcal = 0.0
-        warning = warning ?: "Protein and fat alone meet the calorie target; carbs set to 0."
-        reasonCodes += "carbs_clamped_zero"
+    // carbs are 0 and the calories rise to match the macros. The target then
+    // no longer sits at the floor, so only one of the two notes is ever true.
+    var calories = max(goalCalories, floor)
+    if (proteinFatKcal > calories) {
         calories = proteinFatKcal
+        warning = "Protein and fat alone meet the calorie target; carbs set to 0."
+        reasonCodes += "carbs_clamped_zero"
+    } else if (goalCalories < floor) {
+        warning = "Calorie target floored at ${jsNumberToString(floor)} kcal for safety."
+        reasonCodes += "calorie_floor_applied"
     }
-    val carbG = carbKcal / KCAL_PER_G_CARB
+    val carbG = (calories - proteinFatKcal) / KCAL_PER_G_CARB
 
     val deltaSign = if (goalCalorieDelta >= 0) "+" else ""
     fun n(x: Double) = jsNumberToString(x)

@@ -118,7 +118,7 @@ fun skipReasonLabel(reason: WeeklyReview.PlannedDaysItem.SkipReason?): String? =
 fun recordMetricLabel(metric: WeeklyReview.PersonalRecordsItem.Metric): String = when (metric) {
     WeeklyReview.PersonalRecordsItem.Metric.MaxWeight -> "Heaviest"
     WeeklyReview.PersonalRecordsItem.Metric.MaxDistance -> "Furthest"
-    WeeklyReview.PersonalRecordsItem.Metric.BestTime -> "Fastest"
+    WeeklyReview.PersonalRecordsItem.Metric.BestTime -> "Best time" // not "Fastest": a hold's best time is its longest
     WeeklyReview.PersonalRecordsItem.Metric.Estimated1Rm -> "Est. 1RM"
     WeeklyReview.PersonalRecordsItem.Metric.Unknown -> "Record"
 }

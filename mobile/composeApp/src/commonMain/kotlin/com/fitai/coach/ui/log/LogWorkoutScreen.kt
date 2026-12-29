@@ -74,9 +74,9 @@ import com.fitai.coach.ui.workout.PlanDayPickerSheet
 import kotlinx.coroutines.launch
 
 @Composable
-fun LogWorkoutScreen(onSaved: () -> Unit) {
+fun LogWorkoutScreen(onSaved: () -> Unit, dateIn: suspend (String?) -> String = ::todayIn) {
     val session = LocalUserSession.current
-    val vm = viewModel(key = "log-${session.userId}") { LogWorkoutViewModel(session, ::todayIn) }
+    val vm = viewModel(key = "log-${session.userId}") { LogWorkoutViewModel(session, dateIn) }
     val state by vm.state.collectAsStateWithLifecycle()
     val prefs by session.preferences.preferences.collectAsStateWithLifecycle(null)
     val planDays by vm.planDays.collectAsStateWithLifecycle()
@@ -114,7 +114,7 @@ fun LogWorkoutScreen(onSaved: () -> Unit) {
             Steps(state.step)
             if (state.restored && state.step == LogStep.Capture) Restored(state, vm)
             when (state.step) {
-                LogStep.Capture -> Capture(state, vm, PhotoSources(pickPhoto, takePhoto), dictate)
+                LogStep.Capture -> if (state.loaded) Capture(state, vm, PhotoSources(pickPhoto, takePhoto), dictate) else LoadingState()
                 LogStep.Confirm -> Confirm(state, vm, prefs?.weightUnit, prefs?.distanceUnit)
                 LogStep.Reflect -> Reflect(state, vm, dictate, prefs?.distanceUnit, planDays)
             }

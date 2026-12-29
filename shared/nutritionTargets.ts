@@ -118,30 +118,28 @@ export function calculateNutritionTarget(input: NutritionTargetInput): Nutrition
   if (input.goalDirection === "lose") goalCalorieDelta = -dailyKcalFromRate;
   else if (input.goalDirection === "gain") goalCalorieDelta = dailyKcalFromRate;
 
-  let calories = tdee + goalCalorieDelta;
-
+  const goalCalories = tdee + goalCalorieDelta;
   const floor = input.sex === "female" ? CALORIE_FLOOR_FEMALE : CALORIE_FLOOR_DEFAULT;
-  if (calories < floor) {
-    calories = floor;
-    warning = `Calorie target floored at ${floor} kcal for safety.`;
-    reasonCodes.push("calorie_floor_applied");
-  }
 
   const proteinG = (input.proteinGPerKg ?? DEFAULT_PROTEIN_G_PER_KG) * input.bodyweightKg;
   const fatG = (input.fatGPerKg ?? DEFAULT_FAT_G_PER_KG) * input.bodyweightKg;
   const proteinFatKcal = proteinG * KCAL_PER_G_PROTEIN + fatG * KCAL_PER_G_FAT;
 
-  // Carbs fill the remainder; guard against negative (very low calories relative
-  // to bodyweight) by clamping to 0 and re-raising calories to keep the macros
-  // internally consistent with the stated calorie number.
-  let carbKcal = calories - proteinFatKcal;
-  if (carbKcal < 0) {
-    carbKcal = 0;
-    warning = warning ?? "Protein and fat alone meet the calorie target; carbs set to 0.";
-    reasonCodes.push("carbs_clamped_zero");
+  // Carbs fill the remainder. When protein and fat alone pass the calories
+  // (very low calories relative to bodyweight), carbs are 0 and the calories
+  // rise to match the macros. Only one of the two notes is ever true: raised
+  // that far, the target no longer sits at the floor, and "floored at 1500
+  // kcal" beside a target of 1,944 hid the note that says why carbs are 0.
+  let calories = Math.max(goalCalories, floor);
+  if (proteinFatKcal > calories) {
     calories = proteinFatKcal;
+    warning = "Protein and fat alone meet the calorie target; carbs set to 0.";
+    reasonCodes.push("carbs_clamped_zero");
+  } else if (goalCalories < floor) {
+    warning = `Calorie target floored at ${floor} kcal for safety.`;
+    reasonCodes.push("calorie_floor_applied");
   }
-  const carbG = carbKcal / KCAL_PER_G_CARB;
+  const carbG = (calories - proteinFatKcal) / KCAL_PER_G_CARB;
 
   const deltaSign = goalCalorieDelta >= 0 ? "+" : "";
   return {

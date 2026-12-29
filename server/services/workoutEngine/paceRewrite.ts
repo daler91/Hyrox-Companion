@@ -103,15 +103,23 @@ function* writtenPaces(text: string): Generator<WrittenPace> {
   }
 }
 
+/** A pace read from a prescription, and where in the text it starts. */
+export interface ReadPace {
+  readonly start: number;
+  /** Seconds per km: one value, or a range's two ends as written. */
+  readonly secondsPerKm: readonly number[];
+}
+
 /**
- * The paces written in a prescription, each as seconds per km (a range as its
- * two ends, fast first as written). Session grading reads the plan's own
- * target from these before falling back to the athlete's fitted zones.
+ * The paces written in a prescription, in order. Session grading reads the
+ * plan's own target from these before falling back to the athlete's fitted
+ * zones.
  */
-export function readWrittenPaces(text: string): number[][] {
-  return [...writtenPaces(text)].map((pace) =>
-    pace.clocks.map((seconds) => secondsPerKm(seconds, pace.unit)),
-  );
+export function readWrittenPaces(text: string): ReadPace[] {
+  return [...writtenPaces(text)].map((pace) => ({
+    start: pace.start,
+    secondsPerKm: pace.clocks.map((seconds) => secondsPerKm(seconds, pace.unit)),
+  }));
 }
 
 /**

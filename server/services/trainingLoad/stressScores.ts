@@ -15,7 +15,7 @@
 import type { ExerciseName, WorkoutLog } from "@shared/schema";
 import { storedDistanceToMetersStamped, storedWeightToKg } from "@shared/unitConversion";
 
-import { hasUsableHeartRate } from "./heartRateRpe";
+import { cyclingWatts, hasUsableHeartRate } from "./heartRateRpe";
 import { hrIntensityFactor, hrReserveRatio, powerIntensityFactor } from "./hrModel";
 import {
   type AthleteLoadContext,
@@ -268,7 +268,8 @@ type CardioStressLog = Pick<
 // effort (`hasUsableHeartRate`, the rule bodySystemLoad and the RPE suggestion
 // already follow). A lifting import spends most of its time resting between
 // sets, so 60 min at HR 105 rated RPE 8 scored 51.6 UTSS instead of 112.8
-// (C12, CODEBASE_ANALYSIS_2026-10-03).
+// (C12, CODEBASE_ANALYSIS_2026-10-03). Power is read for rides only, the sport
+// an FTP is measured in (`cyclingWatts`).
 function inferCardioIntensityFactor(
   log: Omit<CardioStressLog, "duration">,
   sets: TrainingLoadSet[],
@@ -277,7 +278,7 @@ function inferCardioIntensityFactor(
 ): number {
   const hrr = hasUsableHeartRate(log) ? hrReserveRatio(log.avgHeartrate, athlete) : null;
   if (hrr != null) return hrIntensityFactor(hrr);
-  const powerIf = powerIntensityFactor(log.avgWatts, athlete?.ftp);
+  const powerIf = powerIntensityFactor(cyclingWatts(log), athlete?.ftp);
   if (powerIf != null) return powerIf;
   if (log.rpe) {
     return round(0.6 + Math.pow(log.rpe / 10, 2) * 2, 2);

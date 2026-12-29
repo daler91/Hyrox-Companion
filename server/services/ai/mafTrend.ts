@@ -1,7 +1,8 @@
+import { addDaysToISODate, dayDiff, toIsoDateUtc } from "@shared/dateUtils";
+
 import type { MafTrendSummary } from "../../gemini/types";
 import type { MafTestResult, MafWorkoutAnalysis } from "../../storage/mafTests";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { mafTestWorkoutLogId } from "../mafWorkoutDates";
 
 // Compliance is "how well the test held the MAF ceiling" (higher = better), so
 // a rising percentage over time is an improving trend. Require a few points of
@@ -27,15 +28,36 @@ const COMPLIANCE_TREND_THRESHOLD_PCT = 5;
  */
 const COMPLIANCE_BASELINE_DAYS = 180;
 
+/** An analysis the trend can place: scored, with the day it stands for. */
+interface ScoredAnalysis {
+  readonly day: string;
+  readonly taggedAt: number;
+  readonly compliancePct: number;
+  readonly classification: string | null;
+}
+
+/** Oldest first; two on one day keep the order they were tagged in. */
+function byDay(a: ScoredAnalysis, b: ScoredAnalysis): number {
+  if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  return a.taggedAt - b.taggedAt;
+}
+
 /**
  * Summarize an athlete's MAF test history into the compact trend the coaching
  * context carries. `tests` and `analyses` are the user's rows (any order); the
  * summary is cadence + compliance based — see {@link MafTrendSummary}.
+ *
+ * A test counts on the day its workout was run (`opts.workoutDates`), as the
+ * MAF charts date it. The rows' own `createdAt` is when the run was tagged: an
+ * athlete who tagged last month's test after this week's was told their newest
+ * result was the old one, that it had been 0 days since a test, and that
+ * compliance was falling when it was rising. It only stands in for a workout
+ * that is gone. `today` is the athlete's own calendar day.
  */
 export function summarizeMafTrend(
   tests: MafTestResult[],
   analyses: MafWorkoutAnalysis[],
-  now: Date = new Date(),
+  today: string,
   opts: {
     /**
      * The athlete's true lifetime test count. `tests` is a bounded fetch, so
@@ -44,31 +66,29 @@ export function summarizeMafTrend(
      * callers unchanged.
      */
     readonly totalTestCount?: number;
+    /** Each tagged workout's own date, by workout id (`getWorkoutDates`). */
+    readonly workoutDates?: Readonly<Record<string, string>>;
   } = {},
 ): MafTrendSummary {
-  const lastTestAt = tests.reduce<Date | null>((latest, t) => {
-    if (!t.createdAt) return latest;
-    // ⚡ Bolt Performance Optimization:
-    // `createdAt` is already a Date. Avoid allocating new Date objects here.
-    const d = t.createdAt;
-    return latest == null || d > latest ? d : latest;
-  }, null);
+  const workoutDates = new Map(Object.entries(opts.workoutDates ?? {}));
+  const dayOf = (workoutLogId: string | null, createdAt: Date | null): string | null =>
+    workoutDates.get(workoutLogId ?? "") ?? (createdAt ? toIsoDateUtc(createdAt) : null);
 
-  const lastTestDaysAgo =
-    lastTestAt == null
-      ? null
-      : Math.max(0, Math.floor((now.getTime() - lastTestAt.getTime()) / DAY_MS));
+  const lastTestDay = tests.reduce<string | null>((latest, test) => {
+    const day = dayOf(mafTestWorkoutLogId(test), test.createdAt);
+    return day !== null && (latest === null || day > latest) ? day : latest;
+  }, null);
+  const lastTestDaysAgo = lastTestDay === null ? null : Math.max(0, dayDiff(lastTestDay, today));
 
   // Oldest → newest, keeping only analyses we can score.
   const scored = analyses
-    .filter((a): a is MafWorkoutAnalysis & { compliancePct: number; createdAt: Date } =>
-      a.compliancePct != null && a.createdAt != null,
-    )
-    // ⚡ Bolt Performance Optimization:
-    // Replaced expensive `new Date()` parsing inside the sort comparator.
-    // The `createdAt` field on the filtered items is strictly typed as a Date object.
-    // Calling `getTime()` directly avoids O(N log N) instantiation overhead during sorting.
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    .flatMap((analysis): ScoredAnalysis[] => {
+      const { compliancePct, classification, createdAt } = analysis;
+      const day = dayOf(analysis.workoutLogId, createdAt);
+      if (compliancePct == null || day === null) return [];
+      return [{ day, taggedAt: createdAt?.getTime() ?? 0, compliancePct, classification }];
+    })
+    .sort(byDay);
 
   const latest = scored.at(-1) ?? null;
   const latestCompliancePct = latest?.compliancePct ?? null;
@@ -77,8 +97,8 @@ export function summarizeMafTrend(
 
   // Oldest analysis inside a fixed trailing window, not `scored[0]` — see
   // COMPLIANCE_BASELINE_DAYS for why the row-position baseline was wrong.
-  const baselineCutoff = now.getTime() - COMPLIANCE_BASELINE_DAYS * DAY_MS;
-  const inWindow = scored.filter((a) => a.createdAt.getTime() >= baselineCutoff);
+  const baselineCutoff = addDaysToISODate(today, -COMPLIANCE_BASELINE_DAYS);
+  const inWindow = scored.filter((analysis) => analysis.day >= baselineCutoff);
 
   let complianceTrend: MafTrendSummary["complianceTrend"] = "insufficient_data";
   if (latest && inWindow.length >= 2) {

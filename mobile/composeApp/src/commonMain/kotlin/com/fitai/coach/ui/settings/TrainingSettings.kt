@@ -218,7 +218,7 @@ private fun HeartRateCard(prefs: PreferencesResponse, saving: Boolean, save: (Up
             { form = form.copy(ftp = it) },
             "Functional threshold power (W)",
             form.ftpError,
-            hint = "Unlocks power-based load (TSS).",
+            hint = "On the bike. Unlocks power-based load (TSS) for rides.",
         )
         SaveButton(form != saved && !form.hasErrors, saving) { save(form.patch(saved)) }
     }
