@@ -1,5 +1,5 @@
 import type { Food } from "@shared/schema";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
@@ -73,7 +73,10 @@ export function FoodSearch({ onSelect }: { readonly onSelect: (food: Food) => vo
   return (
     <div className="space-y-2">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
         <Input
           type="search"
           value={term}
@@ -81,11 +84,22 @@ export function FoodSearch({ onSelect }: { readonly onSelect: (food: Food) => vo
           onKeyDown={handleKeyDown}
           placeholder="Search foods (e.g. banana, chicken breast)"
           autoComplete="off"
-          className="pl-9"
+          className="pl-9 pr-9"
           enterKeyHint="search"
           aria-label="Search foods"
           data-testid="input-food-search"
         />
+        {term && (
+          <button
+            type="button"
+            onClick={() => handleTermChange("")}
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Clear search"
+            data-testid="food-search-clear"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        )}
       </div>
       <span role="status" aria-live="polite" className="sr-only">
         {statusText}
@@ -123,7 +137,9 @@ export function FoodSearch({ onSelect }: { readonly onSelect: (food: Food) => vo
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{food.name}</span>
                   {food.brand && (
-                    <span className="block truncate text-xs text-muted-foreground">{food.brand}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {food.brand}
+                    </span>
                   )}
                 </span>
                 <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
