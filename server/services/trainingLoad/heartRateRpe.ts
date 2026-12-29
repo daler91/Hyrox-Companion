@@ -17,8 +17,9 @@
 import { heartRateReflectsEffort, isCyclingSportType } from "@shared/deviceSportTypes";
 import type { WorkoutLog } from "@shared/schema";
 
+import { readsAsRide } from "./bodySystemProfiles";
 import { hrReserveRatio, rpeEquivalentOfHrReserve } from "./hrModel";
-import type { AthleteLoadContext } from "./types";
+import type { AthleteLoadContext, TrainingLoadSet } from "./types";
 
 /** What says which sport a log's recording was. */
 type RecordedSportLog = Pick<WorkoutLog, "focus" | "source" | "deviceActivity">;
@@ -46,12 +47,23 @@ export function hasUsableHeartRate(log: HeartRateRpeLog): boolean {
  * The log's average power when it can be read against the athlete's FTP, else
  * null. FTP is a cycling number, and a watch's running power runs far above
  * what the same athlete holds on a bike: an easy 45-minute run at 280 W against
- * an FTP of 230 W scored as a session harder than threshold. So only a
- * recording known to be a ride counts; any other falls back to its RPE or its
- * text, as it does with no power at all.
+ * an FTP of 230 W scored as a session harder than threshold. So only a ride
+ * counts; anything else falls back to its RPE or its text, as it does with no
+ * power at all.
+ *
+ * The recording says which sport it was. Two kinds of log have watts without
+ * one, and go by their own sets and title: a log combined with its recording,
+ * and a Garmin import the athlete renamed, whose sport was only its title.
  */
-export function cyclingWatts(log: RecordedSportLog & Pick<WorkoutLog, "avgWatts">): number | null {
-  return isCyclingSportType(recordedSportType(log)) ? log.avgWatts : null;
+export function cyclingWatts(
+  log: RecordedSportLog & Pick<WorkoutLog, "avgWatts" | "mainWorkout">,
+  sets: readonly TrainingLoadSet[],
+): number | null {
+  if (log.avgWatts == null) return null;
+  const isRide =
+    isCyclingSportType(recordedSportType(log)) ||
+    (!log.deviceActivity?.raw && readsAsRide(log, sets));
+  return isRide ? log.avgWatts : null;
 }
 
 /**

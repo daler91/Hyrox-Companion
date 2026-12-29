@@ -26,7 +26,9 @@
 import {
   type BodySystem,
   EXERCISE_DEFINITIONS,
+  EXERCISE_NAME_ALIASES,
   type ExerciseName,
+  exerciseNames,
   getExerciseHeatMapMuscles,
   getExerciseMovementPatterns,
   type HeatMapMuscle,
@@ -274,22 +276,32 @@ export function catalogueBodySystemProfile(name: ExerciseName): BodySystemProfil
   return profile;
 }
 
-/**
- * The profile of one logged set, or null when nothing about it is known.
- *
- * A set named "custom" is resolved through its label first ("Bulgarian split
- * squats" is a catalogue exercise under an alias); a label that resolves to
- * nothing falls back to the set's category.
- */
-export function bodySystemProfileForSet(set: {
+interface NamedSet {
   exerciseName: string;
   customLabel?: string | null;
   category?: string | null;
-}): BodySystemProfile | null {
-  const canonical = normalizeExerciseName(set.exerciseName);
-  if (canonical && canonical !== "custom") return catalogueBodySystemProfile(canonical);
-  const fromLabel = set.customLabel ? normalizeExerciseName(set.customLabel) : null;
-  if (fromLabel && fromLabel !== "custom") return catalogueBodySystemProfile(fromLabel);
+}
+
+/**
+ * The catalogue exercise a set is, or null. A set named "custom" is resolved
+ * through its label ("Bulgarian split squats" is a catalogue exercise under an
+ * alias).
+ */
+export function catalogueExerciseOfSet(set: NamedSet): ExerciseName | null {
+  for (const text of [set.exerciseName, set.customLabel]) {
+    const resolved = text ? normalizeExerciseName(text) : null;
+    if (resolved && resolved !== "custom") return resolved;
+  }
+  return null;
+}
+
+/**
+ * The profile of one logged set, or null when nothing about it is known. A set
+ * that is no catalogue exercise falls back to its category.
+ */
+export function bodySystemProfileForSet(set: NamedSet): BodySystemProfile | null {
+  const exercise = catalogueExerciseOfSet(set);
+  if (exercise) return catalogueBodySystemProfile(exercise);
   const fallback = set.category ? CATEGORY_FALLBACK.get(set.category) : undefined;
   return fallback ? toProfile(fallback) : null;
 }
@@ -349,4 +361,101 @@ export function inferExerciseFromTitle(log: {
     if (pattern.test(words)) return exercise;
   }
   return null;
+}
+
+/** Every exercise done on a bike. */
+const BIKE_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
+  "cycling",
+  "bike_erg",
+  "assault_bike",
+  "echo_bike",
+  "stationary_bike",
+]);
+
+// Catalogue names that say how a session is laid out rather than what was done:
+// "Hill repeats" and "Sprints" are as much a ride's name as a run's.
+const FORMAT_EXERCISES: ReadonlySet<ExerciseName> = new Set<ExerciseName>([
+  "hill_repeats",
+  "sprints",
+  "emom",
+  "amrap",
+]);
+
+// Work off the bike that is no catalogue exercise. A "brick" is a ride straight
+// into a run. Places and formats are left out ("Spin at the gym", "HIIT ride").
+const OFF_BIKE_WORK = [
+  "strength",
+  "weights",
+  "weight training",
+  "weightlifting",
+  "lift",
+  "lifts",
+  "lifting",
+  "squat",
+  "squats",
+  "press",
+  "presses",
+  "core",
+  "yoga",
+  "pilates",
+  "brick",
+  "treadmill",
+  "skiing",
+  "skating",
+];
+
+/** What a text can name, as it reads in `titleWords` with a space either side. */
+const NAMED_WORK: ReadonlyArray<{ phrase: string; onBike: boolean }> = [
+  ...OFF_BIKE_WORK.map((work) => ({ phrase: ` ${work} `, onBike: false })),
+  ...[...exerciseNames, ...Object.keys(EXERCISE_NAME_ALIASES)].flatMap((key) => {
+    const name = normalizeExerciseName(key);
+    if (!name || name === "custom" || FORMAT_EXERCISES.has(name)) return [];
+    return [{ phrase: ` ${key.replaceAll("_", " ")} `, onBike: BIKE_EXERCISES.has(name) }];
+  }),
+];
+
+/**
+ * Whether everything a text names is done on a bike, or null when it names no
+ * exercise. Every name counts, wherever it stands: "Bike, then 3x10 back squat"
+ * is not all on a bike.
+ */
+function namesOnlyBikes(...texts: readonly string[]): boolean | null {
+  const words = ` ${titleWords(texts.join(" ").replaceAll(/['’]/gu, ""))} `;
+  const named = [
+    ...NAMED_WORK.filter(({ phrase }) => words.includes(phrase)).map(({ onBike }) => onBike),
+    ...TEXT_SPORT_EXERCISES.filter(([pattern]) => pattern.test(words)).map(([, name]) =>
+      BIKE_EXERCISES.has(name),
+    ),
+  ];
+  return named.length > 0 ? named.every(Boolean) : null;
+}
+
+/**
+ * Whether a set is on a bike, or null when nothing says: a custom conditioning
+ * set whose label names no exercise ("VO2 block"). Every bike in the catalogue
+ * is conditioning, so a custom set of any other category is not one, whatever
+ * its label ("Cycle squats").
+ */
+function isBikeSet(set: NamedSet): boolean | null {
+  const known = catalogueExerciseOfSet(set);
+  if (known) return BIKE_EXERCISES.has(known);
+  if (set.category !== "conditioning") return false;
+  return namesOnlyBikes(set.customLabel ?? "");
+}
+
+/**
+ * Whether a session with no recorded sport was a ride, going by what it holds.
+ * Its title and main text must name no other work, and every set must be on a
+ * bike. Without sets the text has to name a bike itself, and so it does for a
+ * set that does not say what it is. A bike beside anything else, a run, a row
+ * or a lift, is a mixed session: its power is not the whole session's.
+ */
+export function readsAsRide(
+  log: { focus: string; mainWorkout: string },
+  sets: readonly NamedSet[],
+): boolean {
+  const byText = namesOnlyBikes(log.focus, log.mainWorkout);
+  if (byText === false) return false;
+  const titledRide = byText ?? false;
+  return sets.length > 0 ? sets.every((set) => isBikeSet(set) ?? titledRide) : titledRide;
 }

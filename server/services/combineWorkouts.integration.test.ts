@@ -18,6 +18,7 @@ import {
   seedWorkoutLog,
 } from "../storage/__tests__/integrationDb";
 import { combineWorkouts } from "./combineWorkouts";
+import { calculateTrainingLoad } from "./trainingLoadService";
 
 /**
  * Combining workouts against real Postgres. Combining a typed 50-minute run
@@ -139,6 +140,45 @@ describe("combineWorkouts (real Postgres)", () => {
     // The recording, with the set that wasn't kept, can still be put back.
     const binned = await db.select().from(recycleBinItems).where(eq(recycleBinItems.userId, ALICE));
     expect(binned.map((item) => item.entityId)).toEqual([recording.id]);
+  });
+
+  // The combined log is the athlete's own and keeps no recording, so its power
+  // is only scored if its set or title still says it was a ride.
+  it("still scores a ride combined with its recording by its power", async () => {
+    const typed = await seedWorkoutLog(ALICE, DATE, {
+      focus: "Morning session",
+      mainWorkout: "Steady hour",
+      duration: minutes(60),
+    });
+    const recording = await seedWorkoutLog(ALICE, DATE, {
+      source: "strava",
+      stravaActivityId: "strava-ride",
+      focus: "Ride",
+      mainWorkout: "Morning Ride",
+      duration: minutes(60),
+      avgWatts: 200,
+    });
+    await seedExerciseSet({
+      workoutLogId: recording.id,
+      exerciseName: "cycling",
+      category: "conditioning",
+      setNumber: 1,
+      distance: 30,
+    });
+
+    const merged = await combineWorkouts({
+      userId: ALICE,
+      newWorkout: { date: DATE, focus: "Morning session", mainWorkout: "Steady hour" },
+      deleteWorkoutIds: [typed.id, recording.id],
+      sameSession: true,
+    });
+
+    const sets = (await setsOf(merged.id)).map((set) => ({ ...set, workoutLogId: merged.id }));
+    const load = calculateTrainingLoad([merged], sets, [], {
+      currentDate: DATE,
+      athlete: { ftp: 250 },
+    });
+    expect(load.dailyLoads.find((day) => day.date === DATE)?.tss).toBeCloseTo(64, 0);
   });
 
   it("puts a second typed copy of the session in the recycle bin with its sets", async () => {

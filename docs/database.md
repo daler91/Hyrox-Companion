@@ -55,7 +55,7 @@ User accounts and preferences.
 | `height_cm` | `real` | nullable — canonical cm |
 | `resting_hr` | `integer` | nullable — bpm; training-load baseline |
 | `max_hr` | `integer` | nullable — bpm; falls back to age-estimated (Tanaka) when unset |
-| `ftp` | `integer` | nullable — cycling FTP in watts; power TSS is skipped when unset, and for any recording that is not a ride |
+| `ftp` | `integer` | nullable — cycling FTP in watts; power TSS is skipped when unset, and for any session that is not a ride |
 | `activity_level` | `varchar(24)` | nullable — Mifflin–St Jeor multiplier bucket (`sedentary`/`light`/`moderate`/`active`/`very_active`) |
 | `weight_goal_direction` | `varchar(16)` | nullable — `lose`/`maintain`/`gain`; null ⇒ no calorie adjustment |
 | `weight_goal_rate_kg_per_week` | `real` | nullable — magnitude only; the sign comes from `weight_goal_direction` |

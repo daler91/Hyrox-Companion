@@ -473,8 +473,8 @@ describe("trainingLoadService", () => {
     const currentDate = "2026-05-22";
     const athlete = { ftp: 230 };
     const easy = { date: currentDate, duration: 45, rpe: 3, avgWatts: 280 };
-    const dayOf = (overrides: Partial<WorkoutLog>) =>
-      calculateTrainingLoad([log({ id: "power", ...easy, ...overrides })], [], [], {
+    const dayOf = (overrides: Partial<WorkoutLog>, sets: TrainingLoadSet[] = []) =>
+      calculateTrainingLoad([log({ id: "power", ...easy, ...overrides })], sets, [], {
         currentDate,
         athlete,
       }).dailyLoads.find((day) => day.date === currentDate);
@@ -509,6 +509,115 @@ describe("trainingLoadService", () => {
       const deviceActivity = { provider: "strava", raw } as unknown as WorkoutLog["deviceActivity"];
 
       expect(dayOf({ source: "manual", focus: "Ride", deviceActivity })?.tss ?? null).toBeNull();
+    });
+
+    it("still knows a renamed Garmin ride by its set", () => {
+      const renamed = { source: "garmin", focus: "Sunday with the club", mainWorkout: "Steady" };
+      const setOf = (exerciseName: string, category: string) =>
+        set({ workoutLogId: "power", exerciseName, category, distance: 20_000 });
+
+      expect(dayOf(renamed, [setOf("cycling", "conditioning")])?.tss).toBeCloseTo(111.2, 0);
+      expect(dayOf(renamed, [setOf("run", "running")])?.tss ?? null).toBeNull();
+    });
+
+    // Combining a log with its own recording keeps the watts, but the result
+    // is the athlete's log: nothing on it says which sport was recorded.
+    describe("on a log combined with its recording", () => {
+      const cardio = (exerciseName: string, category = "conditioning") =>
+        set({ workoutLogId: "power", exerciseName, category, distance: 20_000 });
+      const combined = (focus: string, sets: TrainingLoadSet[] = []) =>
+        dayOf({ source: "manual", focus, mainWorkout: "Steady" }, sets);
+
+      it.each([
+        { name: "titled Ride", focus: "Ride", sets: [] },
+        { name: "titled in the athlete's words", focus: "Bike intervals", sets: [] },
+        { name: "with the recording's set", focus: "Morning session", sets: [cardio("cycling")] },
+        { name: "with an indoor bike's set", focus: "Morning session", sets: [cardio("bike_erg")] },
+        {
+          name: "with a bike set under its own name",
+          focus: "Morning session",
+          sets: [{ ...cardio("custom"), customLabel: "Assault Bike" }],
+        },
+        {
+          name: "with a bike set in the athlete's words",
+          focus: "Morning session",
+          sets: [{ ...cardio("custom"), customLabel: "Bike 5x3 min hard" }],
+        },
+        {
+          name: "with a set that says nothing",
+          focus: "Ride",
+          sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "VO2 block" }],
+        },
+        { name: "titled hill repeats", focus: "Hill repeats", sets: [cardio("cycling")] },
+        { name: "titled sprints", focus: "Bike sprints", sets: [] },
+      ])("scores a ride $name by its power", ({ focus, sets }) => {
+        expect(combined(focus, sets)?.tss).toBeCloseTo(111.2, 0);
+      });
+
+      it.each([
+        { name: "a run by its title", focus: "Easy run", sets: [] },
+        { name: "a run by its set", focus: "Ride", sets: [cardio("easy_run", "running")] },
+        {
+          name: "a bike and a run",
+          focus: "Bike",
+          sets: [cardio("cycling"), cardio("run", "running")],
+        },
+        { name: "a bike and a swim by its title", focus: "Bike and swim", sets: [] },
+        {
+          name: "a bike and a run by its title, with only the ride's set",
+          focus: "Bike 40k, run 5k",
+          sets: [cardio("cycling")],
+        },
+        { name: "a bike and strength work", focus: "Bike + strength training", sets: [] },
+        { name: "a bike and a named lift", focus: "Bike, then 3x10 back squat", sets: [] },
+        { name: "a bike and a carry", focus: "Bike and farmer's carry", sets: [cardio("cycling")] },
+        { name: "a brick", focus: "Brick: bike 40k", sets: [] },
+        { name: "a bike and a row", focus: "Bike", sets: [cardio("cycling"), cardio("rowing")] },
+        {
+          name: "a bike and rowing intervals",
+          focus: "Bike",
+          sets: [cardio("cycling"), cardio("rowing_intervals")],
+        },
+        {
+          name: "rowing intervals titled as a bike",
+          focus: "Bike",
+          sets: [cardio("rowing_intervals")],
+        },
+        {
+          name: "a bike and a row in the athlete's words",
+          focus: "Bike",
+          sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "Row 4x500s" }],
+        },
+        {
+          name: "a bike and a lift",
+          focus: "Bike",
+          sets: [cardio("cycling"), set({ workoutLogId: "power", reps: 5, weight: 100 })],
+        },
+        {
+          name: "a bike and a lift the catalogue does not know",
+          focus: "Bike",
+          sets: [
+            cardio("cycling"),
+            { ...cardio("custom", "strength"), customLabel: "Garage special" },
+          ],
+        },
+        {
+          name: "a bike and a lift with a bike word in its name",
+          focus: "Bike",
+          sets: [
+            cardio("cycling"),
+            { ...cardio("custom", "strength"), customLabel: "Cycle squats heels up" },
+          ],
+        },
+        {
+          name: "a bike and a set that says nothing, under a title that does not either",
+          focus: "Morning session",
+          sets: [cardio("cycling"), { ...cardio("custom"), customLabel: "Finisher" }],
+        },
+        { name: "a session that names no sport", focus: "Morning session", sets: [] },
+      ])("does not score $name by its power", ({ focus, sets }) => {
+        expect(combined(focus, sets)?.tss ?? null).toBeNull();
+      });
     });
   });
 
