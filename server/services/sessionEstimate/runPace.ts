@@ -16,6 +16,7 @@ import {
 
 import { storage } from "../../storage";
 import type { RunPaceSample } from "../../storage/analytics";
+import { runSecPerMeter } from "./runSpeed";
 
 const LOOKBACK_DAYS = 70; // ~10 weeks of recent running to anchor the athlete's pace
 const MIN_SAMPLES = 3; // need a few runs before trusting a personalized ratio
@@ -23,16 +24,6 @@ const MIN_SAMPLES = 3; // need a few runs before trusting a personalized ratio
 const WELL_EVIDENCED_SAMPLES = 8;
 // Strava/Garmin set a log's focus to the sport type (e.g. "Run", "TrailRun").
 const RUN_FOCUS = /run/i;
-// Plausible running speeds (m/s): ~1.1 ≈ 15:09/km … ~6.5 ≈ 2:34/km (elite).
-//
-// The floor was 1.8 (≈9:15/km), which is faster than plenty of people genuinely
-// run. The stated purpose of this filter is removing mis-tagged cycling — and
-// cycling is FAST, so the ceiling does that job; the floor was only discarding
-// slow runners. A beginner at 9:30/km had every run dropped here, so they never
-// reached MIN_SAMPLES and were permanently stuck on the generic pace, with more
-// logging making no difference (audit M4).
-const MIN_RUN_SPEED_MS = 1.1;
-const MAX_RUN_SPEED_MS = 6.5;
 
 /** Seconds per meter for a run log, from avgSpeed when present, else distance/duration. */
 function logSecPerMeter(log: RunPaceSample): number | null {
@@ -43,8 +34,7 @@ function logSecPerMeter(log: RunPaceSample): number | null {
   } else if (distanceMeters > 0 && log.duration && log.duration > 0) {
     speed = distanceMeters / (log.duration * 60); // duration is minutes app-wide
   }
-  if (speed == null || speed < MIN_RUN_SPEED_MS || speed > MAX_RUN_SPEED_MS) return null;
-  return 1 / speed;
+  return speed == null ? null : runSecPerMeter(speed);
 }
 
 export async function getRunPaceRatio(userId: string): Promise<number> {
