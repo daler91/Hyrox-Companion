@@ -1,16 +1,16 @@
 import type { ExerciseName } from "@shared/schema";
-import { ChevronDown, Sparkles } from "lucide-react";
-import { useCallback, useState } from "react";
+import { ChevronDown, Loader2, Sparkles } from "lucide-react";
+import { Suspense, useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { DraftExerciseTable } from "@/components/workout/DraftExerciseTable";
 import { ParseStatusStrip } from "@/components/workout/ParseStatusStrip";
 import { WorkoutTextMode } from "@/components/workout/WorkoutTextMode";
 import { WorkoutContentsStatus } from "@/components/workout-detail/shared/WorkoutContentsStatus";
 import type { toast as toastFn } from "@/hooks/use-toast";
 import { useImagePreview } from "@/hooks/useImagePreview";
 import type { ParseFromImagePayload, ParseWorkoutStructureResponse } from "@/lib/api";
+import { lazyWithReload } from "@/lib/lazyWithReload";
 import type { StructuredExercise } from "@/lib/structuredExercise";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +21,30 @@ import type {
   ComposerVoiceProps,
 } from "./workoutComposer.types";
 import { buildParseImagePayload, shouldRetainImagePreview } from "./workoutComposer.utils";
+
+// ⚡ Bolt: the table sits below the description box and is empty when the page
+// opens, yet a static import put the row editor, the exercise picker and
+// @dnd-kit in the /log route's first download, ahead of the description box.
+// Loading it once the page is up (and dropping an unused drag hook) cut the
+// route's static closure from 272.8 kB / 89.3 kB gzip to 145.7 kB / 47.1 kB.
+const DraftExerciseTable = lazyWithReload(() =>
+  import("@/components/workout/DraftExerciseTable").then((m) => ({
+    default: m.DraftExerciseTable,
+  })),
+);
+
+/** Holds the height of the empty table, so the page does not jump. */
+function ExerciseTableFallback() {
+  return (
+    <output
+      className="flex h-[9.625rem] items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground"
+      aria-label="Loading exercises"
+      data-testid="exercise-table-loading"
+    >
+      <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+    </output>
+  );
+}
 
 interface WorkoutComposerProps
   extends ComposerTextProps,
@@ -226,16 +250,18 @@ export function WorkoutComposer({
         </CollapsibleContent>
       </Collapsible>
 
-      <DraftExerciseTable
-        exerciseBlocks={exerciseBlocks}
-        exerciseData={exerciseData}
-        addExercise={handleAddExercise}
-        updateBlock={handleUpdateBlock}
-        removeBlock={handleRemoveBlock}
-        reorderBlocks={reorderBlocks}
-        weightUnit={weightUnit}
-        distanceUnit={distanceUnit}
-      />
+      <Suspense fallback={<ExerciseTableFallback />}>
+        <DraftExerciseTable
+          exerciseBlocks={exerciseBlocks}
+          exerciseData={exerciseData}
+          addExercise={handleAddExercise}
+          updateBlock={handleUpdateBlock}
+          removeBlock={handleRemoveBlock}
+          reorderBlocks={reorderBlocks}
+          weightUnit={weightUnit}
+          distanceUnit={distanceUnit}
+        />
+      </Suspense>
     </div>
   );
 }

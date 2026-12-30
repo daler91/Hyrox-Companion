@@ -7,7 +7,6 @@ import { createDefaultSet, type StructuredExercise } from "@/lib/structuredExerc
 import { getBlockExerciseName, makeBlockId } from "./workout-editor/blockHelpers";
 import { useParseWorkoutFromImageMutation, useParseWorkoutMutation } from "./workout-editor/parseMutations";
 import { useAutoParse } from "./workout-editor/useAutoParse";
-import { useWorkoutSensors } from "./workout-editor/useWorkoutSensors";
 
 // Re-exports for the pre-split import surface: saveWorkoutPayload.ts,
 // workoutComposer.types.ts, and the tests import these from this module.
@@ -20,7 +19,6 @@ export {
   useParseWorkoutMutation,
 } from "./workout-editor/parseMutations";
 export { type ParseDiagnostics } from "./workout-editor/useAutoParse";
-export { useWorkoutSensors } from "./workout-editor/useWorkoutSensors";
 
 interface UseWorkoutEditorOptions {
   initialBlockCounter?: number;
@@ -48,10 +46,12 @@ function markInitialDataAsEdited(
 
 /**
  * Facade over the workout-editor modules: owns the exercise-block state
- * (ids, per-block data, structure blocks, text mode) and composes drag
- * reordering (useWorkoutSensors), the manual text/image parse mutations,
- * and the live auto-parse engine (useAutoParse). The pure block/merge
- * helpers live in ./workout-editor/.
+ * (ids, per-block data, structure blocks, text mode) and composes the
+ * manual text/image parse mutations and the live auto-parse engine
+ * (useAutoParse). The pure block/merge helpers live in ./workout-editor/.
+ * Drag reordering belongs to ExerciseTable, which calls `reorderBlocks`
+ * through DraftExerciseTable. Keep @dnd-kit out of this hook: the /log
+ * page loads it before anything can be dragged.
  */
 export function useWorkoutEditor(options: UseWorkoutEditorOptions = {}) {
   const blockCounterRef = useRef(options.initialBlockCounter ?? 0);
@@ -76,8 +76,6 @@ export function useWorkoutEditor(options: UseWorkoutEditorOptions = {}) {
   useEffect(() => {
     dataRef.current = exerciseData;
   }, [exerciseData]);
-
-  const { sensors, handleDragEnd } = useWorkoutSensors(setExerciseBlocks);
 
   const addExercise = useCallback((name: ExerciseName, customLabel?: string) => {
     const isLegacyEmom = name === "emom";
@@ -224,8 +222,6 @@ export function useWorkoutEditor(options: UseWorkoutEditorOptions = {}) {
     setUseTextMode,
     structureBlocks,
     setStructureBlocks,
-    sensors,
-    handleDragEnd,
     addExercise,
     removeBlock,
     updateBlock,
