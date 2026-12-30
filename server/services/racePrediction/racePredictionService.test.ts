@@ -220,6 +220,49 @@ describe("generateRacePrediction — AI path", () => {
   });
 });
 
+describe("generateRacePrediction — run legs read from other runs", () => {
+  const STATIONS = RACE_SEGMENTS.filter((segment) => segment.kind === "station");
+  const timedSet = (exerciseName: string, day: number, fields: Record<string, unknown>) => ({
+    exerciseName,
+    workoutLogId: `${exerciseName}-${day}`,
+    date: isoDaysAgo(day),
+    ...fields,
+  });
+  /** Every station timed, and three runs of `exerciseName`. */
+  const fullHistory = (exerciseName: string, distance: number, time: number) =>
+    [
+      ...STATIONS.map((segment) => timedSet(segment.exerciseName, 3, { time: 4 })),
+      ...[2, 4, 6].map((day) => timedSet(exerciseName, day, { distance, time })),
+    ] as never;
+
+  it("is less sure of them than of timed 1 km runs", async () => {
+    mockUser({ aiCoachEnabled: false });
+    const confidenceFor = async (sets: never) => {
+      getSets.mockResolvedValue(sets);
+      const result = await generateRacePrediction("u1");
+      return [result.overallConfidence, result.segments[0].confidence];
+    };
+    expect(await confidenceFor(fullHistory("run_1k", 1000, 5))).toEqual(["high", "high"]);
+    expect(await confidenceFor(fullHistory("easy_run", 8000, 48))).toEqual(["medium", "medium"]);
+  });
+
+  it("tells the model where the splits came from", async () => {
+    mockUser();
+    mockGenerate.mockResolvedValue({ text: validAiPayload() });
+    const sources = async (sets: never) => {
+      getSets.mockResolvedValue(sets);
+      await generateRacePrediction("u1");
+      const sent = mockGenerate.mock.lastCall?.[0].messages[0].content;
+      const { segments } = JSON.parse(String(sent)) as { segments: { splitsFrom?: string }[] };
+      return new Set(segments.map((segment) => segment.splitsFrom));
+    };
+    expect(await sources(fullHistory("easy_run", 8000, 48))).toEqual(
+      new Set(["other runs", undefined]),
+    );
+    expect(await sources(fullHistory("run_1k", 1000, 5))).toEqual(new Set([undefined]));
+  });
+});
+
 describe("generateRacePrediction — transition & ranking", () => {
   it("includes a transition allowance that reconciles the headline with the breakdown", async () => {
     mockUser();

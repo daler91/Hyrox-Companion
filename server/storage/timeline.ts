@@ -26,6 +26,7 @@ import { resolveSessionPriority } from "@shared/sessionPriority";
 import {
   and,
   asc,
+  between,
   desc,
   eq,
   gte,
@@ -983,6 +984,37 @@ export class TimelineStorage {
     through?: string,
   ): Promise<UpcomingPlannedDay[]> {
     const today = await resolveUserToday(userId);
+    return this.readPlannedDays(
+      userId,
+      and(
+        gte(planDays.scheduledDate, today),
+        through === undefined ? undefined : lte(planDays.scheduledDate, through),
+        // Exclude already-completed/skipped/missed days
+        notInArray(planDays.status, ["completed", "skipped", "missed"]),
+      ),
+      limit,
+    );
+  }
+
+  /**
+   * Every plan day scheduled in `[from, through]`, whatever became of it: what
+   * was ahead of the athlete on a day that is now past, when the sessions since
+   * done, skipped or missed were still to come.
+   */
+  getPlannedDaysBetween(
+    userId: string,
+    from: string,
+    through: string,
+  ): Promise<UpcomingPlannedDay[]> {
+    return this.readPlannedDays(userId, between(planDays.scheduledDate, from, through));
+  }
+
+  /** The athlete's scheduled plan days that meet `condition`, in date order. */
+  private async readPlannedDays(
+    userId: string,
+    condition: SQL | undefined,
+    limit?: number,
+  ): Promise<UpcomingPlannedDay[]> {
     // Relational query: resolve user's plans first, then pull matching days
     // filtered by plan IDs. Same pattern as fetchScheduledDays.
     const userPlans = await db.query.trainingPlans.findMany({
@@ -1000,14 +1032,7 @@ export class TimelineStorage {
     if (!planScope) return [];
 
     const rows = await db.query.planDays.findMany({
-      where: and(
-        planScope,
-        isNotNull(planDays.scheduledDate),
-        gte(planDays.scheduledDate, today),
-        through === undefined ? undefined : lte(planDays.scheduledDate, through),
-        // Exclude already-completed/skipped/missed days
-        notInArray(planDays.status, ["completed", "skipped", "missed"]),
-      ),
+      where: and(planScope, isNotNull(planDays.scheduledDate), condition),
       columns: {
         id: true,
         planId: true,

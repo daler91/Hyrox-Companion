@@ -59,13 +59,15 @@ import {
 } from "@shared/unitConversion";
 
 import type { LoggedExerciseSetWithDate } from "../../storage/shared";
+import { raceLegsFromRuns } from "./otherRuns";
 
 export interface SegmentFeature {
   exerciseName: ExerciseName;
   kind: RaceSegmentKind;
   /** Fastest single logged split in seconds, or null when never logged. Like the
    *  median, it is for the full station (or 1 km) at the division's load: each
-   *  set is scaled by its own distance or reps, and by its own weight. */
+   *  set is scaled by its own distance or reps, and by its own weight. A run
+   *  that is not a timed 1 km is scaled by its kind too (runsInferred). */
   bestSeconds: number | null;
   /** Median split across independent sessions (each session contributes its own
    *  median), or null when never logged. */
@@ -109,6 +111,9 @@ export interface RacePredictionFeatures {
   ageGroupAssumed: boolean;
   weightUnit: string;
   runFeature: SegmentFeature;
+  /** True when the run splits come from the pace of the athlete's other runs
+   *  (otherRuns.ts), because they have no timed 1 km ones. */
+  runsInferred: boolean;
   stationFeatures: Record<HyroxStation, SegmentFeature>;
   baselineSegments: BaselineSegmentEstimate[];
   /** Modeled total transition (roxzone) time included in the finish, in seconds. */
@@ -320,11 +325,10 @@ function weightInUserUnit(set: LoggedExerciseSetWithDate, units: AthleteUnits): 
 }
 
 function accumulateSetMetrics(
-  sets: LoggedExerciseSetWithDate[],
-  target: SegmentTarget,
+  sets: Iterable<LoggedExerciseSetWithDate>,
   units: AthleteUnits,
-  exponent: number,
-  standardLoadUserUnit: number | null,
+  /** The set's split for the full segment, or null when it says nothing about one. */
+  splitOf: (set: LoggedExerciseSetWithDate, weight: number | null) => number | null,
 ): SegmentSetMetrics {
   // Group projected split times by session (workoutLogId) so repeated intervals
   // logged in one workout count as a single, de-correlated sample instead of
@@ -338,10 +342,7 @@ function accumulateSetMetrics(
 
   for (const set of sets) {
     const weight = weightInUserUnit(set, units);
-    const seconds = projectedSplitSeconds(set, target, units.distanceUnit, exponent, {
-      weight,
-      standard: standardLoadUserUnit,
-    });
+    const seconds = splitOf(set, weight);
     if (seconds != null) {
       pushToBucket(sessionSplits, set.workoutLogId, seconds);
       if (bestSeconds == null || seconds < bestSeconds) bestSeconds = seconds;
@@ -371,24 +372,58 @@ function buildSegmentFeature(
 ): SegmentFeature {
   const standardLoadUserUnit =
     standardLoadKg == null ? null : kgToUserWeight(standardLoadKg, units.weightUnit);
-  const { sessionTimesSeconds, bestSeconds, maxLoad, mostRecent } = accumulateSetMetrics(
-    sets,
-    target,
-    units,
-    projectionExponentFor(kind, exerciseName),
-    standardLoadUserUnit,
+  const exponent = projectionExponentFor(kind, exerciseName);
+  const metrics = accumulateSetMetrics(sets, units, (set, weight) =>
+    projectedSplitSeconds(set, target, units.distanceUnit, exponent, {
+      weight,
+      standard: standardLoadUserUnit,
+    }),
   );
 
   return {
     exerciseName,
     kind,
+    ...splitSummary(metrics, now),
+    loggedLoadUserUnit: metrics.maxLoad,
+    standardLoadUserUnit,
+    loadRatio: ratioOrNull(metrics.maxLoad, standardLoadUserUnit),
+  };
+}
+
+function splitSummary(
+  { sessionTimesSeconds, bestSeconds, mostRecent }: SegmentSetMetrics,
+  now: Date,
+): Pick<SegmentFeature, "bestSeconds" | "medianSeconds" | "sampleSize" | "lastTrainedDaysAgo"> {
+  return {
     bestSeconds,
     medianSeconds: medianOrNull(sessionTimesSeconds),
     sampleSize: sessionTimesSeconds.length,
     lastTrainedDaysAgo: mostRecent ? daysSince(mostRecent, now) : null,
-    loggedLoadUserUnit: maxLoad,
-    standardLoadUserUnit,
-    loadRatio: ratioOrNull(maxLoad, standardLoadUserUnit),
+  };
+}
+
+/**
+ * The run feature from the athlete's other runs, for when none was a timed 1 km.
+ * otherRuns.ts reads each as a race leg; the splits here are fresh 1 km ones,
+ * which the baseline slows down again.
+ */
+function buildOtherRunsFeature(
+  setsByExercise: ReadonlyMap<ExerciseName, readonly LoggedExerciseSetWithDate[]>,
+  units: AthleteUnits,
+  now: Date,
+): SegmentFeature {
+  const legs = raceLegsFromRuns(setsByExercise, units.distanceUnit, now);
+  const metrics = accumulateSetMetrics(legs.keys(), units, (set) => {
+    const leg = legs.get(set);
+    return leg == null ? null : leg / RUN_FATIGUE_FACTOR;
+  });
+  return {
+    exerciseName: RUN_EXERCISE_NAME,
+    kind: "run",
+    ...splitSummary(metrics, now),
+    loggedLoadUserUnit: null,
+    standardLoadUserUnit: null,
+    loadRatio: null,
   };
 }
 
@@ -415,7 +450,7 @@ export function buildRacePredictionFeatures(
     pushToBucket(byExercise, canonical, set);
   }
 
-  const runFeature = buildSegmentFeature(
+  const timedRuns = buildSegmentFeature(
     RUN_EXERCISE_NAME,
     "run",
     byExercise.get(RUN_EXERCISE_NAME) ?? [],
@@ -424,6 +459,11 @@ export function buildRacePredictionFeatures(
     units,
     now,
   );
+
+  // A timed 1 km is the race's own distance, so any beats the other runs.
+  const otherRuns = timedRuns.sampleSize > 0 ? null : buildOtherRunsFeature(byExercise, units, now);
+  const runFeature = otherRuns ?? timedRuns;
+  const runsInferred = otherRuns != null && otherRuns.sampleSize > 0;
 
   const stationFeatures = {} as Record<HyroxStation, SegmentFeature>;
   for (const station of HYROX_STATION_ORDER) {
@@ -533,6 +573,7 @@ export function buildRacePredictionFeatures(
     ageGroupAssumed,
     weightUnit,
     runFeature,
+    runsInferred,
     stationFeatures,
     baselineSegments,
     transitionSeconds: reference.transitionTotalSeconds,

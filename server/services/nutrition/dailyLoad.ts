@@ -6,6 +6,7 @@ import type { User, WorkoutLog } from "@shared/schema";
 import { readWrittenSessionMinutes } from "@shared/sessionTextDuration";
 
 import { storage } from "../../storage";
+import { getLocalDateStrSafe } from "../../timezone";
 import { computePlanPhase } from "../ai/coachingInsights";
 import { couldBeSameSession } from "../deviceActivityMatcher";
 import { trainingLoadAthleteOptions } from "../trainingLoad/types";
@@ -85,11 +86,18 @@ type UpcomingPlannedDay = Awaited<
   ReturnType<typeof storage.timeline.getUpcomingPlannedDays>
 >[number];
 
-/** A planned session not done yet, and the load it is expected to be. */
+/** A planned session, and the load it is expected to be. */
 interface PlannedSession {
   readonly date: string;
   readonly utss: number;
   readonly day: UpcomingPlannedDay;
+}
+
+function withPlannedLoad(
+  days: readonly UpcomingPlannedDay[],
+  distanceUnit: string | null,
+): PlannedSession[] {
+  return days.map((day) => ({ date: day.date, utss: plannedUtss(day, distanceUnit), day }));
 }
 
 /**
@@ -106,7 +114,7 @@ async function fetchPlannedSessions(
     storage.timeline.getUpcomingPlannedDays(userId, undefined, through),
     distanceUnit,
   ]);
-  return days.map((day) => ({ date: day.date, utss: plannedUtss(day, unit), day }));
+  return withPlannedLoad(days, unit);
 }
 
 function plannedUtss(day: UpcomingPlannedDay, distanceUnit: string | null): number {
@@ -284,13 +292,39 @@ function resolvePhase(
   return { phase, daysUntilRace };
 }
 
-/** The plan context a window's pre-load and phase read; the same for every day. */
+/** The plan context a window's pre-load and phase read. */
 interface FutureContext {
-  planned: readonly PlannedSession[];
+  /** The sessions that lie, or lay, ahead of the athlete on `date`. */
+  aheadOf: (date: string) => readonly PlannedSession[];
   activePlan: Awaited<ReturnType<typeof storage.plans.getActivePlan>>;
 }
 
-const NO_FUTURE: FutureContext = { planned: [], activePlan: undefined };
+const NO_FUTURE: FutureContext = { aheadOf: () => [], activePlan: undefined };
+
+/**
+ * What lay ahead on a day that is now past: the plan as it stood, so a day's
+ * pre-load and whether its target was hit stay what they were that day. Read
+ * from the sessions still open, both changed once the next day's was logged.
+ *
+ * A session done early, by the end of `date`, was no longer ahead of it. When
+ * one was skipped is not recorded, so it counts, as one skipped on the day.
+ */
+function aheadOnPastDay(
+  scheduled: readonly PlannedSession[],
+  workoutLogs: readonly WorkoutLog[],
+): FutureContext["aheadOf"] {
+  const doneOn = new Map<string, string>();
+  for (const { planDayId, date } of workoutLogs) {
+    if (!planDayId) continue;
+    const earlier = doneOn.get(planDayId);
+    if (earlier === undefined || date < earlier) doneOn.set(planDayId, date);
+  }
+  return (date) =>
+    scheduled.filter(({ day }) => {
+      const done = doneOn.get(day.planDayId);
+      return done === undefined || done > date;
+    });
+}
 
 /** Planned sessions inside `date`'s pre-load horizon, with their estimated load. */
 function upcomingFrom(
@@ -327,7 +361,7 @@ function buildWindow(
     acuteEwma: today?.acuteEwma ?? null,
     chronicEwma: today?.chronicEwma ?? null,
     tsb: today?.tsb ?? null,
-    upcoming: upcomingFrom(date, future.planned),
+    upcoming: upcomingFrom(date, future.aheadOf(date)),
     phase,
     daysUntilRace,
   };
@@ -366,18 +400,32 @@ export async function fetchTrainingLoadWindows(
   // reads only the trailing RECOVERY_WINDOW_DAYS, but fetching 7 days handed
   // the effective target a "28-day chronic baseline" built from one week: a
   // taper after eight heavy weeks reported 26.1 against a true 107.2 (audit H21).
-  const reading = fetchLoadHistory(userId, windowHistoryStart(first), last, { user: opts.user });
-  const [history, planned, activePlan] = await Promise.all([
-    reading,
+  const user = opts.user ?? (await storage.users.getUser(userId));
+  const distanceUnit = user?.distanceUnit ?? null;
+  const today = getLocalDateStrSafe(new Date(), user?.userTimezone);
+  const lastPastDay = last < today ? last : addDaysToISODate(today, -1);
+  const [history, planned, scheduled, activePlan] = await Promise.all([
+    fetchLoadHistory(userId, windowHistoryStart(first), last, { user }),
     fetchPlannedSessions(
       userId,
       addDaysToISODate(last, PRELOAD_HORIZON_DAYS),
-      reading.then(({ user }) => user?.distanceUnit ?? null),
+      Promise.resolve(distanceUnit),
     ),
+    // Only a past day reads what was planned then; the others read what is open.
+    opts.includeFuture && first < today
+      ? storage.timeline.getPlannedDaysBetween(
+          userId,
+          addDaysToISODate(first, 1),
+          addDaysToISODate(lastPastDay, PRELOAD_HORIZON_DAYS),
+        )
+      : [],
     opts.includeFuture ? storage.plans.getActivePlan(userId) : undefined,
   ]);
   const open = openPlanLoads(planned, history);
-  const future = opts.includeFuture ? { planned, activePlan } : NO_FUTURE;
+  const wasAhead = aheadOnPastDay(withPlannedLoad(scheduled, distanceUnit), history.workoutLogs);
+  const future: FutureContext = opts.includeFuture
+    ? { aheadOf: (date) => (date < today ? wasAhead(date) : planned), activePlan }
+    : NO_FUTURE;
 
   for (const [start, group] of groupByHistoryStart(sorted)) {
     const end = group.at(-1) ?? start;

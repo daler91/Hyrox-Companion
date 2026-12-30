@@ -108,6 +108,46 @@ describe("the load a day is fuelled for (integration)", () => {
     expect((await loadsByDate()).get(TODAY)).toBeCloseTo(lifted, 1);
   });
 
+  // The day before a big session is told to eat more. Logging the session took
+  // that back afterwards, and skipping or missing it did the same.
+  it.each(["planned", "completed", "skipped", "missed"])(
+    "keeps what a past day was pre-loaded for once that session is %s",
+    async (status) => {
+      const aheadOfYesterday = async () => {
+        const days = await fetchTrainingLoadWindows(ATHLETE, [YESTERDAY], { includeFuture: true });
+        return days.get(YESTERDAY)?.upcoming;
+      };
+      expect(await aheadOfYesterday()).toEqual([{ daysAhead: 1, plannedUtss: 112.8 }]);
+
+      const [day] = await db
+        .update(planDays)
+        .set({ status })
+        .where(eq(planDays.scheduledDate, TODAY))
+        .returning();
+      if (status === "completed") {
+        await db.insert(workoutLogs).values({
+          userId: ATHLETE,
+          planDayId: day.id,
+          date: TODAY,
+          focus: "Intervals",
+          mainWorkout: "Cut short",
+          duration: minutes(20),
+          rpe: 5,
+        });
+      }
+      expect(await aheadOfYesterday()).toEqual([{ daysAhead: 1, plannedUtss: 112.8 }]);
+    },
+  );
+
+  it("reads another athlete's plan for none of it", async () => {
+    await seedUser("someone-else");
+    expect(
+      await storage.timeline.getPlannedDaysBetween("someone-else", YESTERDAY, IN_TEN_DAYS),
+    ).toEqual([]);
+    const mine = await storage.timeline.getPlannedDaysBetween(ATHLETE, YESTERDAY, TODAY);
+    expect(mine.map((day) => day.date)).toEqual([YESTERDAY, TODAY]);
+  });
+
   it("reads the plan only up to the day asked for", async () => {
     const days = await storage.timeline.getUpcomingPlannedDays(ATHLETE, undefined, TODAY);
     expect(days.map((day) => day.date)).toEqual([TODAY]);

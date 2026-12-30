@@ -33,7 +33,7 @@ vi.mock("../../../storage", async () =>
       "listEntriesWithFoodForDateRange",
       "getMealTargetOverrides",
     ],
-    timeline: ["getUpcomingPlannedDays"],
+    timeline: ["getUpcomingPlannedDays", "getPlannedDaysBetween"],
     plans: ["getActivePlan"],
   }),
 );
@@ -112,7 +112,7 @@ describe("a day's effective target is the same on /summary and /summary-range (C
     vi.mocked(storage.nutrition.listEntriesWithFoodForDateRange).mockResolvedValue([]);
     vi.mocked(storage.nutrition.getMealTargetOverrides).mockResolvedValue(new Map() as never);
     // A big session the day after DAY, to pre-load for.
-    vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([
+    const bigSession = [
       {
         date: addDaysToISODate(DAY, 1),
         focus: "Long run",
@@ -123,7 +123,9 @@ describe("a day's effective target is the same on /summary and /summary-range (C
         structureBlocks: [],
         exerciseSets: [],
       },
-    ] as never);
+    ];
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue(bigSession as never);
+    vi.mocked(storage.timeline).getPlannedDaysBetween.mockResolvedValue(bigSession as never);
     vi.mocked(storage.plans.getActivePlan).mockResolvedValue({
       startDate: "2026-04-06",
       endDate: "2026-07-26",

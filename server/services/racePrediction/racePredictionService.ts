@@ -51,6 +51,7 @@ You are given, as JSON, the athlete's division, gender, and per-segment data der
 Rules:
 - Anchor each estimate on the athlete's logged median where sampleSize > 0; trust it more as sampleSize grows.
 - Do not scale a station for load again: its splits already allow for the weight each one was done at. loadRatio says how race-like the training was; when even the heaviest load is well under standard, lower that segment's confidence.
+- When a run segment has splitsFrom "other runs", the athlete has no timed 1 km efforts: its logged splits are estimated from the pace of their easy, tempo, interval and synced runs. Use them, but give those segments at most medium confidence.
 - Model compromised running: race runs are slower than fresh 1 km efforts because they are run under fatigue between stations, and later runs degrade more.
 - Where sampleSize = 0, lean on the provided deterministic baseline, which already reflects this cohort's real per-run-leg fatigue curve (later runs are slower) and median station splits.
 - Keep each estimate close to the segment's deterministicBaselineSeconds — a refinement, not a rewrite. Only go much faster than it when the athlete's own logged data clearly justifies it.
@@ -207,18 +208,23 @@ async function loadRaceReadiness(
   }
 }
 
-/** Confidence for a single deterministic segment, from its logged sample size. */
-function deterministicSegmentConfidence(sampleSize: number): RacePredictionConfidence {
-  if (sampleSize >= 3) return "high";
-  if (sampleSize >= 1) return "medium";
+/** Confidence for a single deterministic segment, from its logged sample size. A
+ *  split read from other kinds of run is one step less certain than a timed one. */
+function deterministicSegmentConfidence(
+  sampleSize: number,
+  inferred: boolean,
+): RacePredictionConfidence {
+  if (sampleSize >= 3) return inferred ? "medium" : "high";
+  if (sampleSize >= 1) return inferred ? "low" : "medium";
   return "low";
 }
 
 /** Overall confidence for the deterministic baseline, from data coverage. */
-function deterministicOverallConfidence(
-  completeness: RacePredictionFeatures["dataCompleteness"],
-): RacePredictionConfidence {
-  if (completeness.stationsWithData >= 7 && completeness.hasRunData) return "high";
+function deterministicOverallConfidence({
+  dataCompleteness: completeness,
+  runsInferred,
+}: RacePredictionFeatures): RacePredictionConfidence {
+  if (completeness.stationsWithData >= 7 && completeness.hasRunData && !runsInferred) return "high";
   if (completeness.stationsWithData >= 4) return "medium";
   return "low";
 }
@@ -282,6 +288,7 @@ function buildFeaturePromptPayload(features: RacePredictionFeatures, readiness: 
         const f = features.runFeature;
         return {
           ...base,
+          ...(features.runsInferred ? { splitsFrom: "other runs" } : {}),
           loggedBestSeconds: f.bestSeconds,
           loggedMedianSeconds: f.medianSeconds,
           sampleSize: f.sampleSize,
@@ -316,7 +323,10 @@ function buildDeterministicResponse(
     label: s.label,
     estimatedSeconds: s.estimatedSeconds,
     basis: s.basis,
-    confidence: deterministicSegmentConfidence(s.sampleSize),
+    confidence: deterministicSegmentConfidence(
+      s.sampleSize,
+      s.kind === "run" && features.runsInferred,
+    ),
     sampleSize: s.sampleSize,
   }));
 
@@ -326,7 +336,7 @@ function buildDeterministicResponse(
     transitionSeconds: features.transitionSeconds,
     aiUsed: false,
     aiUnavailableReason: reason,
-    overallConfidence: deterministicOverallConfidence(features.dataCompleteness),
+    overallConfidence: deterministicOverallConfidence(features),
     narrative: null,
     division: features.division,
     gender: storedGender,

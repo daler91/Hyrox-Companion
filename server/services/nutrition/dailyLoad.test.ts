@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { storage } from "../../storage";
 import { calculateTrainingLoad } from "../trainingLoadService";
@@ -12,7 +12,7 @@ vi.mock("../../storage", () => ({
       getExerciseLoadTags: vi.fn().mockResolvedValue([]),
     },
     users: { getUser: vi.fn() },
-    timeline: { getUpcomingPlannedDays: vi.fn() },
+    timeline: { getUpcomingPlannedDays: vi.fn(), getPlannedDaysBetween: vi.fn() },
     plans: { getActivePlan: vi.fn() },
   },
 }));
@@ -27,6 +27,10 @@ function load(date: string, utss: number, extra: Record<string, unknown> = {}) {
 }
 
 const DATE = "2026-06-22";
+
+// DATE is today: what a day has ahead of it depends on whether it is past.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${DATE}T12:00:00Z`) });
+afterAll(() => vi.useRealTimers());
 
 describe("fetchTrainingLoadWindow", () => {
   beforeEach(() => {
@@ -233,6 +237,95 @@ describe("a session planned for the day and not done yet", () => {
     expect(timeline.getUpcomingPlannedDays.mock.lastCall).toEqual(["u1", undefined, NEXT]);
     await fetchTrainingLoadWindows("u1", [DATE, NEXT], { includeFuture: true });
     expect(timeline.getUpcomingPlannedDays.mock.lastCall).toEqual(["u1", undefined, "2026-06-25"]);
+  });
+});
+
+// A day pre-loaded for tomorrow's session went back to a lower target, and could
+// turn from missed to hit, once that session was logged.
+describe("the sessions a past day had ahead of it", () => {
+  const YESTERDAY = "2026-06-21";
+  const TOMORROW = "2026-06-23";
+  const session = (planDayId: string, date: string) => ({
+    planDayId,
+    date,
+    focus: "Long run",
+    mainWorkout: "Long run",
+    accessory: null,
+    expectedDurationMin: 60,
+    expectedRpe: 8,
+    structureBlocks: [],
+    exerciseSets: [],
+  });
+  const PLAN = [session("pd-today", DATE), session("pd-tomorrow", TOMORROW)];
+  const upcomingOn = async (dates: string[], user?: Record<string, unknown>) => {
+    const windows = await fetchTrainingLoadWindows("u1", dates, {
+      includeFuture: true,
+      user: user as never,
+    });
+    return dates.map((date) => windows.get(date)?.upcoming.map((u) => u.daysAhead));
+  };
+  /** The plan and the logs, with the days in `done` no longer open. */
+  const setUp = (done: string[], logs: { planDayId: string; date: string }[] = []) => {
+    const open = PLAN.filter((day) => !done.includes(day.planDayId));
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue(open as never);
+    vi.mocked(storage.timeline).getPlannedDaysBetween.mockResolvedValue(PLAN as never);
+    vi.mocked(storage.analytics).getWorkoutLogsByDateRange.mockResolvedValue(
+      logs.map((log, i) => ({ id: `w${i}`, ...log })) as never,
+    );
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(storage.analytics).getTrainingLoadSets.mockResolvedValue([]);
+    vi.mocked(storage.users).getUser.mockResolvedValue({ distanceUnit: "km" } as never);
+    vi.mocked(storage.plans).getActivePlan.mockReset();
+    vi.mocked(calculateTrainingLoad).mockReturnValue({ dailyLoads: [] } as never);
+  });
+
+  it("stay when they are done, skipped or missed", async () => {
+    setUp([]);
+    const before = await upcomingOn([YESTERDAY, DATE]);
+    expect(before).toEqual([[1, 2], [1]]);
+
+    setUp(["pd-today"], [{ planDayId: "pd-today", date: DATE }]);
+    expect(await upcomingOn([YESTERDAY, DATE])).toEqual(before);
+    setUp(["pd-today"]);
+    expect(await upcomingOn([YESTERDAY, DATE])).toEqual(before);
+  });
+
+  it("leave today by what is still open", async () => {
+    setUp(["pd-tomorrow"]);
+    expect(await upcomingOn([DATE])).toEqual([[]]);
+    expect(vi.mocked(storage.timeline).getPlannedDaysBetween.mock.calls).toEqual([]);
+  });
+
+  it("do not include one that was already done by then", async () => {
+    setUp(
+      ["pd-today"],
+      [
+        { planDayId: "pd-today", date: DATE },
+        { planDayId: "pd-today", date: YESTERDAY },
+      ],
+    );
+    expect(await upcomingOn([YESTERDAY])).toEqual([[2]]);
+  });
+
+  it("are read for the past days asked for and no more", async () => {
+    setUp([]);
+    await upcomingOn(["2026-06-18", "2026-07-30"]);
+    expect(vi.mocked(storage.timeline).getPlannedDaysBetween.mock.calls).toEqual([
+      ["u1", "2026-06-19", TOMORROW],
+    ]);
+    vi.clearAllMocks();
+    await fetchTrainingLoadWindow("u1", YESTERDAY, { includeFuture: false });
+    expect(vi.mocked(storage.timeline).getPlannedDaysBetween.mock.calls).toEqual([]);
+  });
+
+  it("go by the athlete's own date", async () => {
+    setUp(["pd-today"]);
+    // Noon UTC on DATE is already the next day in Kiritimati.
+    expect(await upcomingOn([DATE], { userTimezone: "Pacific/Kiritimati" })).toEqual([[1]]);
+    expect(await upcomingOn([YESTERDAY], { userTimezone: "UTC" })).toEqual([[1, 2]]);
   });
 });
 
