@@ -212,6 +212,17 @@ describe("Railway deploy config", () => {
     expect(deploy?.restartPolicyMaxRetries).toBe(3);
   });
 
+  it("waits for CI, so a commit that fails its tests never goes live", async () => {
+    expect((await productionService()).source?.checkSuites).toBe(true);
+    // Railway waits for the workflows on the commit it deploys, so one that ran
+    // only on pull requests would no longer hold a deploy back.
+    for (const workflow of ["build.yml", "test.yml"]) {
+      expect(readRepoFile(`.github/workflows/${workflow}`)).toMatch(
+        /^ {2}push:\n {4}branches:\n {6}- main$/m,
+      );
+    }
+  });
+
   it("never runs dependency install scripts in the production build (S4)", async () => {
     // The build environment carries every Railway service variable, and CI
     // installs with --ignore-scripts, so a malicious postinstall would first

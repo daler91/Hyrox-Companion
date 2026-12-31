@@ -57,6 +57,33 @@ migration newer than it.
 
 ---
 
+## [ ] Railway — wait for GitHub's workflows before a deploy
+
+- **Config:** `checkSuites: true` on the service's source in
+  `.railway/railway.ts`; **Wait for CI** in Railway's service settings
+- **Shipped:** prepared 2026-12-31, as a follow-up to PR #2462
+- **Run on production:** _not yet — date / operator:_
+- **Why:** it was off, so a merge went live whatever its tests said. PR #2462's
+  deploy finished 87 seconds after the merge, almost nine minutes before its
+  unit tests did.
+- **Why manual:** merging the file changes nothing until someone applies it.
+- **How:** turn on **Wait for CI** in the Hyrox-Companion service's settings. Or
+  apply the file: `railway config plan`, then `railway config apply` if
+  `checkSuites` is all it would change (the entry below covers linking the CLI
+  and its Windows quirk).
+- **What it does:** a deploy waits for every GitHub Actions workflow on its
+  commit, about 10 minutes, the unit tests being the slowest. If one fails, or
+  hasn't finished after two hours, the deploy is skipped and the release already
+  live keeps serving. Checks from other apps (Codacy, SonarCloud, DeepSource)
+  don't count.
+- **If a flaky workflow skips a deploy:** re-run it until `main` is green. If no
+  deploy follows, start one with **Deploy Latest Commit** in Railway's command
+  palette (Ctrl/Cmd + K).
+- **Verify afterwards:** the next merge's deploy shows as waiting in Railway
+  until its last workflow finishes, and `railway config plan` shows no change.
+
+---
+
 ## [x] Before 2026-12-01 — move Railway's deploy config off `railway.toml`
 
 - **Config:** `.railway/railway.ts` (Railway Infrastructure as Code), replacing
@@ -133,8 +160,8 @@ complete` in 1.1 s). The dashboard and `plan` checks below passed; the build
   `.railway/**`, apply on merge; it needs a project token in the
   `RAILWAY_TOKEN` secret). The `Railway deploy config` tests in
   `server/bootstrap/startup.test.ts` evaluate the file with the SDK and pin the
-  healthcheck path (D2), the draining time and restart policy (D3), and the
-  nixpacks builder plus `--ignore-scripts` (S4).
+  healthcheck path (D2), the draining time and restart policy (D3), the
+  nixpacks builder plus `--ignore-scripts` (S4), and waiting for CI.
 
   `nixpacks.toml` is read by the nixpacks builder itself, so its install-phase
   override keeps working only while the builder is `NIXPACKS`. That override's
