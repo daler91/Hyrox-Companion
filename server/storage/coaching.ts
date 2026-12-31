@@ -125,9 +125,8 @@ async function assertRoomFor(
     .where(eq(coachingMaterials.userId, userId));
   const tooMany = added.materials > 0 && kept.materials + added.materials > MAX_COACHING_MATERIALS;
   const tooLong = added.chars > 0 && kept.chars + added.chars > MAX_COACHING_MATERIALS_TOTAL_CHARS;
-  if (tooMany || tooLong) {
-    throw new AppError(ErrorCode.COACHING_MATERIAL_LIMIT, COACHING_MATERIAL_LIMIT_MESSAGE, 409);
-  }
+  if (!tooMany && !tooLong) return;
+  throw new AppError(ErrorCode.COACHING_MATERIAL_LIMIT, COACHING_MATERIAL_LIMIT_MESSAGE, 409);
 }
 
 export class CoachingStorage {

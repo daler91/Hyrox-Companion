@@ -17,7 +17,10 @@ export const partial = "Hyrox-Companion";
 
 export default defineRailway(() => {
   const HyroxCompanion = service("Hyrox-Companion", {
-    source: github("daler91/Hyrox-Companion", { checkSuites: false }),
+    // "Wait for CI" in the dashboard: a deploy starts once every GitHub Actions
+    // workflow on its commit has finished, and is skipped if one failed. Off, a
+    // merge went live while its own unit tests were still running.
+    source: github("daler91/Hyrox-Companion", { checkSuites: true }),
     build: {
       // nixpacks reads nixpacks.toml, whose install phase replaces the default
       // one so dependency install scripts never run here either. Left unset,

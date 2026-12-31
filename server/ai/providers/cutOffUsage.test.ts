@@ -73,9 +73,9 @@ function sseResponse(
       for (const frame of frames) controller.enqueue(encoder.encode(frame));
       if (end) controller.close();
       else
-        signal?.addEventListener("abort", () =>
-          controller.error(new DOMException("Aborted", "AbortError")),
-        );
+        signal?.addEventListener("abort", () => {
+          controller.error(new DOMException("Aborted", "AbortError"));
+        });
     },
   });
   return new Response(body, { status: 200 });
@@ -87,11 +87,8 @@ function providerSends(frames: string[], { end = false } = {}) {
   );
 }
 
-/** Read `streamText`, calling `onChunk` for each piece; what it threw, if anything. */
-async function read(
-  overrides: Partial<TextAiRequest>,
-  onChunk: () => "stop" | void,
-): Promise<unknown> {
+/** Read `streamText` until `onChunk`, called for each piece, says "stop"; what it threw, if anything. */
+async function read(overrides: Partial<TextAiRequest>, onChunk: () => unknown): Promise<unknown> {
   try {
     for await (const _text of streamText({ ...request, ...overrides })) {
       if (onChunk() === "stop") break;
@@ -137,7 +134,9 @@ describe("a call cut off before its usage arrived is still billed", () => {
     providerSends([]);
     const controller = new AbortController();
     const reading = read({ signal: controller.signal }, () => undefined);
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled();
+    });
     controller.abort();
     await reading;
 
@@ -192,7 +191,9 @@ describe("a call cut off before its usage arrived is still billed", () => {
     ]);
     const controller = new AbortController();
 
-    await read({ signal: controller.signal }, () => controller.abort());
+    await read({ signal: controller.signal }, () => {
+      controller.abort();
+    });
 
     expect(recorded()).toEqual([["test-model", 900, 100]]);
   });
