@@ -1,7 +1,7 @@
 import { env } from "../../env";
 import { recordAiUsage } from "../../services/aiUsageService";
-import { textBreakerFor } from "../circuitBreaker";
-import { AiConfigurationError } from "../errors";
+import { CircuitBreakerOpenError, textBreakerFor } from "../circuitBreaker";
+import { AiCallTimeoutError, AiConfigurationError } from "../errors";
 import { createAnthropicTextProvider } from "./anthropic";
 import {
   configuredTextProviderHasApiKey,
@@ -20,6 +20,7 @@ import type {
   TextAiToolCall,
   TextAiUsage,
 } from "./types";
+import { chunkBytes, estimateUsage, streamUsage } from "./usageEstimate";
 
 export type {
   TextAiConversationMessage,
@@ -91,19 +92,36 @@ function resolveRequest(request: TextAiRequest): ResolvedTextAiRequest {
 }
 
 function trackTextUsage(
-  userId: string | undefined,
-  feature: string | undefined,
+  { userId, feature }: ResolvedTextAiRequest,
   model: string,
-  usage: TextAiUsage | undefined,
+  usage: TextAiUsage,
 ): void {
-  if (!userId || !feature || !usage) return;
+  if (!userId || !feature) return;
   void recordAiUsage(userId, model, feature, usage.inputTokens, usage.outputTokens);
+}
+
+/**
+ * Whether a call that failed with `error` had reached the provider, which then
+ * bills for it: it ran out of time, or its caller cancelled it in flight. A
+ * call the provider refused, or that never left (no key, breaker open), costs
+ * nothing.
+ */
+function wasCutOff(error: unknown, request: ResolvedTextAiRequest): boolean {
+  if (error instanceof AiConfigurationError || error instanceof CircuitBreakerOpenError) return false;
+  return error instanceof AiCallTimeoutError || request.signal?.aborted === true;
 }
 
 export async function generateText(request: TextAiRequest): Promise<TextAiResponse> {
   const resolved = resolveRequest(request);
-  const response = await getTextAiProvider().generateText(resolved);
-  trackTextUsage(resolved.userId, resolved.feature, response.model, response.usage);
+  const sent = !resolved.signal?.aborted;
+  let response: TextAiResponse;
+  try {
+    response = await getTextAiProvider().generateText(resolved);
+  } catch (error) {
+    if (sent && wasCutOff(error, resolved)) trackTextUsage(resolved, resolved.model, estimateUsage(resolved, 0));
+    throw error;
+  }
+  trackTextUsage(resolved, response.model, response.usage ?? estimateUsage(resolved, response.text));
   return response;
 }
 
@@ -123,6 +141,11 @@ async function* streamChunks(request: TextAiRequest): AsyncGenerator<TextAiStrea
   breaker.assertClosed();
   let latestUsage: TextAiUsage | undefined;
   let model = resolved.model;
+  let outputBytes = 0;
+  let started = false;
+  let finished = false;
+  // Costs nothing when cancelled before it was sent, or refused by the provider.
+  let billable = !resolved.signal?.aborted;
   // A stream its caller cancelled (the athlete's Stop or disconnect, the SSE
   // deadline, a shutdown drain) ends in an AbortError, or early, that says
   // nothing about the provider; counting it let a run of cancelled chats open
@@ -131,15 +154,19 @@ async function* streamChunks(request: TextAiRequest): AsyncGenerator<TextAiStrea
   let recorded = false;
   try {
     for await (const chunk of getTextAiProvider().streamText(resolved)) {
+      started = true;
       model = chunk.model;
       if (chunk.usage) latestUsage = chunk.usage;
+      outputBytes += chunkBytes(chunk);
       yield chunk;
     }
     if (!resolved.signal?.aborted) {
+      finished = true;
       breaker.recordSuccess();
       recorded = true;
     }
   } catch (error) {
+    if (!started && !wasCutOff(error, resolved)) billable = false;
     if (!resolved.signal?.aborted) {
       breaker.recordFailure(error);
       recorded = true;
@@ -149,7 +176,11 @@ async function* streamChunks(request: TextAiRequest): AsyncGenerator<TextAiStrea
     // Cancelled, or left unread by its consumer: neutral, but a half-open
     // probe gives its slot back.
     if (!recorded) breaker.releaseProbe();
-    trackTextUsage(resolved.userId, resolved.feature, model, latestUsage);
+    // Every other way out is billed, not only a stream read to its end: one the
+    // athlete, a dropped connection or our own output check cut short has cost
+    // its prompt and whatever was generated, and both budget caps only see
+    // what is recorded here.
+    if (billable) trackTextUsage(resolved, model, streamUsage(resolved, { finished, reported: latestUsage, outputBytes }));
   }
 }
 

@@ -15,3 +15,16 @@ export class AiConfigurationError extends Error {
     this.name = "AiConfigurationError";
   }
 }
+
+/**
+ * An AI call given up on because it took too long. The provider had the whole
+ * request and was still working on it, so it bills for the call although no
+ * answer, and so no usage, ever arrived; the text facade
+ * (server/ai/providers/index.ts) records an estimate instead.
+ */
+export class AiCallTimeoutError extends Error {
+  constructor(ms: number, label: string) {
+    super(`AI call timed out after ${ms}ms (${label})`);
+    this.name = "AiCallTimeoutError";
+  }
+}
