@@ -14948,25 +14948,10 @@
           "Analytics"
         ],
         "summary": "Get the predicted HYROX finish time",
-        "description": "Returns the stored prediction at once (no AI spend). With `refresh=1`, or when none is stored, generates and stores a fresh one; AI is used only when the athlete has it on and budget allows, else a deterministic estimate is returned. Rate limited to 12 per window.",
+        "description": "Returns the stored prediction at once (no AI spend). When none is stored yet, generates and stores the first one, as the POST does. Rate limited to 12 per window, shared with the POST.",
         "security": [
           {
             "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ],
-              "description": "`1` regenerates; any other value is ignored"
-            },
-            "required": false,
-            "description": "`1` regenerates; any other value is ignored",
-            "name": "refresh",
-            "in": "query"
           }
         ],
         "responses": {
@@ -15011,6 +14996,75 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Regenerate the race prediction",
+        "description": "Generates a fresh prediction now and stores it in place of the last one; AI is used only when the athlete has it on and budget allows, else a deterministic estimate is returned. Can take tens of seconds. Rate limited to 12 per window, shared with the GET.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prediction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RacePrediction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token was rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENT_REQUEST_IN_PROGRESS: a request with the same X-Idempotency-Key is still being processed. Retry shortly: once it has finished, the retry gets its response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Native app only: the X-App-Version build is older than the server's minimum for its X-App-Platform",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppUpdateRequiredResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     },
     "/api/v1/maf-tests": {

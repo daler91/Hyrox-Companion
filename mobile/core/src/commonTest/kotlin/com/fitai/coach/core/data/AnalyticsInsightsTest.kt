@@ -40,11 +40,12 @@ class AnalyticsInsightsTest {
 
     @Test
     fun regeneratingAsksForAFreshPrediction() = runTest {
-        server.on("GET", PREDICTION, 200, racePredictionJson(totalSeconds = 4900, aiUsed = true))
+        server.on("POST", PREDICTION, 200, racePredictionJson(totalSeconds = 4900, aiUsed = true))
 
         analytics.refreshRacePrediction(regenerate = true)
 
-        assertEquals("refresh=1", server.sentTo("GET", PREDICTION).single().query)
+        assertEquals(1, server.sentTo("POST", PREDICTION).size)
+        assertEquals(0, server.sentTo("GET", PREDICTION).size)
         assertEquals(true, analytics.racePrediction.first()?.aiUsed)
     }
 

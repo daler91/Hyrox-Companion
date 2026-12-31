@@ -1742,11 +1742,23 @@ public object ApiEndpoints {
 
     /**
      * GET /api/v1/race-prediction: Get the predicted HYROX finish time
-     * Returns the stored prediction at once (no AI spend). With `refresh=1`, or when none is stored, generates and stores a fresh one; AI is used only when the athlete has it on and budget allows, else a deterministic estimate is returned. Rate limited to 12 per window.
-     * Query parameters: [GetRacePredictionQuery].
+     * Returns the stored prediction at once (no AI spend). When none is stored yet, generates and stores the first one, as the POST does. Rate limited to 12 per window, shared with the POST.
      */
     public object GetRacePrediction : ApiEndpoint<Unit, RacePrediction>(
         method = HttpMethod.Get,
+        pathTemplate = "/api/v1/race-prediction",
+        requestSerializer = null,
+        responseSerializer = RacePrediction.serializer(),
+        responseKind = ResponseKind.Json,
+        successStatus = 200,
+    )
+
+    /**
+     * POST /api/v1/race-prediction: Regenerate the race prediction
+     * Generates a fresh prediction now and stores it in place of the last one; AI is used only when the athlete has it on and budget allows, else a deterministic estimate is returned. Can take tens of seconds. Rate limited to 12 per window, shared with the GET.
+     */
+    public object PostRacePrediction : ApiEndpoint<Unit, RacePrediction>(
+        method = HttpMethod.Post,
         pathTemplate = "/api/v1/race-prediction",
         requestSerializer = null,
         responseSerializer = RacePrediction.serializer(),
@@ -2621,6 +2633,7 @@ public object ApiEndpoints {
         "DeletePushUnsubscribe" to DeletePushUnsubscribe,
         "GetPushVapidKey" to GetPushVapidKey,
         "GetRacePrediction" to GetRacePrediction,
+        "PostRacePrediction" to PostRacePrediction,
         "GetRecycleBin" to GetRecycleBin,
         "DeleteRecycleBin" to DeleteRecycleBin,
         "PostRecycleBinBatchesByBatchIdRestore" to PostRecycleBinBatchesByBatchIdRestore,

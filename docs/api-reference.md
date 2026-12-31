@@ -1421,15 +1421,23 @@ One workout's grade, for the workout detail view. A separate read rather than a 
 
 ### GET /api/v1/race-prediction
 
-Predict the athlete's HYROX finish time from their logged history. **Stored-first**: returns the last persisted prediction instantly (no AI spend) so the tab paints on open without a spinner; `?refresh=1` (the manual refresh button) — or the absence of any stored row — regenerates and persists a fresh prediction. The stored row is also kept warm by the midnight [analytics recompute job](integrations.md#job-types).
+Predict the athlete's HYROX finish time from their logged history. **Stored-first**: returns the last persisted prediction instantly (no AI spend) so the tab paints on open without a spinner. Only when no row is stored yet does it generate and persist one, as the POST below does; no query parameter forces it. The stored row is also kept warm by the midnight [analytics recompute job](integrations.md#job-types).
 
 Each timed station set is scaled to the full station by its own distance or reps, and to the division's load by its own weight. The median session is then slowed for race fatigue and kept within a band around the cohort's median.
 
 - **Auth:** Required
-- **Rate limit:** `race-prediction` category, 12/min
+- **Rate limit:** `race-prediction` category, 12/min, shared with the POST
 - **AI gates:** None — the service degrades to a deterministic estimate when AI is disabled, unconsented, or over budget, and only calls the model when consent + budget allow.
-- **Query:** `refresh?` — `refresh=1` forces regeneration and persistence
 - **Response:** `RacePredictionResponse & { generatedAt: string, stale: boolean }` — on a stored read, `stale` is `true` when the athlete's training-log history has changed since the prediction was generated: the latest training-log date or the number of training logs differs from the one recorded with it (a new, deleted or back-dated training workout; editing a workout in place does not count, and a walk or other session that does not count as training leaves it fresh, as the prediction never reads it); a freshly generated prediction returns `stale: false`.
+
+### POST /api/v1/race-prediction
+
+Regenerate and persist the prediction: the manual refresh button. It used to be `GET ?refresh=1`, but a GET carries no CSRF check and is fired by anything that loads a URL, such as an image in an AI reply, and this spends AI budget and replaces the stored prediction.
+
+- **Auth:** Required
+- **Rate limit:** `race-prediction` category, 12/min, shared with the GET
+- **AI gates:** None, as for the GET
+- **Response:** As the GET, with `stale: false`
 
 ---
 

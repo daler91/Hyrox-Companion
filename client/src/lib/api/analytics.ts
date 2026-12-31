@@ -99,19 +99,15 @@ export const analytics = {
       { timeoutMs: 90_000 },
     ),
 
-  // Without `refresh`, returns the stored prediction instantly (no AI spend).
-  // With `refresh: true` (manual refresh button), forces a fresh regeneration.
-  getRacePrediction: (options?: { refresh?: boolean }) =>
-    typedRequest<RacePredictionView>(
-      "GET",
-      `/api/v1/race-prediction${options?.refresh ? "?refresh=1" : ""}`,
-      undefined,
-      {
-        // May invoke a reasoning AI model server-side; allow well past the
-        // default 15s timeout (matches the suggestions pattern).
-        timeoutMs: 90_000,
-      },
-    ),
+  // The stored prediction, instantly (no AI spend). An athlete with none yet
+  // gets their first one generated, which may invoke a reasoning AI model
+  // server-side: allow well past the default 15s timeout.
+  getRacePrediction: () =>
+    typedRequest<RacePredictionView>("GET", "/api/v1/race-prediction", undefined, { timeoutMs: 90_000 }),
+
+  // Regenerate (and persist) the prediction: the manual refresh button.
+  regenerateRacePrediction: () =>
+    typedRequest<RacePredictionView>("POST", "/api/v1/race-prediction", {}, { timeoutMs: 90_000 }),
 
   exportData: (format: AnalyticsExportFormat) =>
     rawRequest("GET", `/api/v1/export?format=${format}`),

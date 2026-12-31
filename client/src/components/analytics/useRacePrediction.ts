@@ -10,10 +10,9 @@ import { api, QUERY_KEYS, type RacePredictionView } from "@/lib/api";
 const SNAPSHOT_PREFIX = "fitai-race-prediction-cache";
 
 /**
- * Fetches the athlete's predicted HYROX finish time. The GET now returns the
- * stored prediction instantly (no AI spend); a manual refresh forces a fresh
- * regeneration via `?refresh=1`. Scoped by userId so a different signed-in
- * account never reads a stale slot.
+ * Fetches the athlete's predicted HYROX finish time. The GET returns the stored
+ * prediction instantly (no AI spend); a manual refresh POSTs for a fresh one.
+ * Scoped by userId so a different signed-in account never reads a stale slot.
  */
 export function useRacePrediction() {
   const { user } = useAuth();
@@ -40,7 +39,7 @@ export function useRacePrediction() {
   // Manual "Refresh prediction" — forces server-side regeneration (may spend AI
   // budget) and writes the fresh result back into the query cache.
   const refresh = useMutation({
-    mutationFn: () => api.analytics.getRacePrediction({ refresh: true }),
+    mutationFn: () => api.analytics.regenerateRacePrediction(),
     onSuccess: (data) => queryClient.setQueryData(queryKey, data),
   });
 

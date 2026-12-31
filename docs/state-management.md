@@ -187,7 +187,7 @@ Timeline annotations are read in `useTimelineData` and written through `useTimel
 
 | Hook | File | Purpose |
 |------|------|---------|
-| `useRacePrediction` | `components/analytics/useRacePrediction.ts` | Fetches the stored HYROX race prediction with instant paint (`placeholderData` from a per-user localStorage snapshot, see [Instant-paint Snapshots](#instant-paint-snapshots-placeholderdata--localstorage)). Exposes a manual `refresh()` that forces server regeneration via `?refresh=1` and writes the fresh result back into the query cache. |
+| `useRacePrediction` | `components/analytics/useRacePrediction.ts` | Fetches the stored HYROX race prediction with instant paint (`placeholderData` from a per-user localStorage snapshot, see [Instant-paint Snapshots](#instant-paint-snapshots-placeholderdata--localstorage)). Exposes a manual `refresh()` that regenerates it on the server (`POST /api/v1/race-prediction`) and writes the fresh result back into the query cache. |
 
 ### Plans
 
