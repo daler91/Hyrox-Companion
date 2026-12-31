@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import express from "express";
@@ -10,6 +10,18 @@ import railwayProgram from "../../.railway/railway";
 import { __resetHealthCacheForTests, registerHealthEndpoint } from "./health";
 import { registerShutdownHandlers, SHUTDOWN_TIMEOUT_MS } from "./lifecycle";
 import { registerProcessErrorHandlers } from "./observability";
+
+const readRepoFile = (relative: string) =>
+  readFileSync(path.resolve(process.cwd(), relative), "utf8");
+
+/** Every npm or pnpm install in a file's uncommented lines, as "<source>: <command>". */
+const installCommands = (source: string, text: string) =>
+  text
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .flatMap((line) =>
+      [...line.matchAll(/\bp?npm (?:install|i|ci|add)\b[^"&]*/g)].map((m) => `${source}: ${m[0].trim()}`),
+    );
 
 describe("bootstrap startup parity", () => {
   // The probe cache in health.ts is module-level with a 5s TTL, so a healthy
@@ -152,8 +164,6 @@ describe("bootstrap startup parity", () => {
  * dependency tree).
  */
 describe("Railway deploy config", () => {
-  const readRepoFile = (relative: string) =>
-    readFileSync(path.resolve(process.cwd(), relative), "utf8");
   const productionService = async () => {
     const definition = await railwayProgram(
       createRailwayContext({ environment: "production" }),
@@ -211,17 +221,29 @@ describe("Railway deploy config", () => {
     // the override keeps the default phase's global corepack install.
     const { build } = await productionService();
     expect(build?.builder).toBe("NIXPACKS");
-    const installCommands = (source: string, text: string) =>
-      [...text.matchAll(/\bp?npm (?:install|i)\b[^"&]*/g)].map((m) => `${source}: ${m[0].trim()}`);
     const installs = [
       ...installCommands("buildCommand", build?.buildCommand ?? ""),
-      ...readRepoFile("nixpacks.toml")
-        .split("\n")
-        .filter((line) => !line.trimStart().startsWith("#"))
-        .flatMap((line) => installCommands("nixpacks.toml", line)),
+      ...installCommands("nixpacks.toml", readRepoFile("nixpacks.toml")),
     ];
     expect(installs.some((line) => line.startsWith("buildCommand: pnpm"))).toBe(true);
     expect(installs.some((line) => line.startsWith("nixpacks.toml: pnpm"))).toBe(true);
+    expect(installs.filter((line) => !line.includes("--ignore-scripts"))).toEqual([]);
+  });
+});
+
+describe("installs nobody watches", () => {
+  it("never runs dependency install scripts in CI or when a cloud agent session starts", () => {
+    // Both install by themselves, on any branch, with access to the repository
+    // to hand, so a dependency's postinstall would run before anyone saw it.
+    const hook = ".claude/hooks/session-start.sh";
+    const workflows = readdirSync(path.resolve(process.cwd(), ".github/workflows")).map(
+      (file) => `.github/workflows/${file}`,
+    );
+    const installs = [hook, ...workflows].flatMap((file) =>
+      installCommands(file, readRepoFile(file)),
+    );
+    expect(installs.some((line) => line.startsWith(`${hook}: pnpm`))).toBe(true);
+    expect(installs.some((line) => line.startsWith(".github/workflows/test.yml: pnpm"))).toBe(true);
     expect(installs.filter((line) => !line.includes("--ignore-scripts"))).toEqual([]);
   });
 });
