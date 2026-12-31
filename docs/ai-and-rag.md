@@ -385,7 +385,7 @@ For a sequence diagram of the full upload → chunk → embed → persist path, 
 
 **File:** `server/services/ragService.ts`
 
-1. **Input:** User uploads a coaching material (text content up to 1.5M characters).
+1. **Input:** User uploads a coaching material (text content up to 1.5M characters; at most 50 materials and 5M characters per athlete, see `shared/coachingMaterials.ts`).
 2. **Chunking:** `chunkText(text)` splits content into overlapping chunks:
    - **Chunk size:** Configurable via `RAG_CHUNK_SIZE` (default 600 chars).
    - **Overlap:** Configurable via `RAG_CHUNK_OVERLAP` (default 100 chars).

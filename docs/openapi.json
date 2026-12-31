@@ -25988,7 +25988,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENT_REQUEST_IN_PROGRESS: a request with the same X-Idempotency-Key is still being processed. Retry shortly: once it has finished, the retry gets its response.",
+            "description": "COACHING_MATERIAL_LIMIT: it would go over the most materials, or the most text in them, an athlete may keep. Or IDEMPOTENT_REQUEST_IN_PROGRESS: a request with the same X-Idempotency-Key is still being processed. Retry shortly: once it has finished, the retry gets its response.",
             "content": {
               "application/json": {
                 "schema": {
@@ -26249,7 +26249,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENT_REQUEST_IN_PROGRESS: a request with the same X-Idempotency-Key is still being processed. Retry shortly: once it has finished, the retry gets its response.",
+            "description": "COACHING_MATERIAL_LIMIT: it would go over the most materials, or the most text in them, an athlete may keep. Or IDEMPOTENT_REQUEST_IN_PROGRESS: a request with the same X-Idempotency-Key is still being processed. Retry shortly: once it has finished, the retry gets its response.",
             "content": {
               "application/json": {
                 "schema": {

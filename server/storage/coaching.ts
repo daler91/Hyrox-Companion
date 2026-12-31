@@ -1,3 +1,8 @@
+import {
+  COACHING_MATERIAL_LIMIT_MESSAGE,
+  MAX_COACHING_MATERIALS,
+  MAX_COACHING_MATERIALS_TOTAL_CHARS,
+} from "@shared/coachingMaterials";
 import { inChunks, inSequence } from "@shared/inSequence";
 import {
   type CoachingMaterial,
@@ -7,10 +12,11 @@ import {
   type InsertCoachingMaterial,
   type InsertDocumentChunk,
 } from "@shared/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 
 import { EMBEDDING_DIMENSIONS } from "../constants";
-import { db } from "../db";
+import { db, type Tx } from "../db";
+import { AppError, ErrorCode } from "../errors";
 import { vectorPool } from "../vectorDb";
 
 /** A search result: the chunk and its cosine distance to the query. */
@@ -83,6 +89,47 @@ async function listCoachingMaterialSummaries(userId: string): Promise<CoachingMa
     .orderBy(coachingMaterials.createdAt);
 }
 
+/** Characters as Postgres's char_length counts them: an emoji is one, where `.length` says two. */
+function charLength(text: string): number {
+  let length = 0;
+  for (const _char of text) length++;
+  return length;
+}
+
+/**
+ * Serialize one athlete's writes that add material for the rest of the
+ * transaction, so two uploads at once can't both fit under a cap and land over
+ * it together.
+ */
+async function lockCoachingMaterials(tx: Tx, userId: string): Promise<void> {
+  const lockKey = `coaching_materials:${userId}`;
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+}
+
+/**
+ * Refuse a write that would take the athlete past what they may keep. Only
+ * growth is refused: an athlete already over a cap can still shorten, rename
+ * or delete what they have. Call with the lock held.
+ */
+async function assertRoomFor(
+  tx: Tx,
+  userId: string,
+  added: { readonly materials: number; readonly chars: number },
+): Promise<void> {
+  const [kept] = await tx
+    .select({
+      materials: count(),
+      chars: sql<number>`coalesce(sum(char_length(${coachingMaterials.content})), 0)::int`,
+    })
+    .from(coachingMaterials)
+    .where(eq(coachingMaterials.userId, userId));
+  const tooMany = added.materials > 0 && kept.materials + added.materials > MAX_COACHING_MATERIALS;
+  const tooLong = added.chars > 0 && kept.chars + added.chars > MAX_COACHING_MATERIALS_TOTAL_CHARS;
+  if (tooMany || tooLong) {
+    throw new AppError(ErrorCode.COACHING_MATERIAL_LIMIT, COACHING_MATERIAL_LIMIT_MESSAGE, 409);
+  }
+}
+
 export class CoachingStorage {
   readonly listCoachingMaterialSummaries = listCoachingMaterialSummaries;
 
@@ -102,22 +149,40 @@ export class CoachingStorage {
     return material;
   }
 
+  /** Throws a 409 AppError when the athlete has no room for another material this long. */
   async createCoachingMaterial(data: InsertCoachingMaterial): Promise<CoachingMaterial> {
-    const [material] = await db.insert(coachingMaterials).values(data).returning();
-    return material;
+    return await db.transaction(async (tx) => {
+      await lockCoachingMaterials(tx, data.userId);
+      await assertRoomFor(tx, data.userId, { materials: 1, chars: charLength(data.content) });
+      const [material] = await tx.insert(coachingMaterials).values(data).returning();
+      return material;
+    });
   }
 
+  /** Throws a 409 AppError when new text is longer than the old and there is no room for the difference. */
   async updateCoachingMaterial(
     id: string,
     updates: Partial<Pick<CoachingMaterial, "title" | "content" | "type">>,
     userId: string,
   ): Promise<CoachingMaterial | undefined> {
-    const [material] = await db
-      .update(coachingMaterials)
-      .set({ ...updates, updatedAt: new Date() })
-      .where(and(eq(coachingMaterials.id, id), eq(coachingMaterials.userId, userId)))
-      .returning();
-    return material;
+    const own = and(eq(coachingMaterials.id, id), eq(coachingMaterials.userId, userId));
+    return await db.transaction(async (tx) => {
+      if (updates.content !== undefined) {
+        await lockCoachingMaterials(tx, userId);
+        const [current] = await tx
+          .select({ chars: sql<number>`char_length(${coachingMaterials.content})` })
+          .from(coachingMaterials)
+          .where(own);
+        if (!current) return undefined;
+        await assertRoomFor(tx, userId, { materials: 0, chars: charLength(updates.content) - current.chars });
+      }
+      const [material] = await tx
+        .update(coachingMaterials)
+        .set({ ...updates, updatedAt: new Date() })
+        .where(own)
+        .returning();
+      return material;
+    });
   }
 
   async deleteCoachingMaterial(id: string, userId: string): Promise<boolean> {

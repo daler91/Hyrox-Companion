@@ -422,7 +422,8 @@ function registerCoachingMaterialPaths({ registry, routes, ok, fail, success, ai
       .extend({ contentLength: z.number().int().openapi({ description: "The text's length in characters" }) })
       .openapi({ description: "A coaching material without its text" }),
   );
-  const writeRefusals = [VALIDATION, RATE_LIMITED, payloadTooLarge("2 MB"), AI_CONSENT, ...AI_BUDGET];
+  const limit = conflict("COACHING_MATERIAL_LIMIT: it would go over the most materials, or the most text in them, an athlete may keep");
+  const writeRefusals = [VALIDATION, RATE_LIMITED, payloadTooLarge("2 MB"), limit, AI_CONSENT, ...AI_BUDGET];
   const missing = notFound("no such material of the athlete's");
 
   route("get", "/api/v1/coaching-materials", {

@@ -1754,7 +1754,7 @@ Create a new coaching material. Triggers background embedding via pg-boss queue.
 - **Body:** `{ title: string (1-255 chars), content: string (1-1,500,000 chars), type: "principles" | "document" }`
 - **Validation:** `createCoachingMaterialSchema` (`insertCoachingMaterialSchema` without `userId`)
 - **Side effects:** Queues `embed-coaching-material` job for RAG chunking/embedding.
-- **Response:** `201` Created `CoachingMaterial`
+- **Response:** `201` Created `CoachingMaterial`; `409 COACHING_MATERIAL_LIMIT` when it would take the athlete past 50 materials, or past 5,000,000 characters across them (`shared/coachingMaterials.ts`)
 
 ### PATCH /api/v1/coaching-materials/:id
 
@@ -1765,7 +1765,7 @@ Update a coaching material. Re-embeds if content or title changed.
 - **AI gates:** `aiConsentCheck`, `aiBudgetCheck`
 - **Body:** Partial `{ title?, content?, type? }`
 - **Side effects:** Queues re-embedding if content or title changed.
-- **Response:** Updated `CoachingMaterial`, or `404` when the material isn't the athlete's
+- **Response:** Updated `CoachingMaterial`; `409 COACHING_MATERIAL_LIMIT` when longer text would take the athlete past 5,000,000 characters (shortening, retitling or re-saving is never refused); `404` when the material isn't the athlete's
 
 ### DELETE /api/v1/coaching-materials/:id
 

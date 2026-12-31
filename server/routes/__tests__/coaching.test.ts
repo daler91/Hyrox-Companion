@@ -1,7 +1,9 @@
+import { COACHING_MATERIAL_LIMIT_MESSAGE } from "@shared/coachingMaterials";
 import express from "express";
 import request from "supertest";
 import { beforeEach,describe, expect, it, vi } from "vitest";
 
+import { AppError, ErrorCode } from "../../errors";
 import { sendJob } from "../../queue";
 import { storage } from "../../storage";
 import coachingRouter from "../coaching";
@@ -98,6 +100,18 @@ describe("Coaching materials routes", () => {
       expect(response.status).toBe(403);
       expect(response.body.code).toBe("AI_COACH_DISABLED");
       expect(storage.coaching.createCoachingMaterial).not.toHaveBeenCalled();
+      expect(sendJob).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 and queues nothing when the athlete has no room for it", async () => {
+      vi.mocked(storage.coaching.createCoachingMaterial).mockRejectedValue(
+        new AppError(ErrorCode.COACHING_MATERIAL_LIMIT, COACHING_MATERIAL_LIMIT_MESSAGE, 409),
+      );
+
+      const response = await request(app).post("/api/v1/coaching-materials").send(validBody);
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ code: "COACHING_MATERIAL_LIMIT", error: COACHING_MATERIAL_LIMIT_MESSAGE });
       expect(sendJob).not.toHaveBeenCalled();
     });
 
