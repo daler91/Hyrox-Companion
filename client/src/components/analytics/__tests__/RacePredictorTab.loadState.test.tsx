@@ -7,13 +7,16 @@ import type { RacePredictionView } from "@/lib/api";
 
 import { RacePredictorTab } from "../RacePredictorTab";
 
-const getRacePrediction = vi.hoisted(() => vi.fn());
+const { getRacePrediction, regenerateRacePrediction } = vi.hoisted(() => ({
+  getRacePrediction: vi.fn(),
+  regenerateRacePrediction: vi.fn(),
+}));
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
-    api: { ...actual.api, analytics: { ...actual.api.analytics, getRacePrediction } },
+    api: { ...actual.api, analytics: { ...actual.api.analytics, getRacePrediction, regenerateRacePrediction } },
   };
 });
 
@@ -51,7 +54,7 @@ function renderTab(client = new QueryClient({ defaultOptions: { queries: { retry
 
 /** Whether Retry, a regeneration that may spend AI budget, was ever sent. */
 function regenerated(): boolean {
-  return getRacePrediction.mock.calls.some(([options]) => options !== undefined);
+  return regenerateRacePrediction.mock.calls.length > 0;
 }
 
 // U5 (CODEBASE_ANALYSIS_2026-10-03): TanStack pauses rather than runs a fetch
@@ -94,11 +97,12 @@ describe("RacePredictorTab load states", () => {
     );
     expect(regenerated()).toBe(false);
 
-    getRacePrediction.mockResolvedValueOnce(PREDICTION);
+    regenerateRacePrediction.mockResolvedValueOnce(PREDICTION);
     await user.click(retry);
 
     expect(await screen.findByTestId("race-prediction-total")).toBeInTheDocument();
-    expect(getRacePrediction).toHaveBeenLastCalledWith({ refresh: true });
+    expect(regenerated()).toBe(true);
+    expect(getRacePrediction).toHaveBeenCalledTimes(1);
   });
 
   // Coming back to the tab retries the read by itself; Retry, which would
@@ -134,7 +138,7 @@ describe("RacePredictorTab load states", () => {
     renderTab();
 
     const retry = await screen.findByTestId("race-prediction-retry");
-    getRacePrediction.mockReturnValueOnce(
+    regenerateRacePrediction.mockReturnValueOnce(
       new Promise(() => {
         // never settles
       }),

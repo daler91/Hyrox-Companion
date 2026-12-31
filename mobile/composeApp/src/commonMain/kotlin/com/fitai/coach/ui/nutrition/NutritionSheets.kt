@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.fitai.coach.core.api.generated.GetNutritionSummaryResponse
 import com.fitai.coach.core.api.generated.NutritionFood
 import com.fitai.coach.core.data.Meal
+import com.fitai.coach.core.data.sharedByAnotherAthlete
 import com.fitai.coach.ui.components.ButtonVariant
 import com.fitai.coach.ui.components.FitaiBottomSheet
 import com.fitai.coach.ui.components.FitaiButton
@@ -89,7 +90,16 @@ private fun SearchResult(food: NutritionFood, onPick: (NutritionFood) -> Unit, m
                 style = FitaiTheme.typography.bodySm,
                 color = FitaiTheme.colors.textMuted,
             )
+            SharedFoodNote(food)
         }
+    }
+}
+
+/** Shown with a food someone else made, wherever an athlete can pick one (sharedFood.ts). */
+@Composable
+internal fun SharedFoodNote(food: NutritionFood) {
+    if (food.sharedByAnotherAthlete) {
+        Text("Shared by another athlete", style = FitaiTheme.typography.bodySm, color = FitaiTheme.colors.textMuted)
     }
 }
 
@@ -106,6 +116,7 @@ fun LogSheet(state: LogSheetState, favorite: Boolean, vm: NutritionViewModel, da
                 FavoriteStar(state.food.id, state.food.name, favorite, vm::toggleFavorite)
             }
             state.food.brand?.let { Text(it, style = FitaiTheme.typography.bodySm, color = FitaiTheme.colors.textMuted) }
+            if (state.editing == null) SharedFoodNote(state.food)
             FitaiTextField(
                 state.amount,
                 { amount -> vm.editLog { it.copy(amount = amount) } },

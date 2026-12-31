@@ -545,29 +545,34 @@ function registerRacePredictionPath(registry: OpenAPIRegistry, common: OpenApiCo
     Same<Omit<z.infer<typeof RacePredictionSchema>, "stale">, RacePredictionResponse>
   >;
 
+  const prediction = {
+    200: {
+      description: "The prediction",
+      content: { "application/json": { schema: RacePredictionSchema } },
+    },
+    ...common.authenticatedResponses(),
+  };
+
   registry.registerPath({
     method: "get",
     path: "/api/v1/race-prediction",
     tags: ["Analytics"],
     summary: "Get the predicted HYROX finish time",
     description:
-      "Returns the stored prediction at once (no AI spend). With `refresh=1`, or when none is stored, generates and stores a fresh one; AI is used only when the athlete has it on and budget allows, else a deterministic estimate is returned. Rate limited to 12 per window.",
+      "Returns the stored prediction at once (no AI spend). When none is stored yet, generates and stores the first one, as the POST does. Rate limited to 12 per window, shared with the POST.",
     security: common.security,
-    request: {
-      query: z.object({
-        refresh: z
-          .enum(["1"])
-          .optional()
-          .openapi({ description: "`1` regenerates; any other value is ignored" }),
-      }),
-    },
-    responses: {
-      200: {
-        description: "The prediction",
-        content: { "application/json": { schema: RacePredictionSchema } },
-      },
-      ...common.authenticatedResponses(),
-    },
+    responses: prediction,
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/race-prediction",
+    tags: ["Analytics"],
+    summary: "Regenerate the race prediction",
+    description:
+      "Generates a fresh prediction now and stores it in place of the last one; AI is used only when the athlete has it on and budget allows, else a deterministic estimate is returned. Can take tens of seconds. Rate limited to 12 per window, shared with the GET.",
+    security: common.security,
+    responses: prediction,
   });
 }
 

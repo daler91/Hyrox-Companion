@@ -83,20 +83,22 @@ describe("GET /api/v1/race-prediction (stored-first)", () => {
     expect(regenerateAndStoreRacePrediction).not.toHaveBeenCalled();
   });
 
-  it("regenerates and persists when ?refresh=1 (never reads the stored row)", async () => {
-    vi.mocked(regenerateAndStoreRacePrediction).mockResolvedValue({ // NOSONAR partial mock of the regeneration result
-      ...STORED_PAYLOAD,
-      totalFinishSeconds: 3900,
-      generatedAt: "2026-06-05T00:00:00.000Z",
+  it("never regenerates a stored prediction, whatever the query says", async () => {
+    // `?refresh=1` used to. An image in the coach's reply is enough to fire a
+    // GET, with no CSRF token and no tap, so nothing in one may spend AI budget
+    // or replace what is stored.
+    vi.mocked(storage.analyticsResults.get).mockResolvedValue({ // NOSONAR partial mock of the full AnalyticsResult row; only these fields are read here
+      payload: STORED_PAYLOAD,
+      generatedAt: new Date("2026-06-01T00:00:00.000Z"),
+      lastWorkoutDateAtGeneration: null,
+      entryCountAtGeneration: 0,
     } as never);
 
     const res = await request(app).get("/api/v1/race-prediction?refresh=1");
 
     expect(res.status).toBe(200);
-    expect(res.body.totalFinishSeconds).toBe(3900);
-    expect(res.body.stale).toBe(false);
-    expect(regenerateAndStoreRacePrediction).toHaveBeenCalledTimes(1);
-    expect(storage.analyticsResults.get).not.toHaveBeenCalled();
+    expect(res.body.totalFinishSeconds).toBe(4200);
+    expect(regenerateAndStoreRacePrediction).not.toHaveBeenCalled();
   });
 
   it("regenerates when no stored prediction exists yet", async () => {
@@ -113,5 +115,25 @@ describe("GET /api/v1/race-prediction (stored-first)", () => {
     expect(res.body.totalFinishSeconds).toBe(4100);
     expect(res.body.stale).toBe(false);
     expect(regenerateAndStoreRacePrediction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/v1/race-prediction (manual refresh)", () => {
+  it("regenerates and persists, never reading the stored row", async () => {
+    vi.clearAllMocks();
+    await resetRouteTestState();
+    vi.mocked(regenerateAndStoreRacePrediction).mockResolvedValue({ // NOSONAR partial mock of the regeneration result
+      ...STORED_PAYLOAD,
+      totalFinishSeconds: 3900,
+      generatedAt: "2026-06-05T00:00:00.000Z",
+    } as never);
+
+    const res = await request(createTestApp(analyticsRouter)).post("/api/v1/race-prediction").send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.totalFinishSeconds).toBe(3900);
+    expect(res.body.stale).toBe(false);
+    expect(regenerateAndStoreRacePrediction).toHaveBeenCalledTimes(1);
+    expect(storage.analyticsResults.get).not.toHaveBeenCalled();
   });
 });

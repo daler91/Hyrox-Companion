@@ -27,6 +27,16 @@ public data class CustomFoodDraft(
     val servingSizeG: Double?,
 )
 
+/**
+ * A custom food another athlete made and shared with everyone. Nobody checks
+ * those, so the name and numbers are only as good as whoever typed them.
+ *
+ * Told by the missing owner: the server blanks it on any food that isn't the
+ * reader's own, and a provider's food isn't `custom`.
+ */
+public val NutritionFood.sharedByAnotherAthlete: Boolean
+    get() = source == NutritionFood.Source.Custom && createdByUserId == null
+
 /** A named portion of a food: "1 slice", 35 g. */
 public data class Portion(val label: String, val grams: Double)
 

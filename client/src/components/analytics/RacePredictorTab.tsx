@@ -17,10 +17,9 @@ import {
   Timer,
   Trophy,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
 import { Link } from "wouter";
 
+import { AiMarkdown } from "@/components/AiMarkdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -376,7 +375,7 @@ export function RacePredictorTab() {
       {data.narrative && (
         <Card>
           <CardContent className="prose prose-sm dark:prose-invert max-w-none pt-6">
-            <ReactMarkdown rehypePlugins={[rehypeSanitize]}>{data.narrative}</ReactMarkdown>
+            <AiMarkdown content={data.narrative} />
           </CardContent>
         </Card>
       )}

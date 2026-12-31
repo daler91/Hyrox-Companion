@@ -20,6 +20,12 @@ and a production build was run to verify the service-worker and sourcemap change
   `AI_GLOBAL_DAILY_LIMIT_CENTS` is set, and the per-user check is still check-then-act
   with no atomic reservation (see below).
 
+(Updated 2026-12-31: a text call that is cut off, by a client hanging up mid-stream or by a
+server-side timeout, now records an estimate instead of nothing, and embeddings are priced
+at Google's published rate. The two points above still stand, and vision and embedding
+calls that time out are still not recorded. See
+[Cost controls](ai-and-rag.md#cost-controls).)
+
 (Corrected 2026-10-08: this header used to say every Medium finding was fixed, which the
 section below contradicted. A6, CODEBASE_ANALYSIS_2026-10-03.)
 

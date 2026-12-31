@@ -38,6 +38,8 @@ class NutritionUiTest {
             """"lunch":[],"dinner":[],"snack":[],"snack_pm":[],"pre_workout":[],"post_workout":[]}}"""
         val egg = """{"id":"f1","source":"usda","name":"Egg, scrambled","caloriesPer100g":150,"proteinPer100g":10,"carbPer100g":2,""" +
             """"fatPer100g":11,"isPublic":true,"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-11-01T00:00:00Z"}"""
+        val sharedSauce = """{"id":"f9","source":"custom","name":"House sauce","caloriesPer100g":90,"isPublic":true,""" +
+            """"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-11-01T00:00:00Z"}"""
         val parsed = """{"items":[{"name":"scrambled eggs","quantityG":120.4,"displayAmount":"2 scrambled eggs","mealType":"breakfast",""" +
             """"confidence":0.9,"foodId":"f1","food":$egg},{"name":"mystery sauce","quantityG":30,"displayAmount":"a splash of sauce",""" +
             """"confidence":0.3}],"warnings":["Portions are estimates."],"rawInput":"2 scrambled eggs and a splash of sauce"}"""
@@ -45,6 +47,7 @@ class NutritionUiTest {
             establishedAccount()
             on("GET", "/api/v1/nutrition/summary", summary)
             on("POST", "/api/v1/nutrition/parse/text", parsed)
+            on("GET", "/api/v1/nutrition/foods/search", """{"results":[$sharedSauce],"apiDegraded":false}""")
             on(
                 "PATCH",
                 "/api/v1/preferences",
@@ -75,6 +78,13 @@ class NutritionUiTest {
             onNodeWithText("Portions are estimates.").assertExists()
             onNodeWithText("No match — choose a food to log this.").assertExists()
             onNodeWithText("1 item needs a match and won't be logged.").assertExists()
+
+            // Looking for one by hand says which foods another athlete shared; left without a pick.
+            onNodeWithText("Find a match").performScrollTo().performClick()
+            onNode(hasSetTextAction() and hasContentDescription("Search foods")).performTextInput("sauce")
+            awaitNode(hasText("Shared by another athlete"))
+            onNode(hasText("House sauce")).assert(hasText("Shared by another athlete"))
+            onNodeWithText("Done").performScrollTo().performClick()
 
             onNodeWithText("Log 1 item").performScrollTo().performClick()
             waitUntil(timeoutMillis = 10_000) { api.sent("POST", "/api/v1/nutrition/logs/batch").isNotEmpty() }
@@ -256,6 +266,63 @@ class NutritionUiTest {
             waitUntil(timeoutMillis = 10_000) { api.sent("DELETE", "/api/v1/nutrition/foods/f1/servings/s1").isNotEmpty() }
             // Back to grams, carrying the 35 g.
             onNode(hasSetTextAction() and hasContentDescription("Amount")).assert(hasText("35"))
+        }
+    }
+
+    /** Search answers USDA's food, then one another athlete shared. Neither names an owner. */
+    private fun sharedFoodApi(): FakeApi {
+        fun food(id: String, source: String, name: String) =
+            """{"id":"$id","source":"$source","name":"$name","caloriesPer100g":130,"createdByUserId":null,"isPublic":true,""" +
+                """"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-11-01T00:00:00Z"}"""
+        val shared = food("f2", "custom", "White rice")
+        val results = """{"results":[${food("f1", "usda", "Rice, white, cooked")},$shared],"apiDegraded":false}"""
+        return FakeApi().apply {
+            establishedAccount()
+            on("GET", "/api/v1/nutrition/summary", daySummary(FakeApi.today))
+            on("GET", "/api/v1/nutrition/foods/search", results)
+            on("GET", "/api/v1/nutrition/foods/f2", """{"food":$shared,"servings":[]}""")
+        }
+    }
+
+    @Test
+    fun aFoodAnotherAthleteSharedSaysSoInTheSearchAndOnTheLogSheet() {
+        appTest(FakeAuth(AuthState.SignedIn("u1")), sharedFoodApi()) { app ->
+            awaitNode(screenTitle("Training"))
+            app.get<DeepLinks>().open(DeepLink.Nutrition())
+            awaitNode(hasText("Set targets"))
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log food"))
+            onNodeWithText("Log food").performClick()
+            awaitNode(hasText("Search foods"))
+            onNodeWithText("Search foods").performClick()
+            awaitNode(hasSetTextAction() and hasContentDescription("Search foods"))
+            onNode(hasSetTextAction() and hasContentDescription("Search foods")).performTextInput("rice")
+
+            awaitNode(hasText("Shared by another athlete"))
+            onNode(hasText("White rice")).assert(hasText("Shared by another athlete"))
+            // Only that row: USDA's food has no owner either.
+            onNode(hasText("Rice, white, cooked")).assert(!hasText("Shared by another athlete"))
+            onNodeWithText("White rice").performClick()
+            awaitNode(hasText("Add portion"))
+            onNodeWithText("Shared by another athlete").assertExists()
+        }
+    }
+
+    @Test
+    fun aFoodAnotherAthleteSharedSaysSoAmongRecipeIngredients() {
+        appTest(FakeAuth(AuthState.SignedIn("u1")), sharedFoodApi()) { app ->
+            awaitNode(screenTitle("Training"))
+            app.get<DeepLinks>().open(DeepLink.Nutrition())
+            awaitNode(hasText("Set targets"))
+            onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Log food"))
+            onNodeWithText("Log food").performClick()
+            awaitNode(hasText("Recipe"))
+            onNodeWithText("Recipe").performClick()
+            awaitNode(hasText("New recipe"))
+            onNode(hasSetTextAction() and hasContentDescription("Add an ingredient")).performTextInput("rice")
+
+            awaitNode(hasText("Shared by another athlete"))
+            onNode(hasText("White rice")).assert(hasText("Shared by another athlete"))
+            onNode(hasText("Rice, white, cooked")).assert(!hasText("Shared by another athlete"))
         }
     }
 

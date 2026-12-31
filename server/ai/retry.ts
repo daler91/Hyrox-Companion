@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { AI_CALL_TIMEOUT_MS, AI_REQUEST_TIMEOUT_MS } from "../constants";
 import { logger } from "../logger";
 import { type AiCircuitBreaker, CircuitBreakerOpenError } from "./circuitBreaker";
+import { AiCallTimeoutError } from "./errors";
 
 // Provider-neutral retry and timeout core shared by every text AI provider
 // (A2). Keep this module free of provider SDK imports so a policy change here
@@ -22,7 +23,7 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label: string, o
       // data, so the DevSkim untrusted-delay review does not apply here.
       timerId = setTimeout(() => { // DevSkim: ignore DS172411
         onTimeout?.();
-        reject(new Error(`AI call timed out after ${ms}ms (${label})`));
+        reject(new AiCallTimeoutError(ms, label));
       }, ms);
     }),
   ]);

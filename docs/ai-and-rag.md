@@ -385,7 +385,7 @@ For a sequence diagram of the full upload → chunk → embed → persist path, 
 
 **File:** `server/services/ragService.ts`
 
-1. **Input:** User uploads a coaching material (text content up to 1.5M characters).
+1. **Input:** User uploads a coaching material (text content up to 1.5M characters; at most 50 materials and 5M characters per athlete, see `shared/coachingMaterials.ts`).
 2. **Chunking:** `chunkText(text)` splits content into overlapping chunks:
    - **Chunk size:** Configurable via `RAG_CHUNK_SIZE` (default 600 chars).
    - **Overlap:** Configurable via `RAG_CHUNK_OVERLAP` (default 100 chars).
@@ -401,7 +401,7 @@ Embedding is triggered asynchronously via pg-boss queue (`embed-coaching-materia
 - A coaching material is created
 - A coaching material's content or title is updated
 
-The worker (`processEmbedCoachingMaterialJob()` in `server/queue.ts`) skips the job when the material has since been deleted or the athlete has turned AI processing off.
+The worker (`processEmbedCoachingMaterialJob()` in `server/queue.ts`) skips the job when the material has since been deleted, the athlete has turned AI processing off, or the [AI budget](#cost-controls) has run out. The upload route checks the budget too, but nothing is billed until a job runs, so a burst of uploads would all pass there. A skipped material stays un-embedded until it is edited or re-embedded from Settings.
 
 ### Retrieval
 
@@ -955,10 +955,16 @@ assumes every athlete maxes out their $2, which none will.
   check that the sum of them exceeds. The per-route rate limits bound that
   overshoot. Closing it entirely needs a reservation written before the call and
   reconciled after, which is a change to the provider layer.
-- Spend is under-counted in two known cases: a streamed response aborted before
-  the provider emitted a usage chunk, and a server-side timeout after the
-  provider has already billed. Embeddings are billed at a flat 150-token
-  estimate.
+- A text call that is **cut off** is still recorded. OpenAI-compatible providers
+  report a stream's usage only in its last chunk, so a client that hung up early
+  used to leave no row at all, and neither did a server-side timeout. Both now
+  record an estimate from the size of what was sent and received
+  (`server/ai/providers/usageEstimate.ts`), and a reply that finishes without
+  reporting usage is estimated the same way. An estimate can't see reasoning
+  tokens. A call the provider refused, or that never left the server, records
+  nothing.
+- Vision and embedding calls that time out are still not recorded. Embeddings are
+  billed at a flat 150-token estimate.
 - Gemini reports thinking apart from the answer (`thoughtsTokenCount`) and bills
   it at the output rate, so `usageFromGeminiResponse` folds it into
   `output_tokens` for every Gemini call, text, stream and vision alike

@@ -76,6 +76,7 @@ before changing anything in this module.
 | **Numbers never come from AI.** | Trust. The model estimates portion size and writes prose; it never originates a calorie or macro. | `BRD §7`, enforced by routing all macros through `foods` rows |
 | **`logDate` is the user's *local* calendar day**, derived server-side from `users.user_timezone`. | A meal logged at 11pm in UTC+10 must land on the right day's totals. The client sends an instant (`loggedAt`); the server computes the date. The page dates entries in the device's timezone as of page load (an open tab keeps it across an OS timezone change), so before a log write the client brings a stale stored timezone up to that zone (`pageTimezone`); if that save fails, the write waits behind a "Log anyway" toast naming the timezone in force (CL65). | `server/routes/nutrition/nutritionLogs.routes.ts` (every log write, via `getUserTimezone` in `shared.ts`); `shared/schema/nutrition.ts`; `useLogTimezoneSync` (client) |
 | **The food cache is shared and non-per-user.** A USDA food is cached once and reused by everyone. | Avoids N copies of "banana"; keeps the DB small and search fast. | Every row whose `source` is not `custom` is shared; visibility predicate `visibleTo(userId)` in `server/storage/nutritionShared.ts` (the athlete's own row, a non-custom source, or `is_public`). A NULL `createdByUserId` grants nothing: the owner FK is set null on account deletion. |
+| **Another athlete's food is never picked for you.** A shared custom food can be found by name and chosen, labelled as shared; the meal parser and search's Enter key pass over it. | Nobody checks a shared food's name or numbers, and anyone can share one under a common name. | `matchableFor(userId)` in `server/storage/nutritionShared.ts` (`visibleTo` without others' custom foods), used by `matchLocalFood`; `isSharedByAnotherAthlete` in `client/src/pages/nutrition/sharedFood.ts` |
 | **Custom foods are private by default**; the owner can share one with everyone (`foods.is_public`, set through `PATCH /foods/:id`). Visibility is checked on every food resolution. | No cross-user leakage of a user's own foods/recipes. | `NutritionStorage.getVisibleFoodById` etc.; `redactFoodOwner` (`server/routes/nutrition/shared.ts`) nulls `createdByUserId` for everyone but the owner in every response that carries a whole food row: search, recent, food detail, favourites, and the matched `food` on `/parse/text` and `/parse/photo` items |
 | **Logged history is immutable-by-reference.** A food referenced by a log entry can't be deleted (`onDelete: restrict`). | Historical entries must never lose their nutrition source. | FK constraints on `food_log_entries.foodId`, `recipe_ingredients.foodId`, `recipes.foodId` |
 | **External APIs degrade gracefully.** A provider that is down or unkeyed simply drops out of the merge; only when none of Edamam, USDA and Open Food Facts reaches its API does search return cached-only results with `apiDegraded: true`. One 9 s deadline (`PROVIDER_DEADLINE_MS`) covers a request's provider calls, retries included, and search's semantic fallback after them: a provider still running at it counts as down, search answers with its keyword results, and food detail opens with what is cached. | The app stays usable offline of third parties, and a hanging provider can't outlast the client's 15 s timeout. | `foodSearch.ts`, `foodDetail.ts`, `startProviderDeadline` in `utils.ts`; surfaced in `FoodSearch.tsx` |
@@ -178,7 +179,7 @@ Everything the food database doesn't already have.
   protected), and so does deleting a recipe's backing food here: the recipe delete
   decides its fate (C39). A new custom food is private; the edit form's **Share
   publicly** switch (`isPublic` on `PATCH /foods/:id`) makes it visible to every
-  athlete's search. Once another athlete has logged it or put it in a recipe, its
+  athlete's search, where it reads "Shared by another athlete". Once another athlete has logged it or put it in a recipe, its
   name, brand and macros are frozen (`409`; serving size and sharing can still
   change), and that holds after sharing is switched back off (D18,
   `assertLoggedHistoryKept`). A recipe's backing food is not editable or shareable
@@ -360,9 +361,10 @@ The fastest way to log without searching.
 
 - **Describe a meal** (`POST /parse/text`, FR-4.1) — free text → Gemini fast model
   → a structured list of `{name, quantityG, displayAmount, mealType, confidence}`
-  items. The server resolves each name against the **local cache only** and
-  attaches a scaled nutrition preview; unresolved names come back with
-  `foodId: null` for the user to match.
+  items. The server resolves each name against the **local cache only**, leaving
+  out custom foods other athletes shared (`matchLocalFood`), and attaches a scaled
+  nutrition preview; unresolved names come back with `foodId: null` for the user
+  to match.
 - **Snap a meal** (`POST /parse/photo`, FR-4.1) — a meal/menu/label photo → Gemini
   vision model → the same item contract (10 MB body limit).
 - **Review & confirm** — `ParsedMealReviewSheet` lets the athlete adjust quantity,
@@ -575,7 +577,7 @@ visit (the workout sheet's "Log recovery meal" passes `post_workout`).
 |-----------|------|
 | `DailyTotalsHeader` | Running calorie/macro totals + progress vs. targets. |
 | `EnergyBalanceCard` | The day's energy in vs. out from the summary's `energy`; renders nothing when the profile can't support a BMR. |
-| `FoodSearch` | Debounced (300 ms, 2+ char) search with a degraded-API banner; opens `LogFoodDialog`. Enter picks the top hit only from results for the text as typed: mid-debounce it runs the search at once and picks when that answer lands. |
+| `FoodSearch` | Debounced (300 ms, 2+ char) search with a degraded-API banner; opens `LogFoodDialog`. Enter picks the top hit only from results for the text as typed: mid-debounce it runs the search at once and picks when that answer lands. A food another athlete shared says so, and Enter skips it: it takes a tap on its row. |
 | `QuickAddBar` | Horizontally scrollable favourite and recent chips. A favourite logs in one tap at the portion and meal it was last logged in, with an Undo toast (`useQuickLog`); a recent chip, or a favourite never logged, opens `LogFoodDialog`. |
 | `LogFoodDialog` | Create or edit an entry: quantity + unit (named servings, with add/remove of a personal portion) + meal, with a live nutrition preview. When editing, the "effect on today's goals" swaps the entry's saved serving for the new one, and an untouched amount is not re-sent, so the stored grams survive a meal-only edit. |
 | `MealSection` | One meal's target header (logged / target kcal, per-macro bars, rationale) and its entries with favourite, "log again today", edit and delete. An empty meal offers "Copy yesterday's"; a meal with two or more entries offers "Save as recipe", which opens `RecipeBuilderDialog` prefilled with them. |

@@ -26,6 +26,7 @@ import {
   getVisibleFoodsByIds,
   listCustomFoods,
   listPrivateCustomFoodIds,
+  matchLocalFood,
   searchLocalFoods,
   updateCustomFood,
   upsertFoods,
@@ -64,6 +65,7 @@ export {
   buildLastPortionsQuery,
   buildVariantMatch,
   type LocalFood,
+  matchableFor,
   retryOnceOnUniqueViolation,
   TRGM_SIMILARITY_THRESHOLD,
   visibleTo,
@@ -71,6 +73,7 @@ export {
 
 export class NutritionStorage {
   readonly searchLocalFoods = searchLocalFoods;
+  readonly matchLocalFood = matchLocalFood;
   readonly upsertFoods = upsertFoods;
   readonly getVisibleFoodById = getVisibleFoodById;
   readonly getFoodBySourceId = getFoodBySourceId;

@@ -17,6 +17,7 @@ vi.mock("./emailScheduler", () => ({ processMissedWorkoutReminder: vi.fn(), proc
 vi.mock("./services/coachService", () => ({ triggerAutoCoach: vi.fn() }));
 vi.mock("./services/planGenerationService", () => ({ executePlanGeneration: vi.fn() }));
 vi.mock("./services/ragService", () => ({ embedCoachingMaterial: vi.fn() }));
+vi.mock("./services/aiUsageService", () => ({ checkAiBudget: vi.fn() }));
 vi.mock("./db", () => ({ pool: { query: vi.fn().mockResolvedValue({ rowCount: 0 }) } }));
 vi.mock("./services/trainingContextCache", () => ({ invalidateTrainingContext: vi.fn() }));
 vi.mock("./services/recomputeAnalyticsDispatch", () => ({ dispatchRecomputeAnalytics: vi.fn() }));
@@ -38,6 +39,7 @@ import {
   withTrace,
 } from "./queue";
 import { runWithRequestContext } from "./requestContext";
+import { type BudgetCheck, checkAiBudget } from "./services/aiUsageService";
 import { executePlanGeneration } from "./services/planGenerationService";
 import { embedCoachingMaterial } from "./services/ragService";
 import { dispatchRecomputeAnalytics } from "./services/recomputeAnalyticsDispatch";
@@ -286,11 +288,18 @@ describe("processEmbedCoachingMaterialJob (P14)", () => {
   const material = { id: "mat-1", userId: "user-1", title: "Guide", content: "Text", type: "document" };
   const getUser = vi.fn();
   const getCoachingMaterial = vi.fn();
+  const budget = (allowed: boolean): BudgetCheck => ({
+    allowed,
+    currentCostCents: allowed ? 0 : 200,
+    limitCents: 200,
+    warning: !allowed,
+  });
 
   beforeEach(() => {
     getUser.mockReset().mockResolvedValue({ id: "user-1", aiCoachEnabled: true });
     getCoachingMaterial.mockReset().mockResolvedValue(material);
     vi.mocked(embedCoachingMaterial).mockReset();
+    vi.mocked(checkAiBudget).mockReset().mockResolvedValue(budget(true));
     Object.assign(storage, { users: { getUser }, coaching: { getCoachingMaterial } });
   });
 
@@ -306,6 +315,25 @@ describe("processEmbedCoachingMaterialJob (P14)", () => {
     getUser.mockResolvedValue({ id: "user-1", aiCoachEnabled: false });
 
     await expect(processEmbedCoachingMaterialJob(job)).resolves.toBeUndefined();
+
+    expect(embedCoachingMaterial).not.toHaveBeenCalled();
+  });
+
+  it("skips, without failing the job, once the athlete is over their AI budget", async () => {
+    // Every upload in a burst passes the route's check: nothing is billed until
+    // its job runs. One account could hold the only embedding worker that way.
+    vi.mocked(checkAiBudget).mockResolvedValue(budget(false));
+
+    await expect(processEmbedCoachingMaterialJob(job)).resolves.toBeUndefined();
+
+    expect(checkAiBudget).toHaveBeenCalledWith("user-1");
+    expect(embedCoachingMaterial).not.toHaveBeenCalled();
+  });
+
+  it("fails the job, for a retry, when the budget can't be read", async () => {
+    vi.mocked(checkAiBudget).mockRejectedValue(new Error("db down"));
+
+    await expect(processEmbedCoachingMaterialJob(job)).rejects.toThrow("db down");
 
     expect(embedCoachingMaterial).not.toHaveBeenCalled();
   });

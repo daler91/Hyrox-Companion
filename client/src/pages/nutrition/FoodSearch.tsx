@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useSearchFoods } from "@/hooks/useNutrition";
 
 import { FavoriteStarButton } from "./FavoriteStarButton";
+import { isSharedByAnotherAthlete, SHARED_FOOD_LABEL } from "./sharedFood";
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -31,7 +32,11 @@ export function FoodSearch({ onSelect }: { readonly onSelect: (food: Food) => vo
   // top hit, which the recipe builder appends with no confirmation step.
   // CL62 (CODEBASE_ANALYSIS_2026-10-03)
   const resultsAreCurrent = data !== undefined && !isPlaceholderData && debounced === term;
-  const topResult = resultsAreCurrent ? results.at(0) : undefined;
+  // Never another athlete's shared food: a queued Enter picks before the list
+  // has even been seen, and anyone can share a food under a common name.
+  const topResult = resultsAreCurrent
+    ? results.find((food) => !isSharedByAnotherAthlete(food))
+    : undefined;
 
   useEffect(() => {
     if (!enterQueued.current) return;
@@ -49,9 +54,10 @@ export function FoodSearch({ onSelect }: { readonly onSelect: (food: Food) => vo
     enterQueued.current = false;
   };
 
-  // Keyboard fast-path: Enter picks the top result (the same one a tap on the
-  // first row would), but only from results for the text as typed. Mid-debounce
-  // it runs the search now and picks once that answer is in.
+  // Keyboard fast-path: Enter picks the top result, skipping foods other
+  // athletes shared (those take a tap on their labelled row), but only from
+  // results for the text as typed. Mid-debounce it runs the search now and
+  // picks once that answer is in.
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter") return;
     if (topResult) {
@@ -124,6 +130,11 @@ export function FoodSearch({ onSelect }: { readonly onSelect: (food: Food) => vo
                   <span className="block truncate font-medium">{food.name}</span>
                   {food.brand && (
                     <span className="block truncate text-xs text-muted-foreground">{food.brand}</span>
+                  )}
+                  {/* On its own line, never truncated: a long name or brand
+                      can't push it out of sight. */}
+                  {isSharedByAnotherAthlete(food) && (
+                    <span className="block text-xs text-muted-foreground">{SHARED_FOOD_LABEL}</span>
                   )}
                 </span>
                 <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">

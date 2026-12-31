@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
 import { foods, foodServings } from "@shared/schema";
-import { asc, eq, inArray, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { asc, eq, inArray, like, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "../../db";
 import { storage } from "../index";
@@ -51,6 +51,61 @@ describe("NutritionStorage (real Postgres)", () => {
       expect(await storage.nutrition.getVisibleFoodById(ALICE, orphanedPublic.id)).toMatchObject({ id: orphanedPublic.id });
       // The round-1 GDPR leak: a NULL owner must never read as "shared".
       expect(await storage.nutrition.getVisibleFoodById(ALICE, orphanedPrivate.id)).toBeUndefined();
+    });
+  });
+
+  describe("matches the app makes for the athlete (matchLocalFood)", () => {
+    // The search's fuzzy arm needs it. A migration creates it, and a database
+    // built with `drizzle-kit push`, as CI's is, never runs one.
+    beforeAll(async () => {
+      await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+    });
+
+    /** A provider's food, as a search caches it. Removed by hand: the reset keeps provider rows. */
+    async function cacheProviderFood(name: string) {
+      const [food] = await storage.nutrition.upsertFoods([
+        {
+          source: "usda",
+          sourceId: `match-test-${name}`,
+          name,
+          brand: null,
+          servingSizeG: null,
+          caloriesPer100g: 130,
+          proteinPer100g: 2.7,
+          carbPer100g: 28,
+          fatPer100g: 0.3,
+          fiberPer100g: 0.4,
+          micros: null,
+        },
+      ]);
+      return food;
+    }
+
+    afterEach(async () => {
+      await db.delete(foods).where(like(foods.sourceId, "match-test-%"));
+    });
+
+    it("never lands on a food another athlete shared, however well its name fits", async () => {
+      const cached = await cacheProviderFood("Zanzibar rice, cooked");
+      const planted = await seedCustomFood(BOB, "Zanzibar rice", { isPublic: true, carbPer100g: 3 });
+
+      expect(await storage.nutrition.matchLocalFood("zanzibar rice", ALICE)).toMatchObject({ id: cached.id });
+      // Alice can still find it and pick it herself.
+      const found = await storage.nutrition.searchLocalFoods("zanzibar rice", ALICE);
+      expect(found.map((food) => food.id)).toContain(planted.id);
+    });
+
+    it("leaves the item unmatched when only another athlete's food fits", async () => {
+      await seedCustomFood(BOB, "Zanzibar rice", { isPublic: true });
+
+      expect(await storage.nutrition.matchLocalFood("zanzibar rice", ALICE)).toBeUndefined();
+    });
+
+    it("still matches the athlete's own food, shared or not", async () => {
+      await cacheProviderFood("Zanzibar rice, cooked");
+      const own = await seedCustomFood(ALICE, "Zanzibar rice", { isPublic: true });
+
+      expect(await storage.nutrition.matchLocalFood("zanzibar rice", ALICE)).toMatchObject({ id: own.id });
     });
   });
 

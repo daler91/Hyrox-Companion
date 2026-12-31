@@ -97,6 +97,18 @@ describe('ChatMessage', () => {
       expect(container.innerHTML).not.toMatch(/href=["']?javascript:/i);
     });
 
+    it('shows the description of an image instead of loading it', async () => {
+      const { container } = render(
+        <ChatMessage
+          role="assistant"
+          content="Here you go: ![your pacing chart](/api/v1/race-prediction)"
+        />,
+      );
+      await markdownRendered();
+      expect(container.querySelector('img')).toBeNull();
+      expect(container).toHaveTextContent('Here you go: your pacing chart');
+    });
+
     it('strips inline event handlers from raw HTML in markdown', async () => {
       const { container } = render(
         <ChatMessage

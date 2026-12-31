@@ -19,6 +19,7 @@ import { env } from "./env";
 import { logger } from "./logger";
 import { getEmbedJobIdentifiers, getUserIdFromJob } from "./queue.utils";
 import { getRequestContext, runWithRequestContext } from "./requestContext";
+import { checkAiBudget } from "./services/aiUsageService";
 import { triggerAutoCoach } from "./services/coachService";
 import { executePlanGeneration } from "./services/planGenerationService";
 import { embedCoachingMaterial } from "./services/ragService";
@@ -443,6 +444,16 @@ export async function processEmbedCoachingMaterialJob(job: Job): Promise<void> {
       // jobId is a UUID and materialId an opaque id; no material content.
       // bearer:disable javascript_lang_logger_leak
       logger.info({ jobId: job.id, materialId }, "[pg-boss] AI processing is off for this athlete, skipping embed job");
+      return;
+    }
+    // The route checked the budget too, but before any of the jobs queued since
+    // had run and been billed, so a burst of uploads or edits all passed it.
+    // One embedding job runs at a time for everyone; past the budget, an
+    // athlete's give up their turn. Settings can embed the material later.
+    if (!(await checkAiBudget(userId)).allowed) {
+      // jobId is a UUID and materialId an opaque id; no material content.
+      // bearer:disable javascript_lang_logger_leak
+      logger.warn({ jobId: job.id, materialId }, "[pg-boss] AI budget reached, skipping embed job");
       return;
     }
     await runWithTimeout("embed-coaching-material", () => embedCoachingMaterial(material));

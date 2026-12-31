@@ -123,12 +123,14 @@ private fun IngredientSearch(search: SearchState, vm: MyFoodsViewModel) {
     }
     search.results.take(SHOWN_RESULTS).forEach { food ->
         TextButton(onClick = { vm.addIngredient(food) }, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                listOfNotNull(food.name, food.brand).joinToString(" · "),
-                style = FitaiTheme.typography.body,
-                color = FitaiTheme.colors.text,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    listOfNotNull(food.name, food.brand).joinToString(" · "),
+                    style = FitaiTheme.typography.body,
+                    color = FitaiTheme.colors.text,
+                )
+                SharedFoodNote(food)
+            }
         }
     }
 }

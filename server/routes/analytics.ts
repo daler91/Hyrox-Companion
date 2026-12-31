@@ -196,22 +196,29 @@ router.get("/api/v1/exercise-analytics", isAuthenticated, rateLimiter("analytics
 //
 // Stored-first: returns the LAST persisted prediction instantly (no AI spend)
 // so the tab paints on open without a spinner, flagging `stale` when a workout
-// was logged after it was generated. `?refresh=1` (manual refresh button) — or
-// the absence of any stored row — regenerates and persists a fresh prediction.
+// was logged after it was generated. Only an athlete who has none yet gets one
+// generated here.
 router.get("/api/v1/race-prediction", isAuthenticated, rateLimiter("race-prediction", 12), asyncHandler(async (req: ExpressRequest, res: Response) => {
-    const userId = getUserId(req);
-    const refresh = req.query.refresh === "1";
-    if (!refresh) {
-      // Training logs only for the anchor, as the prediction reads (PF10).
-      const stored = await readStoredAnalysis<RacePredictionResponse>(userId, "race_prediction", getTrainingAnchor);
-      if (stored) {
-        res.json(stored);
-        return;
-      }
+    // Training logs only for the anchor, as the prediction reads (PF10).
+    const stored = await readStoredAnalysis<RacePredictionResponse>(getUserId(req), "race_prediction", getTrainingAnchor);
+    if (stored) {
+      res.json(stored);
+      return;
     }
-    const prediction = await regenerateAndStoreRacePrediction(userId, reqLogger(req));
-    res.json({ ...prediction, stale: false });
+    await sendFreshRacePrediction(req, res);
   }));
+
+// The manual refresh. A POST, not a query flag on the GET: a GET carries no
+// CSRF check and is fired by anything that loads a URL, an image in the
+// coach's own reply included, and this spends AI budget and replaces the
+// stored prediction. Shares the GET's rate-limit bucket.
+protectedPost(router, "/api/v1/race-prediction", { limiter: rateLimiter("race-prediction", 12) }, sendFreshRacePrediction);
+
+async function sendFreshRacePrediction(req: ExpressRequest, res: Response): Promise<void> {
+  const prediction = await regenerateAndStoreRacePrediction(getUserId(req), reqLogger(req));
+  // Generated against the current latest workout, so never stale.
+  res.json({ ...prediction, stale: false });
+}
 
 // Workout-logs cache — same coalescing pattern as above, namespaced with a
 // `wl-` prefix so the shared `createCoalescedCache` helper can stay generic.

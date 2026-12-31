@@ -146,6 +146,18 @@ describe("LogFoodDialog", () => {
     );
   });
 
+  it.each([
+    ["another athlete shared", { source: "custom", createdByUserId: null, isPublic: true }, true],
+    ["the athlete made", { source: "custom", createdByUserId: "u1", isPublic: true }, false],
+    ["a provider supplied", {}, false],
+  ] as const)("says whose it is only for a food %s", (_whose, overrides, labelled) => {
+    renderWithClient(
+      <LogFoodDialog state={{ mode: "create", food: makeFood(overrides) }} date="2026-06-07" onClose={vi.fn()} />,
+    );
+
+    expect(screen.queryAllByText("Shared by another athlete")).toHaveLength(labelled ? 1 : 0);
+  });
+
   it("adds a custom portion and logs in that portion", async () => {
     vi.mocked(api.nutrition.addServing).mockResolvedValue(SLICE);
     const user = userEvent.setup();

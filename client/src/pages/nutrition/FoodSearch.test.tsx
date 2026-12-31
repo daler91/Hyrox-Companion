@@ -1,3 +1,4 @@
+import type { Food } from "@shared/schema";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -141,6 +142,56 @@ describe("FoodSearch", () => {
 
       expect(onSelect).not.toHaveBeenCalled();
       expect(api.nutrition.search).not.toHaveBeenCalled();
+    });
+  });
+
+  // Anyone can share a food under any name with any numbers, so one has to look
+  // different from a provider's, and take a deliberate tap.
+  describe("a food another athlete shared", () => {
+    const THEIRS = makeFood({ id: "theirs", name: "Banana", brand: "Acme", source: "custom", isPublic: true });
+    const MINE = makeFood({ id: "mine", name: "Banana bread", source: "custom", createdByUserId: "me" });
+    const LABEL = "Shared by another athlete";
+
+    async function searchFor(results: Food[], typed = "ban") {
+      vi.mocked(api.nutrition.search).mockResolvedValue({ results, apiDegraded: false });
+      const onSelect = vi.fn();
+      const user = userEvent.setup();
+      renderWithClient(<FoodSearch onSelect={onSelect} />);
+      await user.type(screen.getByTestId("input-food-search"), typed);
+      await screen.findByTestId(`result-food-${results[0].id}`);
+      return { onSelect, user };
+    }
+
+    it("is labelled, unlike a provider's food or the athlete's own", async () => {
+      await searchFor([THEIRS, BANANA, MINE]);
+
+      expect(screen.getByTestId("result-food-theirs")).toHaveTextContent(LABEL);
+      expect(screen.getByTestId("result-food-f1")).not.toHaveTextContent(LABEL);
+      expect(screen.getByTestId("result-food-mine")).not.toHaveTextContent(LABEL);
+    });
+
+    it("is passed over by Enter, which takes the next result instead", async () => {
+      const { onSelect, user } = await searchFor([THEIRS, BANANA]);
+
+      await user.type(screen.getByTestId("input-food-search"), "{Enter}");
+
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "f1" }));
+    });
+
+    it("is never picked by an Enter pressed before the results were in", async () => {
+      const { onSelect } = await searchFor([THEIRS], "ban{Enter}");
+
+      expect(screen.getByTestId("result-food-theirs")).toBeInTheDocument();
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("can still be picked with a tap", async () => {
+      const { onSelect, user } = await searchFor([THEIRS]);
+
+      await user.click(screen.getByTestId("result-food-theirs"));
+
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "theirs" }));
     });
   });
 

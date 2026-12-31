@@ -704,6 +704,8 @@ Reference documents uploaded by users that feed the RAG pipeline.
 **Indexes:**
 - `idx_coaching_materials_user_id` on (`user_id`)
 
+An athlete may keep 50 materials with 5,000,000 characters between them, enforced on write with a 409 (`COACHING_MATERIAL_LIMIT`) under a per-athlete advisory transaction lock. Only growth is refused, so an athlete already over a cap can still shorten, rename or delete what they have.
+
 ---
 
 ### document_chunks

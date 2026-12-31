@@ -326,7 +326,7 @@ Workout detail surfaces live in their own top-level directory so Timeline, Log W
 
 ### `chat/` -- Chat Markdown
 
-- `ChatMarkdown` -- A coach reply rendered with `react-markdown`, `remark-gfm` (tables, strikethrough, task lists; a wide table scrolls inside its bubble) and `rehype-sanitize` (AI output is untrusted). It is its own module so `ChatMessage` can load it lazily, falling back to plain text if the chunk fails to load, which keeps those three libraries out of the Timeline chunk.
+- `ChatMarkdown` -- A coach reply in `AiMarkdown` with `remark-gfm` (tables, strikethrough, task lists; a wide table scrolls inside its bubble). It is its own module so `ChatMessage` can load it lazily, falling back to plain text if the chunk fails to load, which keeps those three libraries out of the Timeline chunk.
 
 ### `session-grades/` -- Session Grade Chip
 
@@ -381,6 +381,7 @@ Editing surfaces for structured workout formats (EMOM, AMRAP, rounds, intervals)
 - `FeatureErrorBoundaryWrapper` -- Per-feature Sentry error boundary.
 - `FeatureErrorBoundary` -- Feature-scoped error fallback UI.
 - `LoadErrorCard` -- What a page shows when its data request failed, with a retry, in place of the empty or first-run state.
+- `AiMarkdown` -- Text the AI wrote, rendered as Markdown on every surface that shows any: chat replies, Coach Insights, the race predictor's narrative, the Overview chart readings and nutrition insights. AI output is untrusted, so `rehype-sanitize` strips scripts, event handlers and `javascript:`/`data:` URLs, and an image shows as its description, because the browser would request its address as soon as the text appeared. ESLint refuses `react-markdown` anywhere else.
 - `ChatMessage` -- Chat bubble rendering.
 - `ChatInput` -- Chat text input.
 - `ExerciseSelector` -- Exercise picker.

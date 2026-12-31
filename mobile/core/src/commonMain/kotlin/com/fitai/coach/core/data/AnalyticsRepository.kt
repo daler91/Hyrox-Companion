@@ -9,7 +9,6 @@ import com.fitai.coach.core.api.generated.GetNutritionBlockQuery
 import com.fitai.coach.core.api.generated.GetNutritionBlockResponse
 import com.fitai.coach.core.api.generated.GetOverviewAnalysisQuery
 import com.fitai.coach.core.api.generated.GetPersonalRecordsQuery
-import com.fitai.coach.core.api.generated.GetRacePredictionQuery
 import com.fitai.coach.core.api.generated.GetSessionGradesQuery
 import com.fitai.coach.core.api.generated.GetTrainingOverviewQuery
 import com.fitai.coach.core.api.generated.OverviewAnalysis
@@ -86,8 +85,8 @@ public class AnalyticsRepository(private val api: ApiClient, private val cache: 
      * @throws com.fitai.coach.core.api.ApiException on an error response.
      */
     public suspend fun refreshRacePrediction(regenerate: Boolean = false) {
-        val query = GetRacePredictionQuery(refresh = "1".takeIf { regenerate }).toQueryParameters()
-        cache.put(RACE_PREDICTION, RacePrediction.serializer(), api.call(ApiEndpoints.GetRacePrediction, query = query))
+        val endpoint = if (regenerate) ApiEndpoints.PostRacePrediction else ApiEndpoints.GetRacePrediction
+        cache.put(RACE_PREDICTION, RacePrediction.serializer(), api.call(endpoint))
     }
 
     /**
