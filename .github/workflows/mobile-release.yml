@@ -1,7 +1,7 @@
 name: Mobile Release
 
-# Builds the Android App Bundle for a mobile-v<major>.<minor>.<patch> tag and
-# uploads it to Play's internal track (Gradle Play Publisher, configured in
+# Builds the Android App Bundle for a mobile-v<major>.<minor>.<patch> tag on main
+# and uploads it to Play's internal track (Gradle Play Publisher, configured in
 # mobile/androidApp/build.gradle.kts). Promotion to the closed test and staged
 # production rollouts is mobile-promote.yml.
 #
@@ -39,6 +39,18 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so the next step can look for the commit on main.
+          fetch-depth: 0
+      - name: Refuse a commit that isn't on main
+        # Catches a slip, such as tagging a branch before it is merged. A tag
+        # brings its own copy of this file, so stopping one pushed on purpose
+        # takes the play-store environment's protection rules.
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to a commit that isn't on main. Merge it first, then tag main."
+            exit 1
+          fi
       - name: Read the version from the tag
         env:
           TAG: ${{ github.ref_name }}

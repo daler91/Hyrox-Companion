@@ -127,15 +127,16 @@ the permissions rationale Health Connect shows is `HealthPermissionsRationaleAct
 ## Releasing
 
 Play App Signing holds the app signing key; CI signs bundles with the upload
-key. Tagging a commit `mobile-v<major>.<minor>.<patch>` runs
+key. Tagging a commit on `main` as `mobile-v<major>.<minor>.<patch>` runs
 `.github/workflows/mobile-release.yml`: it tests, builds the release bundle
 (version name from the tag, version code `major·1,000,000 + minor·1,000 + patch`,
 so minor and patch must stay below 1,000)
 and uploads it to Play's internal track with Gradle Play Publisher, keeping the
-bundle and its R8 mapping as a workflow artifact.
+bundle and its R8 mapping as a workflow artifact. It refuses a commit that isn't
+on `main`, so tag `main` itself rather than whatever is checked out:
 
 ```sh
-git tag mobile-v1.0.0 && git push origin mobile-v1.0.0
+git fetch origin main && git tag mobile-v1.0.0 origin/main && git push origin mobile-v1.0.0
 ```
 
 `.github/workflows/mobile-promote.yml` (run by hand) moves a release on:

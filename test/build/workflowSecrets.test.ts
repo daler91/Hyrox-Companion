@@ -29,8 +29,9 @@ const ALLOWED_BEFORE_REVIEW = new Set([
 ]);
 
 // The repo has no YAML parser, so these read the triggers by layout: on lines of
-// their own under `on:`, or inline as in `on: [push]`. A push to `main` or of a
-// tag is taken as reviewed. One limited in any other way is checked.
+// their own under `on:`, or inline as in `on: [push]`. A push to `main` is taken
+// as reviewed, and so is a tag, because its workflow must first find the commit
+// on `main` (the last test). A push limited in any other way is checked.
 const PULL_REQUEST = /^(?:on:.*\b|[ -]{1,4})pull_request/m;
 const PUSH = /^(?:on:.*\b|[ -]{1,4})push\b/m;
 const REVIEWED_PUSH =
@@ -79,4 +80,17 @@ describe("workflow secrets", () => {
       expect(secretsRead(text).filter((name) => !ALLOWED_BEFORE_REVIEW.has(name))).toEqual([]);
     },
   );
+
+  // Such a workflow never runs on a pull request, so nothing else would notice.
+  it.each(
+    workflows
+      .filter(({ text }) => /^ {4}tags:/m.test(text))
+      .map(({ name, text }) => [name, text] as const),
+  )("%s refuses a tag that isn't on main before it reads a secret", (_name, text) => {
+    const steps = text.slice(text.indexOf("\n    steps:"));
+    const check = steps.indexOf("git merge-base --is-ancestor HEAD origin/main");
+    expect(check).toBeGreaterThan(-1);
+    expect(steps.slice(0, check)).toContain("fetch-depth: 0");
+    expect(steps.slice(0, check)).not.toMatch(/\bsecrets\./);
+  });
 });
