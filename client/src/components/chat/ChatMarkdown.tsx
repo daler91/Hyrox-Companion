@@ -11,7 +11,7 @@ const MARKDOWN_PLUGINS = [remarkGfm];
 const SANITIZE_PLUGINS = [rehypeSanitize];
 const MARKDOWN_COMPONENTS: Components = {
   table: ({ node: _node, ...props }) => (
-    <div className="my-2 max-w-full overflow-x-auto">
+    <div className="my-2 max-w-full overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md" tabIndex={0} role="region" aria-label="Data table, scrollable">
       <table {...props} />
     </div>
   ),

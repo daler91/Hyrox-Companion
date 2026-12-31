@@ -352,7 +352,7 @@ function LoadTableRow({
 
 function LoadTable({ overview, id }: Readonly<{ overview: BodySystemLoadOverview; id: string }>) {
   return (
-    <div id={id} className="overflow-x-auto" data-testid="body-system-table">
+    <div id={id} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md" tabIndex={0} role="region" aria-label="Weekly load by body system, scrollable" data-testid="body-system-table">
       <table className="w-full text-xs">
         <caption className="sr-only">Weekly load by body system, in session RPE × minutes</caption>
         <LoadTableHead weeks={overview.weeks} />

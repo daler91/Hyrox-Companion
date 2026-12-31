@@ -19,7 +19,7 @@ export function BlockGradesTable({ blocks }: Readonly<{ blocks: SessionGradeBloc
   return (
     <div className={CHART_CARD_CLASS}>
       <p className="text-sm font-semibold">By training block</p>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md" tabIndex={0} role="region" aria-label="Session grades by training block, scrollable">
         <table className="w-full text-sm" data-testid="table-session-grades-blocks">
           <caption className="sr-only">Session grades by training block</caption>
           <thead>

@@ -105,7 +105,7 @@ export function WorkoutHeatmap({ workoutDates, rangeStart, explanation }: Workou
   return (
     <div className={CHART_CARD_CLASS}>
       <p className="text-sm font-semibold">Workout Consistency</p>
-      <div className="overflow-x-auto overflow-y-hidden">
+      <div className="overflow-x-auto overflow-y-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md" tabIndex={0} role="region" aria-label="Workout consistency heatmap, scrollable">
         <div className="min-w-[560px] w-full">
           <div className="flex gap-2">
             <div className="w-8 shrink-0" aria-hidden="true" />

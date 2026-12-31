@@ -54,7 +54,7 @@ export default function ImportPreviewDialog({
             Preview of first {preview?.rows.length} workouts from your training plan:
           </p>
           <div className="border rounded-md overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md" tabIndex={0} role="region" aria-label="Import preview table, scrollable">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50">
                   <tr>
