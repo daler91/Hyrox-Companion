@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const showSpy = vi.fn();
 
@@ -40,14 +40,22 @@ vi.mock("@/components/ui/sidebar", () => ({
   useSidebar: () => ({ state: "expanded" }),
 }));
 
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false, isAppUserLoaded: true }) }));
+const authState = vi.hoisted(() => ({ isAuthenticated: true, isLoading: false, isAppUserLoaded: true }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ ...authState }) }));
 vi.mock("@/hooks/useEmailCheck", () => ({ useEmailCheck: vi.fn() }));
 vi.mock("@/hooks/useNavigationBreadcrumb", () => ({ useNavigationBreadcrumb: vi.fn() }));
 vi.mock("@/hooks/useOfflineDropNotifier", () => ({ useOfflineDropNotifier: vi.fn() }));
 
 vi.mock("@/pages/not-found", () => ({ default: () => <div>Not Found</div> }));
-vi.mock("@/pages/Timeline", () => ({ default: () => <div data-testid="timeline-page">Timeline</div> }));
-vi.mock("@/pages/LogWorkout", () => ({ default: () => <div>Log Workout</div> }));
+const loadedPages = vi.hoisted(() => new Set<string>());
+vi.mock("@/pages/Timeline", () => {
+  loadedPages.add("Timeline");
+  return { default: () => <div data-testid="timeline-page">Timeline</div> };
+});
+vi.mock("@/pages/LogWorkout", () => {
+  loadedPages.add("LogWorkout");
+  return { default: () => <div data-testid="log-workout-page">Log Workout</div> };
+});
 vi.mock("@/pages/Settings", () => ({ default: () => <div>Settings</div> }));
 vi.mock("@/pages/Analytics", () => ({ default: () => <div>Analytics</div> }));
 vi.mock("@/pages/Landing", () => ({ default: () => <div>Landing</div> }));
@@ -57,6 +65,50 @@ async function loadApp() {
   const mod = await import("./App");
   return mod.default;
 }
+
+describe("page preload while the user row loads", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    loadedPages.clear();
+    authState.isLoading = true;
+    (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress = {};
+  });
+
+  afterEach(() => {
+    authState.isLoading = false;
+    globalThis.history.replaceState(null, "", "/");
+    delete (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress;
+  });
+
+  it.each([
+    ["/", "Timeline", "timeline-page"],
+    ["/log", "LogWorkout", "log-workout-page"],
+  ])("loads only the page at %s before the user arrives, then renders it", async (path, page, testId) => {
+    globalThis.history.replaceState(null, "", path);
+    const App = await loadApp();
+
+    const { rerender } = render(<App />);
+
+    await waitFor(() => expect([...loadedPages]).toEqual([page]));
+    expect(screen.getByTestId("loading-spinner")).toBeInTheDocument();
+    expect(screen.queryByTestId(testId)).not.toBeInTheDocument();
+
+    authState.isLoading = false;
+    rerender(<App />);
+    expect(await screen.findByTestId(testId)).toBeInTheDocument();
+  });
+
+  it("preloads nothing for an unknown path", async () => {
+    globalThis.history.replaceState(null, "", "/nowhere");
+    const App = await loadApp();
+
+    render(<App />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.getByTestId("loading-spinner")).toBeInTheDocument();
+    expect(loadedPages.size).toBe(0);
+  });
+});
 
 describe("App providers", () => {
   beforeEach(() => {

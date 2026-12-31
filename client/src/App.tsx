@@ -1,6 +1,6 @@
 import { ClerkProvider, Show } from "@clerk/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Suspense, useLayoutEffect } from "react";
+import { Suspense, useEffect, useLayoutEffect } from "react";
 import { Route,Switch } from "wouter";
 
 import { AppHeader } from "@/components/AppHeader";
@@ -24,7 +24,7 @@ import { useOfflineDropNotifier } from "@/hooks/useOfflineDropNotifier";
 import { useOfflineQueueFlush } from "@/hooks/useOfflineQueueFlush";
 import { isDevPreview, shouldBypassAuth } from "@/lib/authBypass";
 import { featureFlags } from "@/lib/featureFlags";
-import { lazyWithReload } from "@/lib/lazyWithReload";
+import { lazyWithReload, preloadablePage } from "@/lib/lazyWithReload";
 import NotFound from "@/pages/not-found";
 
 import { queryClient } from "./lib/queryClient";
@@ -35,15 +35,33 @@ import { queryClient } from "./lib/queryClient";
 // lazyWithReload rather than React.lazy: a chunk a deploy removed reloads the
 // page onto the current build instead of failing until a manual reload (CL3,
 // CODEBASE_ANALYSIS_2026-10-03).
-const Timeline = lazyWithReload(() => import("@/pages/Timeline"));
-const LogWorkout = lazyWithReload(() => import("@/pages/LogWorkout"));
-const Settings = lazyWithReload(() => import("@/pages/Settings"));
-const Analytics = lazyWithReload(() => import("@/pages/Analytics"));
+const Timeline = preloadablePage(() => import("@/pages/Timeline"));
+const LogWorkout = preloadablePage(() => import("@/pages/LogWorkout"));
+const Settings = preloadablePage(() => import("@/pages/Settings"));
+const Analytics = preloadablePage(() => import("@/pages/Analytics"));
 const Landing = lazyWithReload(() => import("@/pages/Landing"));
 const Privacy = lazyWithReload(() => import("@/pages/Privacy"));
 const DeleteAccount = lazyWithReload(() => import("@/pages/DeleteAccount"));
-const Nutrition = lazyWithReload(() => import("@/pages/Nutrition"));
-const Review = lazyWithReload(() => import("@/pages/Review"));
+const Nutrition = preloadablePage(() => import("@/pages/Nutrition"));
+const Review = preloadablePage(() => import("@/pages/Review"));
+
+const PRELOADABLE_PAGES = new Map([
+  ["/", Timeline],
+  ["/log", LogWorkout],
+  ["/analytics", Analytics],
+  ["/review", Review],
+  ["/settings", Settings],
+]);
+if (featureFlags.nutritionEnabled) PRELOADABLE_PAGES.set("/nutrition", Nutrition);
+
+/**
+ * ⚡ Bolt: downloads the page the athlete opened while their user row loads.
+ * AuthenticatedLayout shows a spinner until `/auth/user` answers, so the router,
+ * and with it the page's `import()`, only ran after that round trip.
+ */
+function preloadCurrentPage(): void {
+  void PRELOADABLE_PAGES.get(globalThis.location.pathname)?.preload();
+}
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -107,6 +125,8 @@ function AuthenticatedLayout() {
   useOfflineDropNotifier();
   useOfflineQueueFlush(user?.id);
   useFocusMainOnRouteChange();
+  // After useAuth, so the user request is sent first.
+  useEffect(preloadCurrentPage, []);
 
   // Lock html/body/#root so only #main-content scrolls. `overflow: clip`
   // removes the visible document scrollbar, and fixing body to the viewport
