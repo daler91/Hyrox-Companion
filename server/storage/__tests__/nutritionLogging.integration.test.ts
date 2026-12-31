@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { foods, foodServings } from "@shared/schema";
 import { asc, eq, inArray, like, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "../../db";
 import { storage } from "../index";
@@ -55,6 +55,12 @@ describe("NutritionStorage (real Postgres)", () => {
   });
 
   describe("matches the app makes for the athlete (matchLocalFood)", () => {
+    // The search's fuzzy arm needs it. A migration creates it, and a database
+    // built with `drizzle-kit push`, as CI's is, never runs one.
+    beforeAll(async () => {
+      await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+    });
+
     /** A provider's food, as a search caches it. Removed by hand: the reset keeps provider rows. */
     async function cacheProviderFood(name: string) {
       const [food] = await storage.nutrition.upsertFoods([
