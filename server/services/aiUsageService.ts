@@ -9,7 +9,7 @@ const MODEL_PRICING: Record<string, { inputPerM: number; outputPerM: number }> =
   "gemini-2.5-flash-lite": { inputPerM: 0.075, outputPerM: 0.3 },
   "gemini-2.5-flash": { inputPerM: 0.3, outputPerM: 2.5 },
   "gemini-3.1-pro-preview": { inputPerM: 1.25, outputPerM: 10 },
-  "gemini-embedding-001":   { inputPerM: 0.01, outputPerM: 0 },
+  "gemini-embedding-001":   { inputPerM: 0.15, outputPerM: 0 },
   "grok-4.3": { inputPerM: 1.25, outputPerM: 2.5 },
   "claude-sonnet-4-5": { inputPerM: 3, outputPerM: 15 },
   "claude-sonnet-4.5": { inputPerM: 3, outputPerM: 15 },

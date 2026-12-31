@@ -668,7 +668,7 @@ Errors on the queue emit to a global error handler that logs via the application
 
 - **Purpose**: Generates vector embeddings for user-uploaded coaching materials (used by the RAG pipeline)
 - **Payload**: `{ materialId: string, userId: string }`
-- **Worker**: Fetches the material from storage, then calls `embedCoachingMaterial()` from `server/services/ragService.ts`. The athlete's AI consent (`users.ai_coach_enabled`) is re-checked first, and the job is skipped when it is off.
+- **Worker**: Fetches the material from storage, then calls `embedCoachingMaterial()` from `server/services/ragService.ts`. The athlete's AI consent (`users.ai_coach_enabled`) and AI budget are re-checked first, and the job is skipped when consent is off or the budget has run out. A budget that can't be read fails the job, so pg-boss retries it.
 - **Enqueued via**: `sendJob()` from `server/routes/coaching.ts`, not awaited; a failed enqueue is logged.
 - **On failure**: If the material is not found, the job is skipped with a warning. Other errors are re-thrown for pg-boss retry handling.
 - **Batch behavior**: Jobs are processed via `Promise.allSettled`. If any jobs in the batch fail, a summary error is thrown.

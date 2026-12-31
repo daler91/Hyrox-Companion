@@ -34,7 +34,7 @@ describe("estimateCostCents", () => {
     ["gemini-2.5-flash-lite", 37.5],
     ["gemini-2.5-flash", 280],
     ["gemini-3.1-pro-preview", 1125],
-    ["gemini-embedding-001", 1],
+    ["gemini-embedding-001", 15],
     ["claude-sonnet-4-5", 1800],
   ])("prices %s at 1M in / 1M out", (model, expectedCents) => {
     expect(estimateCostCents(model, M, M)).toBeCloseTo(expectedCents, 5);

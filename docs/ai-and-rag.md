@@ -401,7 +401,7 @@ Embedding is triggered asynchronously via pg-boss queue (`embed-coaching-materia
 - A coaching material is created
 - A coaching material's content or title is updated
 
-The worker (`processEmbedCoachingMaterialJob()` in `server/queue.ts`) skips the job when the material has since been deleted or the athlete has turned AI processing off.
+The worker (`processEmbedCoachingMaterialJob()` in `server/queue.ts`) skips the job when the material has since been deleted, the athlete has turned AI processing off, or the [AI budget](#cost-controls) has run out. The upload route checks the budget too, but nothing is billed until a job runs, so a burst of uploads would all pass there. A skipped material stays un-embedded until it is edited or re-embedded from Settings.
 
 ### Retrieval
 
