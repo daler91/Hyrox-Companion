@@ -1,5 +1,4 @@
-import ReactMarkdown from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
+import { AiMarkdown } from "@/components/AiMarkdown";
 
 /**
  * Stored nutrition insights rendered as Markdown. This is its own module so
@@ -8,7 +7,5 @@ import rehypeSanitize from "rehype-sanitize";
  * show, not on every /nutrition visit.
  */
 export default function InsightsMarkdown({ content }: { readonly content: string }) {
-  // AI output rendered as Markdown; rehype-sanitize strips scripts and unsafe
-  // URLs so a compromised provider can't run JS in the session.
-  return <ReactMarkdown rehypePlugins={[rehypeSanitize]}>{content}</ReactMarkdown>;
+  return <AiMarkdown content={content} />;
 }

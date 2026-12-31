@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useMemo } from "react";
-import ReactMarkdown from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
 
+import { AiMarkdown } from "@/components/AiMarkdown";
 import { AiCoachOffNotice } from "@/components/coach/AiCoachOffNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -199,13 +198,7 @@ export function CoachInsightsTab() {
                 className="prose prose-sm dark:prose-invert max-w-none prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-headings:my-3"
                 data-testid="text-coach-insights-content"
               >
-                {/* AI output is rendered as markdown; rehype-sanitize strips
-                    script tags, event handlers, and javascript:/data: URLs so a
-                    compromised provider or prompt-injection attempt can't run
-                    arbitrary JS in the user's session (C2). */}
-                <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                  {data?.insights ?? ""}
-                </ReactMarkdown>
+                <AiMarkdown content={data?.insights ?? ""} />
               </div>
             </div>
           );

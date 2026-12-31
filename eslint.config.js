@@ -194,6 +194,27 @@ export default tseslint.config(
     },
   },
 
+  // AI text is untrusted, and AiMarkdown is what makes it safe to show: no
+  // scripts, no images. Five screens each set react-markdown up for themselves,
+  // and all five would load an image from whatever address the text named.
+  {
+    files: ["client/src/**/*.{ts,tsx}"],
+    ignores: ["client/src/components/AiMarkdown.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react-markdown",
+              allowTypeImports: true,
+              message: "Render AI text with AiMarkdown (client/src/components/AiMarkdown.tsx).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 
   // Athlete-local dates: never derive "today" from the current instant in UTC.
   //
