@@ -57,12 +57,12 @@ migration newer than it.
 
 ---
 
-## [ ] Railway — wait for GitHub's workflows before a deploy
+## [x] Railway — wait for GitHub's workflows before a deploy
 
 - **Config:** `checkSuites: true` on the service's source in
   `.railway/railway.ts`; **Wait for CI** in Railway's service settings
-- **Shipped:** prepared 2026-12-31, as a follow-up to PR #2462
-- **Run on production:** _not yet — date / operator:_
+- **Shipped:** 2026-12-31, PR #2463, a follow-up to PR #2462
+- **Run on production:** 2026-12-31, by the owner, before PR #2463 merged
 - **Why:** it was off, so a merge went live whatever its tests said. PR #2462's
   deploy finished 87 seconds after the merge, almost nine minutes before its
   unit tests did.
@@ -79,8 +79,10 @@ migration newer than it.
 - **If a flaky workflow skips a deploy:** re-run it until `main` is green. If no
   deploy follows, start one with **Deploy Latest Commit** in Railway's command
   palette (Ctrl/Cmd + K).
-- **Verify afterwards:** the next merge's deploy shows as waiting in Railway
-  until its last workflow finishes, and `railway config plan` shows no change.
+- **Verified 2026-12-31** on PR #2463's own merge: the unit tests, the last of
+  its 8 workflows, finished at 23:08:03 UTC and the deploy went live at 23:09:29,
+  almost 12 minutes after the merge. Not checked yet: that a failed workflow
+  skips the deploy, and that `railway config plan` shows no change.
 
 ---
 
