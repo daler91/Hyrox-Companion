@@ -61,13 +61,12 @@ describe("AiMarkdown", () => {
   it("still strips scripts and unsafe links", () => {
     const { container } = render(
       <AiMarkdown
-        content={
-          "[tap](javascript:alert(1))\n\n<script>alert(1)</script>\n\n<b onclick='x()'>hi</b>"
-        }
+        content={`[tap](javascript:alert(1))\n\n<script>alert(1)</script>\n\n<b onclick='x()'>hi</b>`}
       />,
     );
 
-    expect(container.querySelector("script")).toBeNull();
-    expect(container.innerHTML).not.toMatch(/javascript:|onclick/i);
+    expect(container.querySelector("script, [onclick], [href^='javascript:']")).toBeNull();
+    // Without the sanitizer, the tags would show as text.
+    expect(container).toHaveTextContent(/^tap hi$/);
   });
 });

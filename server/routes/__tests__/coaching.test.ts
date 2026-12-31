@@ -104,7 +104,7 @@ describe("Coaching materials routes", () => {
     });
 
     it("answers 409 and queues nothing when the athlete has no room for it", async () => {
-      vi.mocked(storage.coaching.createCoachingMaterial).mockRejectedValue(
+      vi.mocked(storage.coaching).createCoachingMaterial.mockRejectedValue(
         new AppError(ErrorCode.COACHING_MATERIAL_LIMIT, COACHING_MATERIAL_LIMIT_MESSAGE, 409),
       );
 
