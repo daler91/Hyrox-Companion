@@ -611,7 +611,7 @@ They also gate production: Railway's **Wait for CI** is on (`checkSuites` in `.r
   8. Start the built server in test mode (`NODE_ENV=test`, `ALLOW_DEV_AUTH_BYPASS=true`, `PORT=5000`, and a per-run `CRON_SECRET`)
   9. Wait for server health check at `/api/v1/health` (`node script/wait-for-health.js`, 120 s by default via `HEALTH_TIMEOUT_MS`)
   10. Run Cypress, recording to Cypress Cloud only when `CYPRESS_RECORD_KEY` is set
-- **Secrets:** all optional. `CYPRESS_RECORD_KEY` turns on recording and the two-container split; `GEMINI_API_KEY`, `SENTRY_DSN`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `VITE_SENTRY_DSN` are passed through when present, and the server boots without them.
+- **Secrets:** all optional. `CYPRESS_RECORD_KEY` turns on recording and the two-container split; `SENTRY_DSN` and `VITE_SENTRY_DSN` are passed through when present, and the server boots without them. The workflow gets no AI or Strava keys, because it runs a branch's code before anyone has reviewed it. `test/build/workflowSecrets.test.ts` lists the secrets such a workflow may read.
 
 ### 3. Check Migrations (`migrations.yml`)
 

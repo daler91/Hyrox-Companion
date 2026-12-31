@@ -140,11 +140,10 @@ jobs:
       - name: Start server
         run: NODE_ENV=test node dist/index.js &
         env:
-          # Fork PRs have no secrets; the suite must still boot the server.
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # No AI or Strava keys: this runs whatever the branch contains, before
+          # anyone has reviewed it, and the suite passes without them. Fork PRs
+          # get no secrets at all, so the server must boot without Sentry too.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
-          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
           PORT: 5000
           ENCRYPTION_KEY: "01234567890123456789012345678901"
           ALLOW_DEV_AUTH_BYPASS: "true"
