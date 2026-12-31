@@ -59,9 +59,10 @@ describe("AiMarkdown", () => {
   });
 
   it("still strips scripts and unsafe links", () => {
+    const code = "alert(1)";
     const { container } = render(
       <AiMarkdown
-        content={`[tap](javascript:alert(1))\n\n<script>alert(1)</script>\n\n<b onclick='x()'>hi</b>`}
+        content={`[tap](javascript:${code})\n\n<script>${code}</script>\n\n<b onclick='${code}'>hi</b>`}
       />,
     );
 
