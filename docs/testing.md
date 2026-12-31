@@ -585,7 +585,7 @@ The run prints a pass/fail table and, for each failure, the criterion, the judge
 
 All workflows are in `.github/workflows/` and run on GitHub Actions with Ubuntu runners. Node-based workflows use Node.js 22 via pnpm.
 
-They also gate production once Railway's **Wait for CI** is on (`checkSuites` in `.railway/railway.ts`, [switched on by hand](operations/pending-manual-steps.md)): a deploy then waits for every workflow on its commit, and is skipped if one fails.
+They also gate production: Railway's **Wait for CI** is on (`checkSuites` in `.railway/railway.ts`, [applied by hand](operations/pending-manual-steps.md)), so a deploy waits for every workflow on its commit, and is skipped if one fails.
 
 ### 1. Unit Tests (`test.yml`)
 
