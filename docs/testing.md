@@ -362,10 +362,10 @@ Integration tests run against a **real PostgreSQL database** (PostgreSQL 16 with
 
 **Integration test files:**
 
-| File                                                     | Purpose                                                                                     |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `server/routes/tests/api.integration.test.ts`            | Tests plans, preferences, timeline, and workout CRUD against a real database                |
-| `server/routes/tests/post-migration.integration.test.ts` | Verifies database schema correctness after migrations (used in the post-migration workflow) |
+| File                                                     | Purpose                                                                      |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `server/routes/tests/api.integration.test.ts`            | Tests plans, preferences, timeline, and workout CRUD against a real database |
+| `server/routes/tests/post-migration.integration.test.ts` | Verifies database schema correctness after migrations                        |
 
 ### Storage-layer integration tests (`server/storage/__tests__/*.integration.test.ts`)
 
@@ -621,14 +621,7 @@ They also gate production: Railway's **Wait for CI** is on (`checkSuites` in `.r
   - `check-migrations` -- runs `pnpm run db:check` for internal consistency, then `pnpm run db:generate` followed by `git diff --exit-code migrations/` to verify migrations are up to date with the schema.
   - `fresh-db-migrate` -- applies the **real** migration SQL to a fresh PostgreSQL (16 with pgvector, installed on the runner the same way as in `cypress.yml`), so a migration that fails at apply time on a fresh database is caught: the job above never applies SQL, and `cypress.yml` provisions its database with `drizzle-kit push`. It runs `pnpm run db:migrate` twice (the second run must be an idempotent no-op), checks that the applied count in `__drizzle_migrations` equals the entries in `migrations/meta/_journal.json`, and probes the critical tables (`users`, `workout_logs`, `plan_days`, `foods`, `analytics_results`, `user_training_style`, `maf_profile`, `maf_test_results`, `maf_workout_analysis`).
 
-### 4. Post-Migration Verification (`post-migration.yml`)
-
-- **Name:** Post-Migration Verification
-- **Triggers:** Manual (`workflow_dispatch`)
-- **Steps:** Applies migrations to Neon database via `pnpm run db:migrate`, then runs `post-migration.integration.test.ts` against the real Neon database to verify schema correctness. The database URL comes from the `NEON_DATABASE_URL` secret.
-- **A database built by `drizzle-kit push`** (empty ledger): dispatch with `ledger: push` and `sql_files` naming the migration files to apply. It skips `drizzle-kit migrate`, which fails at 0000 on such a database, applies each named file with `psql` in its own transaction, and skips the test's migration-ledger count (D24). Production is not one: it applies its migrations at boot and its ledger is populated, so use the `migrate` default there, and never run `drizzle-kit push` against it (`docs/operations/pending-manual-steps.md`).
-
-### 5. Build (`build.yml`)
+### 4. Build (`build.yml`)
 
 - **Name:** Build
 - **Triggers:** Push to `main`, pull request (opened/synchronize/reopened)
@@ -641,7 +634,7 @@ They also gate production: Railway's **Wait for CI** is on (`checkSuites` in `.r
 - **Install:** `pnpm install --frozen-lockfile --ignore-scripts`, which also skips this repo's own `postinstall` (it only patches deps vendored inside the Cypress binary, which this job never touches).
 - **Note:** SonarQube Cloud automatic analysis is configured outside these manual workflow steps.
 
-### 6. OpenAPI Breaking Changes (`openapi-breaking.yml`)
+### 5. OpenAPI Breaking Changes (`openapi-breaking.yml`)
 
 - **Name:** OpenAPI Breaking Changes
 - **Triggers:** Pull request (opened/synchronize/reopened/labeled/unlabeled) touching `docs/openapi.json`, the checker (`script/openapiBreaking.ts`, `script/openapi-breaking.ts`) or the workflow
@@ -649,7 +642,7 @@ They also gate production: Railway's **Wait for CI** is on (`checkSuites` in `.r
 - **Override:** the job is skipped on a PR labelled `openapi-breaking-ok`, for a deliberate break shipped with a raised `MIN_APP_VERSION_*`. Label changes re-run only this workflow.
 - **Related:** `test/docs/openapiCoverage.test.ts` (in the unit suite) keeps every registered `/api` route either documented, on the shrink-only `test/docs/openapiUndocumented.ts` list, or excluded as not a client endpoint.
 
-### 7. Mobile Core (`mobile.yml`)
+### 6. Mobile Core (`mobile.yml`)
 
 - **Name:** Mobile Core
 - **Triggers:** Push to `main` and pull requests touching `mobile/**`, `docs/openapi.json`, `shared/**`, `script/kotlin-models/**`, `script/kotlin-catalogue/**`, `script/mobile-fixtures/**` this workflow or `mobile-release.yml` (the push and pull-request lists match, pinned by `test/build/workflowPaths.test.ts`); also run by hand (`workflow_dispatch`) for a fresh test build
@@ -658,14 +651,14 @@ They also gate production: Railway's **Wait for CI** is on (`checkSuites` in `.r
   - *Android app*: builds the debug APK and an unsigned release bundle (R8), runs the Robolectric tests and checks the design-system screenshots against the committed references (`verifyRoborazziAndroidHostTest`; the differences are uploaded as `screenshot-diffs` when they fail), then Android lint, ktlint and detekt. The debug APK is kept for 14 days as the `fitai-test-<run number>.apk` artifact, a test build to install on a phone. It signs in with the `CLERK_PUBLISHABLE_KEY` repository variable (the build warns, and sign-in fails, without it) and needs the `FIREBASE_APP_ID`, `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID` and `FIREBASE_SENDER_ID` variables for push; the optional `ANDROID_TEST_KEYSTORE_BASE64` secret signs every test build with the same debug key, so each installs over the last.
 - **Related:** in the unit suite, `script/kotlin-models/generate.test.ts`, `script/kotlin-catalogue/catalogue.test.ts` and `script/mobile-fixtures/fixtures.test.ts` fail while the committed models, exercise catalogue or fixtures differ from what their sources generate; run `pnpm mobile:models`, `pnpm mobile:catalogue` or `pnpm mobile:fixtures`.
 
-### 8. Mobile release and on-demand checks
+### 7. Mobile release and on-demand checks
 
 - **Mobile Release** (`mobile-release.yml`) -- On a `mobile-v<major>.<minor>.<patch>` tag: runs the JVM tests, builds the signed release bundle and uploads it to Play's internal track (Gradle Play Publisher), keeping the bundle and its R8 mapping as an artifact. Uses the `play-store` environment, with the `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD` and `ANDROID_PUBLISHER_CREDENTIALS` secrets and the `CLERK_PUBLISHABLE_KEY` and `FIREBASE_*` variables. A tag that is not `mobile-v<major>.<minor>.<patch>`, or a minor or patch above 999, fails the run.
 - **Mobile Promote** (`mobile-promote.yml`) -- Run by hand: moves a release between Play tracks (internal → `alpha`, the closed test → production), production as a staged rollout by user fraction. Uses the `play-store` environment and its `ANDROID_PUBLISHER_CREDENTIALS` secret.
 - **Mobile Performance** (`mobile-performance.yml`) -- Run by hand, on an emulator (a Gradle Managed Device, Pixel 6 / API 34): generates the Baseline Profile (uploaded as the `baseline-profile` artifact, to be committed) and runs the Macrobenchmark startup and frame-timing benchmarks, checking them against `mobile/baselineprofile/budgets.json` with `pnpm mobile:perf-budgets` (`script/mobile-perf/`). The `STAGING_CLERK_PUBLISHABLE_KEY`, `STAGING_API_BASE_URL` and `FITAI_TEST_EMAIL` variables are optional; without them both steps stop at the sign-in screen and the jank benchmark is skipped.
 - **Mobile E2E** (`mobile-e2e.yml`) -- Run by hand: the debug app against staging on an emulator (API 34), driven by the Maestro flows in `mobile/maestro/` (sign-in with a Clerk test account, every tab, logging a workout, sign-out). It fails at once unless the `STAGING_CLERK_PUBLISHABLE_KEY`, `STAGING_API_BASE_URL` and `FITAI_TEST_EMAIL` repository variables are set; the JUnit report and screenshots are uploaded as the `maestro` artifact.
 
-### 9. Other workflows
+### 8. Other workflows
 
 - **Secret Scan** (`gitleaks.yml`) -- Gitleaks secret scanning on push to `main` and on pull request. Scans **incrementally** -- only the commits the push or PR introduces -- so it blocks new secrets without re-flagging already-revoked ones buried in old history. Added after a former `.replit` config leaked an `ENCRYPTION_KEY`; that key has since been rotated through the keyring.
 - **DevSkim** (`devskim.yml`) -- Static security analysis (DevSkim CLI 1.0.70) on push to `main`, pull requests into `main` and weekly on Saturday; results are uploaded as SARIF to the Security tab. It ignores `pnpm-lock.yaml`, `mobile/core/src/commonTest/resources/`, `mobile/gradle/verification-metadata.xml` and `mobile/core/schemas/`.

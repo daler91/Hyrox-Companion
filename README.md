@@ -489,7 +489,6 @@ GitHub Actions workflows live in [`.github/workflows/`](.github/workflows/):
 | **Unit Tests**                  | Push to `main`, pull request                  | Vitest unit suite with coverage thresholds (`pnpm test:coverage`)                               |
 | **Cypress Tests**               | Push, pull request                            | Build, bundle-invariant check, integration tests, smoke tests, Cypress with PostgreSQL/pgvector |
 | **Check Migrations**            | Push to `main`, pull request                  | Drizzle migration consistency and drift; applies the real chain to a fresh pgvector database twice |
-| **Post-Migration Verification** | Manual                                        | Apply migrations and verify a real Neon database                                                |
 | **OpenAPI Breaking Changes**    | Pull request that changes `docs/openapi.json` | Compare the snapshot with the base branch's and fail on a change that would break installed app builds |
 | **Mobile Core**                 | Push to `main`, pull request (mobile, `shared/`, and OpenAPI paths), manual | JVM tests for `core` and `composeApp`; debug APK and release bundle, screenshot checks, ktlint, detekt, Android lint; keeps an installable test APK |
 | **Mobile E2E**                  | Manual                                        | Maestro flows on an Android emulator against staging                                            |
