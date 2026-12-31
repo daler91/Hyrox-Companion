@@ -2,7 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { Component, type ReactNode, Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChunkLoadError, isChunkLoadError, lazyWithReload } from "./lazyWithReload";
+import {
+  ChunkLoadError,
+  isChunkLoadError,
+  lazyWithReload,
+  preloadablePage,
+} from "./lazyWithReload";
 
 const RELOAD_KEY = "fitai-chunk-reload-at";
 // What Chromium throws when a deploy removed the chunk and the server answered
@@ -114,6 +119,54 @@ describe("lazyWithReload (CL3)", () => {
 
     expect(await screen.findByTestId("caught")).toHaveTextContent("ChunkLoadError");
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("preloadablePage", () => {
+  function pageUnderSuspense(Page: () => ReactNode) {
+    return (
+      <Suspense fallback={<div data-testid="route-fallback" />}>
+        <Page />
+      </Suspense>
+    );
+  }
+
+  it("renders a preloaded page at once, without the Suspense fallback", async () => {
+    const load = vi.fn().mockResolvedValue({ default: () => <div data-testid="page" /> });
+    const Page = preloadablePage(load);
+    await Page.preload();
+
+    render(pageUnderSuspense(Page));
+
+    // Synchronous on purpose: React.lazy would still show the fallback here.
+    expect(screen.getByTestId("page")).toBeInTheDocument();
+    expect(screen.queryByTestId("route-fallback")).not.toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads on render when it was not preloaded", async () => {
+    const Page = preloadablePage(() =>
+      Promise.resolve({ default: () => <div data-testid="page" /> }),
+    );
+
+    render(pageUnderSuspense(Page));
+
+    expect(screen.getByTestId("route-fallback")).toBeInTheDocument();
+    expect(await screen.findByTestId("page")).toBeInTheDocument();
+  });
+
+  it("imports again on render after a failed preload", async () => {
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(STALE_CHUNK_ERROR)
+      .mockResolvedValue({ default: () => <div data-testid="page" /> });
+    const Page = preloadablePage(load);
+    await expect(Page.preload()).resolves.toBeUndefined();
+
+    render(pageUnderSuspense(Page));
+
+    expect(await screen.findByTestId("page")).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });
 

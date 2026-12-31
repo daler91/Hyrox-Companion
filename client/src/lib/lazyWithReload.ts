@@ -1,5 +1,6 @@
-import { lazy, type LazyExoticComponent } from "react";
+import { type ComponentType, createElement, lazy, type LazyExoticComponent, useState } from "react";
 
+import { ignoreResult } from "@/lib/ignoreResult";
 import { setStorageItem, tryGetStorageItem } from "@/lib/safeStorage";
 
 /**
@@ -96,4 +97,34 @@ export function lazyWithReload<T extends LazyComponent>(
       throw new ChunkLoadError(error);
     }),
   );
+}
+
+/**
+ * ⚡ Bolt: a `lazyWithReload` page whose chunk can be fetched before it renders.
+ *
+ * Once `preload()` has finished, the page renders directly instead of through
+ * `React.lazy`. A lazy component suspends on its first render even when its
+ * module is already loaded, and React then keeps the Suspense fallback up for
+ * about 300 ms, so preloading alone would still leave that wait.
+ *
+ * A failed preload is dropped: rendering the page imports it again through
+ * `lazyWithReload`, which owns the recovery.
+ */
+export function preloadablePage(load: () => Promise<{ default: ComponentType }>) {
+  const LazyPage = lazyWithReload(load);
+  let loadedPage: ComponentType | undefined;
+
+  function PreloadablePage() {
+    // Chosen once per mount: swapping it later would remount the page.
+    const [Page] = useState<ComponentType>(() => loadedPage ?? LazyPage);
+    return createElement(Page);
+  }
+
+  async function preload(): Promise<void> {
+    await load().then((module) => {
+      loadedPage = module.default;
+    }, ignoreResult);
+  }
+
+  return Object.assign(PreloadablePage, { preload });
 }
