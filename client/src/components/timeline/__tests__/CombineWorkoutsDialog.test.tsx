@@ -84,6 +84,20 @@ describe("CombineWorkoutsDialog", () => {
     );
   });
 
+  it("saves the athlete's own words for a field set to custom", async () => {
+    const { onConfirm, user } = renderDialog();
+
+    const focus = screen.getByRole("radiogroup", { name: "Focus" });
+    await user.click(within(focus).getByRole("radio", { name: "Custom" }));
+    await user.type(screen.getByRole("textbox", { name: "Custom focus" }), "Track night");
+    await user.click(screen.getByTestId("button-confirm-combine"));
+
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ focus: "Track night", mainWorkout: "5 km\n---\n5.1 km" }),
+      false,
+    );
+  });
+
   describe("with a workout and its device import", () => {
     const typed = entry("typed", "Easy run", "10 km easy", {
       source: "manual",

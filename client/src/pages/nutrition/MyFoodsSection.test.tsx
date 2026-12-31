@@ -115,4 +115,42 @@ describe("MyFoodsSection", () => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
   });
+
+  it.each([
+    { kind: "recipe", first: "Chilli", other: "Porridge", remove: api.nutrition.deleteRecipe },
+    {
+      kind: "custom food",
+      first: "Oat bar",
+      other: "Race gel",
+      remove: api.nutrition.deleteCustomFood,
+    },
+  ])(
+    "asks about no other $kind until the delete under way is done",
+    async ({ kind, first, other, remove }) => {
+      vi.mocked(api.nutrition.listRecipes).mockResolvedValue([CHILLI, PORRIDGE]);
+      vi.mocked(api.nutrition.listCustomFoods).mockResolvedValue([OAT_BAR, RACE_GEL]);
+      const deletion = Promise.withResolvers<{ success: boolean }>();
+      vi.mocked(remove).mockReturnValue(deletion.promise);
+      const user = userEvent.setup();
+      renderSection();
+
+      await user.click(await screen.findByRole("button", { name: `Delete ${first}` }));
+      await user.click(screen.getByTestId("confirm-delete-my-food"));
+      // Confirming closes the dialog while the delete is still on its way.
+      const deleteOther = screen.getByRole("button", { name: `Delete ${other}` });
+      expect(deleteOther).toHaveAttribute("aria-disabled", "true");
+      await user.click(deleteOther);
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      deletion.resolve({ success: true });
+      await waitFor(() => {
+        expect(deleteOther).toHaveAttribute("aria-disabled", "false");
+      });
+      await user.click(deleteOther);
+      expect(screen.getByRole("alertdialog", { name: `Delete ${kind}?` })).toHaveTextContent(
+        `"${other}" will be permanently deleted.`,
+      );
+      expect(remove).toHaveBeenCalledTimes(1);
+    },
+  );
 });

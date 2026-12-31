@@ -171,4 +171,25 @@ describe("summarizeMafTrend", () => {
       complianceTrend: "improving",
     });
   });
+
+  it("takes the one tagged last as the latest of two runs on one day", () => {
+    const scored = (id: string, at: string, pct: number, classification: string) => ({
+      ...analysis(at, pct, classification),
+      workoutLogId: id,
+    });
+    const morning = scored("morning", "2026-05-30T08:00:00Z", 70, "over_ceiling");
+    const evening = scored("evening", "2026-05-30T19:00:00Z", 95, "compliant");
+    const workoutDates = { morning: "2026-05-30", evening: "2026-05-30" };
+
+    for (const analyses of [
+      [morning, evening],
+      [evening, morning],
+    ]) {
+      expect(summarizeMafTrend([], analyses, TODAY, { workoutDates })).toMatchObject({
+        latestCompliancePct: 95,
+        latestClassification: "compliant",
+        complianceTrend: "improving",
+      });
+    }
+  });
 });

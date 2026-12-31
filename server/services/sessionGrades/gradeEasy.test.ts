@@ -132,6 +132,15 @@ describe("gradeEasySummary", () => {
       expect(gradeEasySummary(quick, finish).verdict).toBe("too_hard");
     });
 
+    it("goes by the average alone when there is no peak to put the finish at", () => {
+      const averaging = (avgHr: number, maxHr: number | null) =>
+        gradeEasySummary(summary({ durationMin: 60, avgHr, maxHr }), finish).verdict;
+      expect(averaging(146, null)).toBe("on_target");
+      expect(averaging(150, null)).toBe("too_hard");
+      // A peak below the average is a bad reading, not a finish easier than the rest.
+      expect(averaging(146, 120)).toBe("on_target");
+    });
+
     it("makes no allowance on a run too short to have reached it", () => {
       const cutShort = summary({ durationMin: 22, avgHr: 140, maxHr: 170 });
       expect(gradeEasySummary(cutShort, finish).verdict).toBe("crept_up");

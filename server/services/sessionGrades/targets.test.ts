@@ -70,6 +70,14 @@ describe("resolveGradeTargets", () => {
     expect(resolveGradeTargets(inputs({ planText })).thresholdPace).toBe(292);
   });
 
+  it("reads 3 x 10m as ten-minute reps, not ten-metre strides", () => {
+    const planText = "15 min easy @ 6:05/km, 3 x 10m @ 4:52/km";
+    expect(resolveGradeTargets(inputs({ planText, engineVdot: 45 }))).toMatchObject({
+      thresholdPace: 292,
+      paceSource: "plan",
+    });
+  });
+
   it("uses the athlete's own fitness when only the warm-up and the strides have a pace", () => {
     const planText = "15 min easy @ 6:05/km, 30 min at threshold, 4 x 20s strides at 3:30/km";
     expect(resolveGradeTargets(inputs({ planText, engineVdot: 45 })).paceSource).toBe("engine");
