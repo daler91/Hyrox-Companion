@@ -18,7 +18,7 @@ import {
   type ServingInput,
   type UpdateCustomFoodInput,
 } from "@shared/schema";
-import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, ne, type SQL, sql } from "drizzle-orm";
 
 import { db, type DbExecutor } from "../db";
 import { env } from "../env";
@@ -33,6 +33,7 @@ import {
   escapeLike,
   getLastPortions,
   type LocalFood,
+  matchableFor,
   visibleTo,
   withPortionMemory,
 } from "./nutritionShared";
@@ -40,9 +41,8 @@ import {
 // --- foods (shared cache + per-user custom) -------------------------------
 
 /**
- * Search foods visible to the user (shared cache + their own custom foods/
- * recipes), matching NAME and BRAND case-insensitively. The fast/offline path and
- * the fallback when the live APIs are unavailable.
+ * The foods within `scope` (which rows the caller may be given) that match
+ * `query` by NAME or BRAND, case-insensitively, best first.
  *
  * The query is expanded with synonyms (`expandQuery`) so a "courgette" search also
  * retrieves a local "Zucchini" row. Each variant matches by exact substring plus,
@@ -52,11 +52,7 @@ import {
  * synonym hits are scored by the synonym-aware ranker, not `_localSim`. Ordered
  * name-prefix > name-substring > brand > trigram-only, then similarity, then name.
  */
-export async function searchLocalFoods(
-  query: string,
-  userId: string,
-  limit = DEFAULT_SEARCH_LIMIT,
-): Promise<LocalFood[]> {
+async function findLocalFoods(query: string, scope: SQL, limit: number): Promise<LocalFood[]> {
   const variants = expandQuery(query);
   if (variants.length === 0) return [];
   const fuzzy = env.NUTRITION_FUZZY_ENABLED !== "false";
@@ -75,7 +71,7 @@ export async function searchLocalFoods(
   // by substring, or — when fuzzy — by trigram similarity (see buildVariantMatch
   // for why the `%` operator, not similarity(), is load-bearing). The synonym
   // variants are what let "courgette" pull a local "Zucchini" row for the ranker.
-  // Wrap the OR-join in parens so the visibility AND below binds to the whole
+  // Wrap the OR-join in parens so the scope AND below binds to the whole
   // group, not just the last variant (SQL AND binds tighter than OR).
   const orSeparator = sql` or `;
   const match = sql`(${sql.join(
@@ -86,7 +82,7 @@ export async function searchLocalFoods(
   return await db
     .select({ ...getTableColumns(foods), _localSim: sim })
     .from(foods)
-    .where(and(match, visibleTo(userId)))
+    .where(and(match, scope))
     .orderBy(
       sql`case
         when lower(${foods.name}) like ${prefix} then 0
@@ -97,6 +93,30 @@ export async function searchLocalFoods(
       asc(foods.name),
     )
     .limit(limit);
+}
+
+/**
+ * Search the foods visible to the user: the provider cache, their own custom
+ * foods and recipes, and the ones other athletes shared. The fast/offline path
+ * and the fallback when the live APIs are unavailable.
+ */
+export function searchLocalFoods(
+  query: string,
+  userId: string,
+  limit = DEFAULT_SEARCH_LIMIT,
+): Promise<LocalFood[]> {
+  return findLocalFoods(query, visibleTo(userId), limit);
+}
+
+/**
+ * The best match for a food the app has named itself, such as an item it read
+ * out of a meal description or photo. Never another athlete's shared food
+ * (`matchableFor`): a search result can be judged by the person picking it,
+ * while this goes straight into their meal.
+ */
+export async function matchLocalFood(name: string, userId: string): Promise<Food | undefined> {
+  const [food] = await findLocalFoods(name, matchableFor(userId), 1);
+  return food;
 }
 
 /** Cache USDA/OFF results into `foods`, upserting on (source, source_id). */

@@ -1,7 +1,7 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { visibleTo } from "./nutrition";
+import { matchableFor, visibleTo } from "./nutrition";
 
 /**
  * SQL-shape regression test for the food-visibility predicate. Every food
@@ -26,5 +26,22 @@ describe("visibleTo", () => {
 
   it("does not treat a NULL owner as shared", () => {
     expect(rendered.sql).not.toMatch(/created_by_user_id"?\s+IS\s+NULL/i);
+  });
+});
+
+/**
+ * The narrower predicate behind matchLocalFood, for matches the app makes on
+ * the athlete's behalf. Anyone can share a food under any name and any numbers,
+ * so the is_public arm must never come back here: with it, one account sharing
+ * "White rice" changed what every athlete's parsed meals matched.
+ */
+describe("matchableFor", () => {
+  const rendered = new PgDialect().sqlToQuery(matchableFor("user-1"));
+
+  it("allows the provider cache and the athlete's own foods, and nobody else's", () => {
+    expect(rendered.sql).toContain(`"created_by_user_id" = `);
+    expect(rendered.sql).toContain(`"source" <> 'custom'`);
+    expect(rendered.sql).not.toContain("is_public");
+    expect(rendered.params).toEqual(["user-1"]);
   });
 });

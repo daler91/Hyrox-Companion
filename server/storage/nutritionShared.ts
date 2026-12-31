@@ -82,6 +82,19 @@ export function visibleTo(userId: string) {
 }
 
 /**
+ * Narrower than `visibleTo`: the provider cache and the athlete's own foods,
+ * without the ones other athletes shared. Anyone can share a food under any
+ * name with any numbers, so a match the app makes for the athlete (a parsed
+ * meal's items, `matchLocalFood`) must never land on one. An athlete picks a
+ * shared food themselves, from a search result that says whose it is.
+ *
+ * Exported ONLY for the SQL-shape regression test (nutrition.visibility.test.ts).
+ */
+export function matchableFor(userId: string) {
+  return sql`(${foods.createdByUserId} = ${userId} OR ${foods.source} <> 'custom')`;
+}
+
+/**
  * One search variant's WHERE fragment: name/brand substring match plus, when
  * fuzzy is on, a trigram match. Uses the `%` OPERATOR (not `similarity(...) >= x`)
  * deliberately: gin_trgm_ops can serve `%` and infix LIKE via a BitmapOr over

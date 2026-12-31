@@ -10,7 +10,7 @@ import { expectVisionRequest, generateContentSpy } from "./visionTestSupport";
 
 vi.mock("../../ai/providers", () => ({ generateJsonText: vi.fn() }));
 vi.mock("../../storage", () => ({
-  storage: { nutrition: { searchLocalFoods: vi.fn() } },
+  storage: { nutrition: { matchLocalFood: vi.fn() } },
 }));
 
 // Vision path: capture the generateContent request the parser builds (mirrors
@@ -144,7 +144,7 @@ describe("resolveAndPreview", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("attaches the matched food and a scaled macro preview", async () => {
-    vi.mocked(storage.nutrition.searchLocalFoods).mockResolvedValue([makeFood()]);
+    vi.mocked(storage.nutrition.matchLocalFood).mockResolvedValue(makeFood());
     const raw: MealParseRaw = {
       items: [{ name: "egg, scrambled", quantityG: 200, displayAmount: "4 eggs", mealType: "breakfast", confidence: 90 }],
       warnings: [],
@@ -155,10 +155,12 @@ describe("resolveAndPreview", () => {
     expect(items[0].food?.name).toBe("Egg, scrambled");
     // 200g of a 150kcal/100g food = 300 kcal, 20g protein.
     expect(items[0].nutrition).toMatchObject({ calories: 300, protein: 20 });
+    // The lookup that leaves out other athletes' shared foods, not the search.
+    expect(storage.nutrition.matchLocalFood).toHaveBeenCalledWith("egg, scrambled", "u1");
   });
 
   it("leaves unmatched items with a null food and no preview", async () => {
-    vi.mocked(storage.nutrition.searchLocalFoods).mockResolvedValue([]);
+    vi.mocked(storage.nutrition.matchLocalFood).mockResolvedValue(undefined);
     const raw: MealParseRaw = {
       items: [{ name: "obscure dish", quantityG: 100, displayAmount: "a plate", mealType: null, confidence: 40 }],
       warnings: ["portion unclear"],

@@ -243,6 +243,7 @@ private fun SwapSearch(search: SearchState, vm: MealCaptureViewModel) {
                             style = FitaiTheme.typography.bodySm,
                             color = colors.textMuted,
                         )
+                        SharedFoodNote(food)
                     }
                 }
             }

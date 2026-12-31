@@ -1,6 +1,7 @@
 package com.fitai.coach.core.data
 
 import com.fitai.coach.core.api.ApiJson
+import com.fitai.coach.core.api.generated.NutritionFood
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
@@ -9,7 +10,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MyFoodsTest {
     private val server = FakeServer()
@@ -69,6 +72,19 @@ class MyFoodsTest {
         // Its entries read it live on any day: the other days refetch when next opened.
         assertNull(nutrition.day("2026-11-07").first())
         assertEquals(300.0, nutrition.day("2026-11-08").first()!!.totals.calories)
+    }
+
+    @Test
+    fun onlyACustomFoodWithNoOwnerIsAnotherAthletes() {
+        fun decode(json: String) = ApiJson.decodeFromString(NutritionFood.serializer(), json)
+        val own = food("c1", "Granola", isPublic = true)
+
+        assertFalse(decode(own).sharedByAnotherAthlete)
+        // The server blanks the owner of a food that isn't the reader's.
+        assertTrue(decode(own.replace(""""createdByUserId":"u1"""", """"createdByUserId":null""")).sharedByAnotherAthlete)
+        // A provider's food has no owner either.
+        val provider = own.replace(""""source":"custom"""", """"source":"usda"""").replace(""""createdByUserId":"u1",""", "")
+        assertFalse(decode(provider).sharedByAnotherAthlete)
     }
 
     @Test

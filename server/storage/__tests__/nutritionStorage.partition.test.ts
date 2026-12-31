@@ -13,6 +13,7 @@ import { NutritionStorage } from "../nutrition";
 const EXPECTED_METHODS: Record<string, readonly string[]> = {
   nutritionFoods: [
     "searchLocalFoods",
+    "matchLocalFood",
     "upsertFoods",
     "getVisibleFoodById",
     "getFoodBySourceId",

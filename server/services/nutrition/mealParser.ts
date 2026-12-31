@@ -132,10 +132,11 @@ export async function parseMealFromPhoto(
 }
 
 /**
- * Resolve each parsed item's name to a visible `Food` (local cache only — one
- * indexed query per item, no USDA round-trip at parse time) and attach a scaled
- * macro preview. Unresolved items get `foodId: null`; the client must pick a
- * match (which enriches from USDA on demand) before logging them.
+ * Resolve each parsed item's name to a `Food` (local cache only — one indexed
+ * query per item, no USDA round-trip at parse time) and attach a scaled macro
+ * preview. The match is a provider's food or the athlete's own, never one
+ * another athlete shared. Unresolved items get `foodId: null`; the client must
+ * pick a match (which enriches from USDA on demand) before logging them.
  */
 export async function resolveAndPreview(
   raw: MealParseRaw,
@@ -143,7 +144,7 @@ export async function resolveAndPreview(
 ): Promise<{ items: ParsedFoodItem[]; warnings: string[] }> {
   const items = await Promise.all(
     raw.items.map(async (item): Promise<ParsedFoodItem> => {
-      const [food] = await storage.nutrition.searchLocalFoods(item.name, userId, 1);
+      const food = await storage.nutrition.matchLocalFood(item.name, userId);
       const nutrition: NutritionMacroTotals | null = food
         ? roundMacros(scaleNutrition(food, item.quantityG))
         : null;

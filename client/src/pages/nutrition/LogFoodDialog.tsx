@@ -38,6 +38,7 @@ import { FavoriteStarButton } from "./FavoriteStarButton";
 import { GoalContributionRows } from "./GoalContributionRows";
 import { MacroRows } from "./MacroRows";
 import { MicronutrientPreviewPanel } from "./MicronutrientPreviewPanel";
+import { isSharedByAnotherAthlete, SHARED_FOOD_LABEL } from "./sharedFood";
 import { useLogTimezoneSync } from "./useLogTimezoneSync";
 import {
   appendUnique,
@@ -651,6 +652,9 @@ function LogFoodForm({
         <div className="min-w-0">
           <p className="truncate font-medium">{name}</p>
           {brand && <p className="truncate text-sm text-muted-foreground">{brand}</p>}
+          {state.mode === "create" && isSharedByAnotherAthlete(state.food) && (
+            <p className="text-sm text-muted-foreground">{SHARED_FOOD_LABEL}</p>
+          )}
         </div>
         <FavoriteStarButton foodId={detailFoodId} foodName={name} size="sm" />
       </div>
