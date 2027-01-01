@@ -487,14 +487,6 @@ describe("Post-Migration Verification: Railway + Neon", () => {
     });
 
     it("all migrations are recorded (if journal exists)", async () => {
-      // A database built by `drizzle-kit push` records no migrations: push
-      // writes no ledger, and a failed boot migrate() leaves an empty table
-      // behind. The workflow's `ledger: push` mode says so. Production is not
-      // one: it applies migrations at boot and its ledger is populated.
-      if (process.env.POST_MIGRATION_LEDGER === "push") {
-        console.warn("Skipping — push-built database, no migration ledger expected");
-        return;
-      }
       // Find the journal table in any schema
       const tableResult = await pool.query(
         `SELECT table_schema, table_name FROM information_schema.tables WHERE table_name LIKE '%drizzle%' LIMIT 1`,

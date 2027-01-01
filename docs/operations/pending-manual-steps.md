@@ -38,9 +38,6 @@ live task, not history.
 **If a verification query fails.** Every data migration named here is
 idempotent, so apply its file again with
 `psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/<file>.sql`.
-Do not use the Post-Migration Verification workflow's `ledger: push` mode on
-production: it is for a database built by `drizzle-kit push`, and production's
-ledger is populated.
 
 **Verifying.** `pnpm ops:restore-drill` probes the 0081, 0082 and 0091 steps (no
 ownerless private rows, no duplicate target versions, at most one in-flight plan
