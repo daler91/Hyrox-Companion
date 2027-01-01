@@ -456,7 +456,7 @@ public object ApiEndpoints {
 
     /**
      * POST /api/v1/garmin/connect: Connect Garmin
-     * Logs in to Garmin with the athlete's Garmin credentials and, only if that succeeds, stores them encrypted with the session tokens. Replaces any existing connection, so the next sync backfills 90 days again. Rate limited to 5 per 15 minutes.
+     * Logs in to Garmin with the athlete's Garmin credentials and, only if that succeeds, stores them encrypted with the session tokens. Replaces any existing connection, so the next sync backfills 90 days again. Rate limited to 5 per 15 minutes and 10 a day per athlete, to 10 a day for one Garmin email whoever asks, and to 60 an hour for the whole app.
      */
     public object PostGarminConnect : ApiEndpoint<PostGarminConnectRequest, PostGarminConnectResponse>(
         method = HttpMethod.Post,

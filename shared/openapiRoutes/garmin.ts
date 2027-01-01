@@ -64,7 +64,7 @@ export function registerGarminPaths(registry: OpenAPIRegistry, common: OpenApiCo
     tags: ["Garmin"],
     summary: "Connect Garmin",
     description:
-      "Logs in to Garmin with the athlete's Garmin credentials and, only if that succeeds, stores them encrypted with the session tokens. Replaces any existing connection, so the next sync backfills 90 days again. Rate limited to 5 per 15 minutes.",
+      "Logs in to Garmin with the athlete's Garmin credentials and, only if that succeeds, stores them encrypted with the session tokens. Replaces any existing connection, so the next sync backfills 90 days again. Rate limited to 5 per 15 minutes and 10 a day per athlete, to 10 a day for one Garmin email whoever asks, and to 60 an hour for the whole app.",
     security: common.security,
     request: { body: { content: { "application/json": { schema: garminConnectBodySchema } } } },
     responses: {
@@ -89,6 +89,10 @@ export function registerGarminPaths(registry: OpenAPIRegistry, common: OpenApiCo
       ...common.error(
         401,
         "Not signed in; or GARMIN_AUTH_FAILED, Garmin refused the login (the message says why)",
+      ),
+      ...common.error(
+        429,
+        "RATE_LIMITED: too many sign-ins by this athlete, for this Garmin email or in the whole app (the message says which); Retry-After says when to try again",
       ),
     },
   });

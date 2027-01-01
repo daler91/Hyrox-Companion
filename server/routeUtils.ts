@@ -45,7 +45,25 @@ function createRateLimitStore(category: string, windowMs: number) {
 // limiter because both instances share the same Postgres store key.
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-function buildLimiter(category: string, maxRequests: number, windowMs: number, failOpen: boolean) {
+export interface RateLimiterOptions {
+  /**
+   * Counts every caller together in the bucket this names, instead of each on
+   * their own. It is for something all accounts share, where anyone with several
+   * accounts would otherwise get a new allowance with each. The name is stored
+   * as is, so digest anything personal (`keyedDigest` in ./crypto).
+   */
+  readonly sharedBucket?: (req: Request) => string;
+  /** The 429's message, where "wait N seconds" would not help the athlete. */
+  readonly message?: string;
+}
+
+function buildLimiter(
+  category: string,
+  maxRequests: number,
+  windowMs: number,
+  failOpen: boolean,
+  { sharedBucket, message }: RateLimiterOptions,
+) {
   const retryAfterSec = Math.ceil(windowMs / 1000);
   // The bucket names the limiter, not just its category. Keyed by category
   // alone, every limiter sharing one (workoutSet at 120/min for set-cell
@@ -67,29 +85,37 @@ function buildLimiter(category: string, maxRequests: number, windowMs: number, f
     // happens to equal a client IP (CODEBASE_AUDIT.md §2). `:user:` stays
     // directly before the id: account erasure purges a user's buckets by it.
     keyGenerator: (req: Request) => {
+      if (sharedBucket) return `${bucket}:shared:${sharedBucket(req)}`;
       const userId = resolveAuthUserId(req);
       if (userId) return `${bucket}:user:${userId}`;
       if (req.ip) return `${bucket}:ip:${req.ip}`;
       return "";
     },
     // Skip rate-limiting entirely when there is no identifier.
-    skip: (req: Request) => !resolveAuthUserId(req) && !req.ip,
-    standardHeaders: true,   // RateLimit-* headers (RFC 6585)
+    skip: (req: Request) => !sharedBucket && !resolveAuthUserId(req) && !req.ip,
+    // RateLimit-* headers (RFC 6585). A shared count is other people's use, so
+    // it is left out of what the caller sees.
+    standardHeaders: !sharedBucket,
     legacyHeaders: false,     // Disable X-RateLimit-* headers
     handler: (_req: Request, res: Response) => {
       res.setHeader("Retry-After", String(retryAfterSec));
       res.status(429).json({
-        error: `Too many requests. Please wait ${retryAfterSec} seconds before trying again.`,
+        error: message ?? `Too many requests. Please wait ${retryAfterSec} seconds before trying again.`,
         code: "RATE_LIMITED",
       });
     },
   });
 }
 
+/**
+ * A limiter for one route or group of routes. Limiters are cached by category,
+ * cap and window, so one with options needs a category of its own.
+ */
 export function rateLimiter(
   category: string,
   maxRequests: number,
   windowMs: number = DEFAULT_WINDOW_MS,
+  options: RateLimiterOptions = {},
 ) {
   // Return a wrapper closure so the limiter is evaluated at request time. This
   // is crucial for tests (where `clearRateLimitBuckets` recreates instances)
@@ -98,7 +124,7 @@ export function rateLimiter(
     const failOpen = SAFE_METHODS.has(req.method);
     const cacheKey = `${category}:${maxRequests}:${windowMs}:${failOpen ? "open" : "closed"}`;
     if (!limiterCache.has(cacheKey)) {
-      limiterCache.set(cacheKey, buildLimiter(category, maxRequests, windowMs, failOpen));
+      limiterCache.set(cacheKey, buildLimiter(category, maxRequests, windowMs, failOpen, options));
     }
     const limiter = limiterCache.get(cacheKey);
     if (!limiter) throw new Error(`Rate limiter not found for ${category}`);

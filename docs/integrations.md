@@ -205,7 +205,8 @@ Every limiter comes from `rateLimiter()` in `server/routeUtils.ts`, which keys i
 - Webhook endpoint (`GET` and `POST`): 300 requests per minute per client IP (`stravaWebhook`), a flood guard for the unauthenticated receiver
 
 The Garmin equivalents mirror these: connect and sync at 5 per 15 minutes,
-status at 60, disconnect at 10.
+status at 60, disconnect at 10. Connect has three more limits, in the Garmin
+[Safety Stack](#safety-stack).
 
 ### Registered Routes
 
@@ -306,7 +307,7 @@ No server-side Garmin client/secret is needed -- there is nothing to configure i
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/garmin/status` | Returns `{ connected, garminDisplayName?, lastSyncedAt?, lastError? }` for the authenticated user. |
-| POST | `/api/v1/garmin/connect` | Body `{ email, password }`. Attempts a fresh login *before* persisting credentials; stores the row only on success. Rate-limited to 5 per 15-minute window per user. |
+| POST | `/api/v1/garmin/connect` | Body `{ email, password }`. Attempts a fresh login *before* persisting credentials; stores the row only on success. Rate-limited per user, per Garmin email and app-wide (layer 1 of the [Safety Stack](#safety-stack)). |
 | DELETE | `/api/v1/garmin/disconnect` | Removes the user's `garmin_connections` row (tokens, credentials, display name). |
 | POST | `/api/v1/garmin/sync` | Pages through `getActivities()` 20 at a time back to the last sync less 7 days (90 days on a first sync), at most 5 pages per sync, dedupes against `(user_id, garmin_activity_id)`, writes each new log together with its one synthesised exercise set (`recordingSetRow` in `server/services/deviceActivitySets.ts`, none for a sport a set cannot describe, such as strength training) in one transaction, and returns `{ success, imported, skipped, total }` (C26). Rate-limited to 5 per 15-minute window per user. |
 
@@ -314,7 +315,7 @@ All mutating routes go through `protectedMutationGuards` (authentication + idemp
 
 ### Safety Stack
 
-The order matters: each layer is designed to short-circuit requests before they cost the application a Garmin round-trip. The layer numbers are the ones the header comment in `server/garmin.ts` uses, not the order the checks run in. The diagram shows the run order. After the per-route limiter, both routes check the global breaker (`rejectIfCircuitOpen()`), so on `/sync` it runs before the connection row is even read. `/sync` then runs its preflight on the stored connection (`rejectSyncPreflight()`: not connected, minimum interval, prior `lastError`). The per-user lock is taken last and held for the Garmin work itself. `/connect` skips layers 3, 4 and 6, because it has no stored connection to check and always performs a fresh login.
+The order matters: each layer is designed to short-circuit requests before they cost the application a Garmin round-trip. The layer numbers are the ones the header comment in `server/garmin.ts` uses, not the order the checks run in. The diagram shows the run order. After the per-route limiter, both routes check the global breaker (`rejectIfCircuitOpen()`), so on `/sync` it runs before the connection row is even read. On `/connect` the rest of layer 1 comes after that check, so an attempt refused there doesn't count towards a daily or shared limit. `/sync` then runs its preflight on the stored connection (`rejectSyncPreflight()`: not connected, minimum interval, prior `lastError`). The per-user lock is taken last and held for the Garmin work itself. `/connect` skips layers 3, 4 and 6, because it has no stored connection to check and always performs a fresh login.
 
 ```mermaid
 flowchart TD
@@ -322,7 +323,9 @@ flowchart TD
     L1 -- over --> R429a["429 RATE_LIMITED"]
     L1 -- ok --> L5{"Layer 5 — Global 429 breaker<br/>blockedUntil &gt; now?"}
     L5 -- tripped --> R503["503 GARMIN_CIRCUIT_OPEN"]
-    L5 -- "ok, /connect" --> L2
+    L5 -- "ok, /connect" --> L1b{"Layer 1 — Sign-in limits<br/>10 / day per user, 10 / day per Garmin email,<br/>60 / hour app-wide"}
+    L1b -- over --> R429a
+    L1b -- ok --> L2
     L5 -- "ok, /sync" --> L3{"Layer 3 — Min sync interval<br/>lastSyncedAt &lt; 5min?"}
     L3 -- too soon --> R429b["429 GARMIN_SYNC_TOO_SOON"]
     L3 -- ok --> L4{"Layer 4 — Prior lastError<br/>on the connection?"}
@@ -346,7 +349,7 @@ Two checks outside the numbered layers also answer early. `/connect` validates i
 
 | Layer | Mechanism | File location |
 |---|---|---|
-| 1. Per-route rate limiter | 5 requests per 15 minutes per authenticated user on `/connect` and `/sync` | `garminConnectLimiter`, `garminSyncLimiter` in `server/garmin.ts` |
+| 1. Per-route rate limiters | 5 requests per 15 minutes per authenticated user on `/connect` and `/sync`. `/connect` also allows 10 sign-ins per day per user, 10 per day for one Garmin email and 60 per hour for the whole app. The last two are counted across users, because every sign-in leaves from the server's IP with a password the caller typed, and someone with several accounts gets a new per-user limit with each. The counter's key holds a keyed digest of the Garmin email (`keyedDigest()` in `server/crypto.ts`), not the address. | `garminConnectLimiter`, `garminSyncLimiter`, `garminConnectDayLimiter`, `garminAccountLimiter`, `garminAppLimiter` in `server/garmin.ts` |
 | 2. Per-user in-flight mutex | Rejects overlapping `/connect` or `/sync` calls for the same user with HTTP 409 `GARMIN_BUSY`. Catches the gap between the rate limiter and completion. Taken after the route-level checks and held for the Garmin work itself. The claim is held in the in-process `inFlightUsers` set and also as a `garmin:inflight:<userId>` key in `server_runtime_cache`, which is atomic across instances, so a double-tap that lands on two instances is caught too. That key has a TTL in case the process dies mid-call: 450 seconds, longer than the slowest sync (an OAuth2 refresh, a login and all `GARMIN_MAX_SYNC_PAGES` activity pages, each at its 60-second timeout), so a live sync never loses it. If the shared store is unreachable, the local set alone decides. | `withUserLock()` + `inFlightUsers: Set<string>` + `claimSharedUserLock()` |
 | 3. Minimum sync interval | Rejects `/sync` with HTTP 429 `GARMIN_SYNC_TOO_SOON` if `lastSyncedAt` is under 5 minutes old. | `MIN_SYNC_INTERVAL_MS = 5 * 60 * 1000` |
 | 4. Fail-fast on `lastError` | If a previous sync left `lastError` set, refuse to retry automatically and return HTTP 401 `GARMIN_RECONNECT_REQUIRED`. The user must disconnect + reconnect, which caps the cost of a broken connection to one failed login attempt. | `rejectSyncPreflight()` (called by `handleGarminSync`) + `getGarminClient()` |

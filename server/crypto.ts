@@ -197,6 +197,18 @@ export function reencryptToken(encryptedData: string): string {
   return encryptToken(decryptToken(encryptedData));
 }
 
+/**
+ * A digest of `value` for a stored key that must not give the value away. It is
+ * keyed, because with a plain hash anyone who can read the table could test a
+ * guessed email address against it. The key is derived from the encryption key
+ * under `label`, so digests made for different purposes never match. It changes
+ * when the encryption key rotates, so use it for short-lived keys only.
+ */
+export function keyedDigest(label: string, value: string): string {
+  const key = crypto.createHmac("sha256", getKey(currentKeyVersion())).update(label).digest();
+  return crypto.createHmac("sha256", key).update(value).digest("hex");
+}
+
 /** Reset the derived-key cache. Exposed for tests that swap env mid-suite. */
 export function __resetKeyringForTests(): void {
   keyringCache.clear();

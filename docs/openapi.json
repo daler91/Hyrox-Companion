@@ -13745,7 +13745,7 @@
           "Garmin"
         ],
         "summary": "Connect Garmin",
-        "description": "Logs in to Garmin with the athlete's Garmin credentials and, only if that succeeds, stores them encrypted with the session tokens. Replaces any existing connection, so the next sync backfills 90 days again. Rate limited to 5 per 15 minutes.",
+        "description": "Logs in to Garmin with the athlete's Garmin credentials and, only if that succeeds, stores them encrypted with the session tokens. Replaces any existing connection, so the next sync backfills 90 days again. Rate limited to 5 per 15 minutes and 10 a day per athlete, to 10 a day for one Garmin email whoever asks, and to 60 an hour for the whole app.",
         "security": [
           {
             "BearerAuth": []
@@ -13845,7 +13845,7 @@
             }
           },
           "429": {
-            "description": "Rate limited; Retry-After says when to try again",
+            "description": "RATE_LIMITED: too many sign-ins by this athlete, for this Garmin email or in the whole app (the message says which); Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {

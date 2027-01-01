@@ -158,14 +158,15 @@ A strict origin allowlist is enforced. The `origin` callback in `server/index.ts
 
 ### Rate Limiting
 
-`server/routeUtils.ts` exports a `rateLimiter(category, maxRequests, windowMs)` factory. Key properties:
+`server/routeUtils.ts` exports a `rateLimiter(category, maxRequests, windowMs, options?)` factory. Key properties:
 
 - Per-user keying (falls back to IP for unauthenticated requests), namespaced by limiter: the bucket key is `${category}:${maxRequests}:${windowMs}:user:${id}` (or `:ip:`), so two limiters that share a category but not a cap or window keep separate counters
 - Default window: 60 seconds (`DEFAULT_RATE_LIMIT_WINDOW_MS`)
 - Standard `RateLimit-*` headers (`standardHeaders: true`); the legacy `X-RateLimit-*` headers are off
 - Returns `429` with `Retry-After` header and `RATE_LIMITED` error code
 - Limiter instances are cached per `(category, maxRequests, windowMs)` tuple, one fail-open and one fail-closed instance each (see below)
-- A request with neither a user id nor an IP (`req.ip`) is not rate-limited
+- `options.sharedBucket` names a bucket that every caller counts towards (`…:shared:${name}`) in place of the per-user one, and `options.message` replaces the `429` text. A shared limiter sends no `RateLimit-*` headers, which would show other people's use. The cache ignores options, so a limiter that has them needs its own category. Connecting Garmin is the only user ([Safety Stack](integrations.md#safety-stack))
+- A request with neither a user id nor an IP (`req.ip`) is not rate-limited, except by a shared bucket
 - Uses PostgreSQL-backed `rate_limit_buckets` outside tests so limits are shared across app replicas
 - **Store-error behaviour is split by method** (`passOnStoreError` is chosen per request in `server/routeUtils.ts`): safe methods (`GET`, `HEAD`, `OPTIONS`) fail **open**, so a Postgres blip cannot 500 the entire read surface; everything else — every mutation, and therefore every auth, AI-spend and write route — fails **closed**, where allowing unthrottled requests during a store outage is the bigger risk. An attacker cannot defeat the limiter on a mutating route by inducing store errors. Counts stay unified per limiter because both instances share the same Postgres key.
 - Every authenticated `/api/v1` route carries a limiter, including plain reads such as `GET /api/v1/plans`, `GET /api/v1/plans/:id`, `GET /api/v1/preferences` and the Strava/Garmin status and disconnect routes.
@@ -485,7 +486,7 @@ Two Postgres tables hold the state that replicas share. `server/sharedRuntimeSta
 
 `server/routeUtils.ts` provides shared utilities used across route modules:
 
-- `rateLimiter(category, max, windowMs)` -- per-route rate limiting factory
+- `rateLimiter(category, max, windowMs, options?)` -- per-route rate limiting factory
 - `validateBody(schema)` / `validateQuery(schema)` / `validateParams(schema)` -- Zod-based validation middleware for the request body, query string, and route params. On success the parsed (coerced) value is written back with `Object.defineProperty`, because Express 5 exposes `req.query` as a read-only getter that a plain `req.query = ...` assignment throws on.
 - `asyncHandler(fn)` -- wraps async route handlers with error forwarding to `next(err)`
 - `formatValidationErrors(error)` / `sendValidationError(res, error)` -- format Zod errors into safe client-facing `{ path, message }` issues and send the `400 VALIDATION_ERROR` response the validators use
