@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const showSpy = vi.fn();
@@ -87,6 +87,16 @@ async function loadApp() {
   return mod.default;
 }
 
+/**
+ * `/` imports Timeline twice at once, from `lazy` and from the preload, and
+ * Vitest gives the second of two concurrent imports the real page instead of
+ * the mock. Importing it first means both get the mock.
+ */
+async function resetModulesWithTimelineMocked() {
+  vi.resetModules();
+  await import("@/pages/Timeline");
+}
+
 describe("page preload while the user row loads", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -132,17 +142,13 @@ describe("page preload while the user row loads", () => {
 });
 
 describe("page preload from a link", () => {
-  beforeEach(() => {
-    vi.resetModules();
+  beforeEach(async () => {
+    await resetModulesWithTimelineMocked();
     loadedPages.clear();
     (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress = {};
   });
 
   afterEach(() => {
-    // Before the URL goes back to "/", which would mount Timeline again. Two
-    // concurrent imports of a mocked module (lazy and preload, on first load)
-    // give the second one the real page in Vitest.
-    cleanup();
     globalThis.history.replaceState(null, "", "/");
     delete (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress;
   });
@@ -167,7 +173,9 @@ describe("page preload from a link", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.getByTestId("timeline-page")).toBeInTheDocument();
 
-    act(() => globalThis.history.pushState(null, "", `/${slug}`));
+    act(() => {
+      globalThis.history.pushState(null, "", `/${slug}`);
+    });
     expect(screen.getByTestId(`${slug}-page`)).toBeInTheDocument();
     expect(screen.queryByTestId("loading-spinner")).not.toBeInTheDocument();
   });
@@ -188,9 +196,9 @@ describe("page preload from a link", () => {
 });
 
 describe("App providers", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     showSpy.mockClear();
-    vi.resetModules();
+    await resetModulesWithTimelineMocked();
     vi.unstubAllEnvs();
     delete (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress;
   });
