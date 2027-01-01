@@ -79,6 +79,7 @@ beforeEach(() => {
   login.mockRejectedValue(new Error("Request failed: 401 Unauthorized"));
   __testing.setGarminConnectCtor(FakeGarminConnect as unknown as typeof GarminConnectType);
   __testing.garminCircuitBreaker._resetForTests();
+  __testing.garminLoginBreaker._resetForTests();
   const router = express.Router();
   registerGarminRoutes(router);
   app = createTestApp(router);
@@ -154,12 +155,15 @@ describe("POST /connect limits", () => {
     expect(login).toHaveBeenCalledTimes(10);
   });
 
-  it("doesn't count an attempt that was refused because Garmin calls are paused", async () => {
-    __testing.garminCircuitBreaker.trip("returned 429");
+  it.each([
+    ["every Garmin call is", __testing.garminCircuitBreaker],
+    ["only logins are", __testing.garminLoginBreaker],
+  ])("doesn't count an attempt that was refused because %s paused", async (_label, breaker) => {
+    breaker.trip("returned 429");
     const paused = await connectAsEach(10, () => "victim@example.com");
     expect(new Set(paused)).toEqual(new Set([503]));
 
-    __testing.garminCircuitBreaker._resetForTests();
+    breaker._resetForTests();
 
     expect((await connect("athlete-10", "victim@example.com")).status).toBe(401);
   });

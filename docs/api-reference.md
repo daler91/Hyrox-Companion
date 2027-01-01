@@ -2121,7 +2121,7 @@ Strava webhook event receiver — the push half of [automatic sync](integrations
 
 Garmin Connect sync uses a reverse-engineered SSO flow (email + password), not a public OAuth application. See [Integrations → Garmin Connect](integrations.md#garmin-connect-integration) for the rationale, safety stack, and storage model.
 
-All mutating routes apply `protectedMutationGuards` (auth + idempotency; CSRF is enforced globally, as for every mutation). `POST /connect` and `POST /sync` short-circuit with HTTP 503 `GARMIN_CIRCUIT_OPEN` while the global 429 circuit breaker is tripped (30 minutes after any Garmin 429); `/status` and `/disconnect` do not check it. A trip is persisted to `server_runtime_cache` under `garmin:breaker`, and every instance re-reads it before each Garmin API call, so a 429 seen by one instance freezes them all.
+All mutating routes apply `protectedMutationGuards` (auth + idempotency; CSRF is enforced globally, as for every mutation). When Garmin answers a call with a 429, the server stops making such calls for 30 minutes and answers a request that needs one with HTTP 503 `GARMIN_CIRCUIT_OPEN`. A 429 to a login stops only logins: `POST /connect`, and a `POST /sync` whose stored tokens no longer work. A 429 to any other call stops every `/connect` and `/sync`. `/status` and `/disconnect` make no Garmin call, so they keep working. Both pauses are persisted to `server_runtime_cache` (`garmin:login-breaker` and `garmin:breaker`), and every instance re-reads them before each Garmin call, so a 429 seen by one instance counts on them all.
 
 ### GET /api/v1/garmin/status
 
@@ -2129,7 +2129,7 @@ Returns the Garmin connection state for the authenticated user.
 
 - **Auth:** Required
 - **Rate limit:** `garmin-status` category, 60 per 15 minutes
-- **Response:** `{ connected: false }` or `{ connected: true, garminDisplayName: string | null, lastSyncedAt: string | null, lastError: string | null, syncPausedUntil: string | null }`. `syncPausedUntil` is set while the Garmin circuit breaker is open (read from the shared state first, so a trip on another instance shows), and until then `/connect` and `/sync` answer `503 GARMIN_CIRCUIT_OPEN`.
+- **Response:** `{ connected: false }` or `{ connected: true, garminDisplayName: string | null, lastSyncedAt: string | null, lastError: string | null, syncPausedUntil: string | null }`. `syncPausedUntil` is set while every Garmin call is paused (read from the shared state first, so a pause begun on another instance shows), and until then `/connect` and `/sync` answer `503 GARMIN_CIRCUIT_OPEN`. It is `null` while only logins are paused.
 
 ### POST /api/v1/garmin/connect
 
@@ -2149,7 +2149,7 @@ Authenticate with Garmin using email + password and persist the encrypted creden
   - `401 { code: "GARMIN_AUTH_FAILED" }` — invalid credentials or 2SV enabled (see error translation in `server/garmin.ts`)
   - `409 { code: "GARMIN_BUSY" }` — another Garmin op for the same user is in progress (per-user mutex)
   - `429 { code: "RATE_LIMITED" }` — one of the limits above; the message says which
-  - `503 { code: "GARMIN_CIRCUIT_OPEN" }` — global 429 breaker is tripped
+  - `503 { code: "GARMIN_CIRCUIT_OPEN" }` — logins or all Garmin calls are paused after a 429; the message says for how long
 
 ### DELETE /api/v1/garmin/disconnect
 
@@ -2169,7 +2169,7 @@ Imports the most recent activities from Garmin into `workout_logs`.
   - `404 { code: "GARMIN_NOT_CONNECTED" }`
   - `429 { code: "GARMIN_SYNC_TOO_SOON" }` — less than 5 minutes since `lastSyncedAt`
   - `401 { code: "GARMIN_RECONNECT_REQUIRED" }` — prior `lastError` is set; user must disconnect + reconnect
-  - `503 { code: "GARMIN_CIRCUIT_OPEN" }` — global 429 breaker tripped
+  - `503 { code: "GARMIN_CIRCUIT_OPEN" }` — all Garmin calls are paused after a 429, or only logins are and this sync has to log in
 - **Behavior:** Calls `client.getActivities(start, 20)` a page at a time until a short page, a page reaching back past the last sync less 7 days (90 days back on a first sync), or 5 pages, whichever comes first; a failed page fails the whole sync. Skips activities already imported (on a live workout or one in the recycle bin) and recordings the athlete's Strava sync already brought in, dedupes against the partial unique index `(user_id, garmin_activity_id) WHERE garmin_activity_id IS NOT NULL`, and inserts the new rows via `onConflictDoNothing`, each with its one synthesised exercise set (a distance-and-time set for runs, rides, swims, rows and walks; none for strength or generic sessions) in the same transaction (C26).
 - **Success response:** `{ success: true, imported: number, skipped: number, total: number }` — `imported` is the true insert count; already-imported activities, Strava duplicates and anything caught by the partial index are rolled into `skipped`. `lastSyncedAt` is advanced, and the analytics caches are invalidated when anything was imported.
 - **Error responses:** `401 GARMIN_AUTH_FAILED` (the stored session could not be restored), `502 GARMIN_API_ERROR` (a token refresh or activity fetch failed, or the login was rate limited; `lastError` is persisted, so later syncs answer `GARMIN_RECONNECT_REQUIRED`, only when Garmin rejected the credentials), `409 GARMIN_BUSY`.

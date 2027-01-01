@@ -82,9 +82,13 @@ import { getUserId } from "./types";
 //   automatically. Force the user to disconnect+reconnect explicitly. This
 //   means each broken connection costs at most ONE failed login attempt.
 //
-// Layer 5 — Global 429 circuit breaker (garminCircuitBreaker)
-//   If ANY Garmin call returns 429, freeze ALL Garmin operations across all
-//   users for GLOBAL_429_COOLDOWN_MS. The trip is shared through
+// Layer 5 — 429 circuit breakers (garminCircuitBreaker, garminLoginBreaker)
+//   If a Garmin API call returns 429, freeze ALL Garmin operations across all
+//   users for GLOBAL_429_COOLDOWN_MS. If a login returns 429, freeze only
+//   logins, for as long: Garmin may be refusing one account, and a sync with
+//   working tokens never logs in, so one athlete's login mustn't stop everyone
+//   else's sync. If Garmin is refusing the whole server, the first API call it
+//   answers with a 429 freezes the rest. A trip is shared through
 //   server_runtime_cache, so every instance freezes, not just the one that
 //   saw the 429 (W14, below). The official advice
 //   from python-garminconnect is "wait 60 seconds" — we wait much longer
@@ -120,7 +124,7 @@ const GARMIN_MAX_SYNC_PAGES = 5;
 const GARMIN_SYNC_OVERLAP_MS = 7 * 24 * 60 * 60 * 1000;
 const GARMIN_FIRST_SYNC_BACKFILL_MS = 90 * 24 * 60 * 60 * 1000;
 
-// How long the global circuit breaker stays tripped after a 429. Generous
+// How long a circuit breaker stays tripped after a 429. Generous
 // because we don't know how widely the ban applies — better to wait too long
 // than to keep poking and extend the ban.
 const GLOBAL_429_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
@@ -179,12 +183,19 @@ const garminStatusLimiter = rateLimiter("garmin-status", 60, RATE_LIMIT_WINDOW_1
 const garminDisconnectLimiter = rateLimiter("garmin-disconnect", 10, RATE_LIMIT_WINDOW_15M_MS);
 
 // =============================================================================
-// Layer 5 — Global 429 circuit breaker
+// Layer 5 — 429 circuit breakers
 // =============================================================================
 
-const garminCircuitBreaker = {
-  /** Unix-ms timestamp until which all Garmin operations are frozen. */
-  blockedUntil: 0 as number,
+class GarminBreaker {
+  /** Unix-ms timestamp until which this breaker's own freeze lasts. */
+  blockedUntil = 0;
+
+  constructor(
+    readonly cacheKey: string,
+    private readonly frozen: string,
+    /** A breaker that covers these operations too: while it is open, so is this one. */
+    readonly wider?: GarminBreaker,
+  ) {}
 
   trip(reason: string): void {
     this.blockedUntil = Date.now() + GLOBAL_429_COOLDOWN_MS;
@@ -192,42 +203,48 @@ const garminCircuitBreaker = {
     // bearer:disable javascript_lang_logger_leak
     logger.error(
       { context: LOG_CTX, reason, until: new Date(this.blockedUntil).toISOString() },
-      "Garmin circuit breaker tripped — freezing all Garmin operations",
+      `Garmin circuit breaker tripped — freezing ${this.frozen}`,
     );
     // W14: share the trip so sibling instances freeze too.
-    persistBreakerBlock(this.blockedUntil);
-  },
+    persistBreakerBlock(this);
+  }
 
   isOpen(): boolean {
-    return Date.now() < this.blockedUntil;
-  },
+    return this.remainingMs() > 0;
+  }
 
   remainingMs(): number {
-    return Math.max(0, this.blockedUntil - Date.now());
-  },
+    return Math.max(0, this.blockedUntil - Date.now(), this.wider?.remainingMs() ?? 0);
+  }
 
   // Exposed only for tests; never call from request handlers.
   _resetForTests(): void {
     this.blockedUntil = 0;
-  },
-};
+  }
+}
+
+const garminCircuitBreaker = new GarminBreaker("garmin:breaker", "all Garmin operations");
+const garminLoginBreaker = new GarminBreaker(
+  "garmin:login-breaker",
+  "Garmin logins",
+  garminCircuitBreaker,
+);
 
 // =============================================================================
 // W14 — cross-instance breaker state
 // =============================================================================
-// The breaker above is per-process. Persisting each trip to
+// The breakers above are per-process. Persisting each trip to
 // server_runtime_cache and refreshing from it before every gated call means a
 // 429 seen by ANY instance freezes them all — so a partial ban can't be
 // amplified into a wider one by siblings that never saw the 429. Best-effort:
 // the in-process timestamp stays authoritative if the shared store is down, and
 // the whole path is skipped under test to keep unit tests DB-free.
-const GARMIN_BREAKER_CACHE_KEY = "garmin:breaker";
 
-function persistBreakerBlock(blockedUntil: number): void {
+function persistBreakerBlock({ cacheKey, blockedUntil }: GarminBreaker): void {
   if (env.NODE_ENV === "test") return;
   // Deliberately unawaited (best-effort), in the repo's `void promise.catch()`
   // idiom for no-floating-promises; DeepSource's no-void check is silenced here.
-  void setRuntimeCache(GARMIN_BREAKER_CACHE_KEY, { blockedUntil }, GLOBAL_429_COOLDOWN_MS).catch( // skipcq
+  void setRuntimeCache(cacheKey, { blockedUntil }, GLOBAL_429_COOLDOWN_MS).catch( // skipcq
     (err: unknown) => {
       // err is a runtime-cache write error; the row holds only a timestamp.
       // bearer:disable javascript_lang_logger_leak
@@ -236,12 +253,13 @@ function persistBreakerBlock(blockedUntil: number): void {
   );
 }
 
-async function refreshBreakerFromShared(): Promise<void> {
+async function refreshBreakerFromShared(breaker: GarminBreaker): Promise<void> {
   if (env.NODE_ENV === "test") return;
+  if (breaker.wider) await refreshBreakerFromShared(breaker.wider);
   try {
-    const shared = await getRuntimeCache<{ blockedUntil: number }>(GARMIN_BREAKER_CACHE_KEY);
-    if (shared && shared.blockedUntil > garminCircuitBreaker.blockedUntil) {
-      garminCircuitBreaker.blockedUntil = shared.blockedUntil;
+    const shared = await getRuntimeCache<{ blockedUntil: number }>(breaker.cacheKey);
+    if (shared && shared.blockedUntil > breaker.blockedUntil) {
+      breaker.blockedUntil = shared.blockedUntil;
     }
   } catch (err) {
     // err is a runtime-cache read error; the row holds only a timestamp.
@@ -306,8 +324,8 @@ function looksLike429(err: unknown): boolean {
 }
 
 /** The athlete-facing text for an open breaker, with the wait rounded up to minutes. */
-function circuitOpenMessage(): string {
-  return `Garmin temporarily blocked us due to rate limits. Please try again in about ${Math.ceil(garminCircuitBreaker.remainingMs() / 60_000)} minutes.`;
+function circuitOpenMessage(breaker: GarminBreaker): string {
+  return `Garmin temporarily blocked us due to rate limits. Please try again in about ${Math.ceil(breaker.remainingMs() / 60_000)} minutes.`;
 }
 
 /**
@@ -317,8 +335,8 @@ function circuitOpenMessage(): string {
  * which would also wipe the stored credentials (setGarminError).
  */
 class GarminCircuitOpenError extends Error {
-  constructor() {
-    super(circuitOpenMessage());
+  constructor(breaker: GarminBreaker) {
+    super(circuitOpenMessage(breaker));
     this.name = "GarminCircuitOpenError";
   }
 }
@@ -326,7 +344,8 @@ class GarminCircuitOpenError extends Error {
 /**
  * Wraps any Garmin API call with circuit-breaker tripping. If the call throws
  * something that looks like a 429, we trip the breaker BEFORE re-throwing so
- * the error reaches the route handler with the breaker already armed.
+ * the error reaches the route handler with the breaker already armed. A login
+ * passes garminLoginBreaker; any other call trips the global one.
  */
 // C4 + S6: the @flow-js/garmin-connect SDK exposes no AbortSignal on its
 // high-level methods, so we can't abort the underlying socket on a hung call.
@@ -334,17 +353,21 @@ class GarminCircuitOpenError extends Error {
 // linger, but the app-level promise — and the per-user mutex it's holding — is
 // freed within the budget instead of pinning a worker for the full job timeout.
 // A timeout is not a 429, so it never trips the breaker.
-async function withCircuitBreaker<T>(label: string, fn: () => Promise<T>): Promise<T> {
+async function withCircuitBreaker<T>(
+  label: string,
+  fn: () => Promise<T>,
+  breaker: GarminBreaker = garminCircuitBreaker,
+): Promise<T> {
   // W14: adopt any block a sibling instance recorded before gating this call.
   // The route-level check (rejectIfCircuitOpen) reads only this instance's
   // copy, so this is where a sibling's trip is first seen.
-  await refreshBreakerFromShared();
-  if (garminCircuitBreaker.isOpen()) throw new GarminCircuitOpenError();
+  await refreshBreakerFromShared(breaker);
+  if (breaker.isOpen()) throw new GarminCircuitOpenError(breaker);
   try {
     return await withTimeout(fn(), GARMIN_CALL_TIMEOUT_MS, label);
   } catch (err) {
     if (looksLike429(err)) {
-      garminCircuitBreaker.trip(`${label} returned 429`);
+      breaker.trip(`${label} returned 429`);
     }
     throw err;
   }
@@ -644,7 +667,7 @@ async function getGarminClient(userId: string, reqLog: typeof logger): Promise<G
   // the most common path to a 429.
   reqLog.info({ userId, context: LOG_CTX }, "Performing fresh Garmin login");
   try {
-    await withCircuitBreaker("login", () => client.login(email, password));
+    await withCircuitBreaker("login", () => client.login(email, password), garminLoginBreaker);
   } catch (err) {
     // An open breaker never reached Garmin; leave the connection intact.
     if (err instanceof GarminCircuitOpenError) throw err;
@@ -652,8 +675,8 @@ async function getGarminClient(userId: string, reqLog: typeof logger): Promise<G
     // A rate limit says nothing about the credentials (D11, REFACTORING_REVIEW
     // 2026-09-23). Recording it would wipe them while the message promises a
     // retry in 30 minutes, and the retry would then demand a full reconnect.
-    // withCircuitBreaker has already tripped the breaker, so the next sync is
-    // held off until the cooldown ends.
+    // withCircuitBreaker has already tripped the login breaker, so the next
+    // sync that has to log in is held off until the cooldown ends.
     if (looksLike429(err)) {
       // bearer:disable javascript_lang_logger_leak
       reqLog.warn({ userId, context: LOG_CTX }, "Garmin login rate limited; connection kept");
@@ -688,14 +711,15 @@ async function handleGarminStatus(req: Request, res: Response) {
 
     // Read the shared breaker first, so a trip seen by another instance shows
     // here too (W14).
-    await refreshBreakerFromShared();
+    await refreshBreakerFromShared(garminCircuitBreaker);
     res.json({
       connected: true,
       garminDisplayName: conn.garminDisplayName,
       lastSyncedAt: conn.lastSyncedAt,
       lastError: conn.lastError,
       // While the breaker is open, sync answers 503 GARMIN_CIRCUIT_OPEN, so the
-      // client disables Sync until this time (tech debt #55).
+      // client disables Sync until this time (tech debt #55). The login breaker
+      // isn't reported: it stops only a sync whose stored tokens are no good.
       syncPausedUntil: garminCircuitBreaker.isOpen()
         ? new Date(garminCircuitBreaker.blockedUntil).toISOString()
         : null,
@@ -721,7 +745,11 @@ async function handleGarminConnect(req: Request<Record<string, never>, unknown, 
 
       reqLog.info({ userId, context: LOG_CTX }, "Garmin /connect: starting fresh login");
       try {
-        await withCircuitBreaker("connect.login", () => client.login(email, password));
+        await withCircuitBreaker(
+          "connect.login",
+          () => client.login(email, password),
+          garminLoginBreaker,
+        );
       } catch (err) {
         if (err instanceof GarminCircuitOpenError) {
           sendCircuitOpen(res, err.message);
@@ -1001,17 +1029,17 @@ function garminSetRows(
   return rows;
 }
 
-function sendCircuitOpen(res: Response, message: string = circuitOpenMessage()): void {
+function sendCircuitOpen(res: Response, message: string): void {
   res.status(503).json({ error: message, code: "GARMIN_CIRCUIT_OPEN" });
 }
 
 /**
- * Sends a 503 and returns true when the global circuit breaker is open;
- * returns false when the caller should proceed. Shared by /connect and /sync.
+ * Sends a 503 and returns true when the circuit breaker is open; returns false
+ * when the caller should proceed. Shared by /connect and /sync.
  */
-function rejectIfCircuitOpen(res: Response): boolean {
-  if (!garminCircuitBreaker.isOpen()) return false;
-  sendCircuitOpen(res);
+function rejectIfCircuitOpen(res: Response, breaker: GarminBreaker): boolean {
+  if (!breaker.isOpen()) return false;
+  sendCircuitOpen(res, circuitOpenMessage(breaker));
   return true;
 }
 
@@ -1021,7 +1049,7 @@ function rejectIfCircuitOpen(res: Response): boolean {
  * Garmin never sees an attempt refused here, so it doesn't count against them.
  */
 function refuseWhileCircuitOpen(_req: Request, res: Response, next: NextFunction): void {
-  if (!rejectIfCircuitOpen(res)) next();
+  if (!rejectIfCircuitOpen(res, garminLoginBreaker)) next();
 }
 
 /**
@@ -1084,7 +1112,7 @@ async function answerActivityFetchFailure(
 }
 
 async function handleGarminSync(req: Request, res: Response) {
-  if (rejectIfCircuitOpen(res)) return;
+  if (rejectIfCircuitOpen(res, garminCircuitBreaker)) return;
 
   const userId = getUserId(req);
   const reqLog = reqLogger(req);
@@ -1173,6 +1201,7 @@ export function registerGarminRoutes(router: Router): void {
 // Exported for tests only.
 export const __testing = {
   garminCircuitBreaker,
+  garminLoginBreaker,
   inFlightUsers,
   withCircuitBreaker,
   withTimeout,

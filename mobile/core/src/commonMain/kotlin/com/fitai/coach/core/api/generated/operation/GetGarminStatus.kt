@@ -21,7 +21,7 @@ public data class GetGarminStatusResponse(
      */
     public val lastError: String? = null,
     /**
-     * Set while Garmin calls are paused after Garmin rate-limited the server: until then a sync answers 503 GARMIN_CIRCUIT_OPEN. Null otherwise.
+     * Set while all Garmin calls are paused after Garmin rate-limited the server: until then a sync answers 503 GARMIN_CIRCUIT_OPEN. Null otherwise, also while only logins are paused: a sync answers that 503 then only if its stored tokens no longer work.
      */
     public val syncPausedUntil: String? = null,
 )

@@ -889,7 +889,7 @@ Current use cases:
 - Planned-session duration/RPE estimates (`planned-session-estimate:*`, `server/services/sessionEstimate/plannedSessionEstimate.ts`)
 - Single-use Strava OAuth state (`strava-oauth-state:*`, `server/strava.ts`), claimed atomically with `claimRuntimeCacheKey()` so a replayed callback is rejected
 - Strava webhook subscription record (`strava:webhook-subscription`, `server/stravaWebhook.ts`) and the shared background-sync cooldown after a 429 (`strava:sync-cooldown`, `server/services/stravaAutoSync.ts`)
-- Garmin 429 breaker (`garmin:breaker`) and per-user in-flight lock (`garmin:inflight:<userId>`, claimed with `claimRuntimeCacheKey()`), both in `server/garmin.ts`
+- Garmin 429 breakers (`garmin:breaker` for every Garmin call, `garmin:login-breaker` for logins only) and per-user in-flight lock (`garmin:inflight:<userId>`, claimed with `claimRuntimeCacheKey()`), all in `server/garmin.ts`
 - What a USDA food-detail read lacked, per `fdcId`, kept 30 days (`usda-detail-read:*`, `server/services/nutrition/foodDetail.ts`)
 
 Gemini embeddings are **not** cached here: that cache is process-local by design (`server/gemini/client.ts`), so attacker-controlled input volume cannot grow this table.
