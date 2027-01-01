@@ -57,6 +57,8 @@ describe("API Integration Tests", () => {
       expect(response.body?.error || response.error?.message).toBeUndefined();
       expect(response.status).toBe(200);
       expect(Array.isArray(response.body)).toBe(true);
+      // Signing out cannot clear the browser's HTTP cache, so nothing may be in it.
+      expect(response.headers["cache-control"]).toBe("no-store");
     });
   });
 
