@@ -640,6 +640,13 @@
     "  not reachable.",
     "  Remove when a fresh lockfile resolves es-toolkit >=1.53.1 without the override.",
     "",
+    "ws@^8.0.0 -> ^8.23.4 (SCOPED KEY): fixes four high denial-of-service advisories in the WebSocket",
+    "  parser, two patched in 8.23.2 and two (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525) in 8.23.4. Pulled",
+    "  by @google/genai 3.12.0 (the latest release), which declares ws ^8.21.0, so this is a floor inside",
+    "  the parent's range. genai opens a socket only for its Live API, which server/ does not call, so",
+    "  this is defence in depth. The key is scoped because the tree also holds a ws 7.x copy.",
+    "  Remove when a fresh lockfile resolves every ws 8.x copy to >=8.23.4 without the override.",
+    "",
     "NOT an override, but a rule for this block: never add an unscoped 'typescript' key here.",
     "  Overrides match by requested package name, and the 'typescript7' devDependency is an npm",
     "  alias whose request is also 'typescript' (npm:typescript@7.0.2) - an unscoped key would",
@@ -685,7 +692,8 @@
     "semver@^6.0.0": "^6.3.2",
     "glob@^11.0.0": "^14.0.6",
     "parse5": "^8.1.1",
-    "es-toolkit": "^1.53.1"
+    "es-toolkit": "^1.53.1",
+    "ws@^8.0.0": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -776,7 +784,8 @@
       "semver@^6.0.0": "^6.3.2",
       "glob@^11.0.0": "^14.0.6",
       "parse5": "^8.1.1",
-      "es-toolkit": "^1.53.1"
+      "es-toolkit": "^1.53.1",
+      "ws@^8.0.0": "^8.23.4"
     }
   },
   "packageManager": "pnpm@9.12.0",
