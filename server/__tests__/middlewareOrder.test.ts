@@ -1,6 +1,7 @@
 // @vitest-environment node
 import type { Express } from "express";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import request from "supertest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The canonical middleware order (docs/adr-startup-pattern.md) is the
@@ -8,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * debt #70). This one boots the real server/index.ts with its I/O mocked out,
  * captures the Express app it hands to createServer, and reads the stack
  * Express will actually run, so a reordered `app.use` fails here.
+ *
+ * It also sends that app requests, for the headers index.ts sets itself.
  */
 
 const boot = vi.hoisted(() => ({ app: undefined as Express | undefined }));
@@ -110,15 +113,19 @@ function canonicalSteps(production: boolean): Array<[string, Matcher]> {
   ];
 }
 
-async function bootStack(production: boolean): Promise<StackLayer[]> {
+async function bootApp(production: boolean, overrides: Record<string, string> = {}): Promise<Express> {
   if (production) {
     const { env } = await import("../env");
     vi.doMock("../env", () => ({
-      env: { ...env, NODE_ENV: "production", ALLOW_DEV_AUTH_BYPASS: "false" },
+      env: { ...env, NODE_ENV: "production", ALLOW_DEV_AUTH_BYPASS: "false", ...overrides },
     }));
   }
   await import("../index");
-  const app = boot.app as unknown as { router: { stack: StackLayer[] } };
+  return boot.app as Express;
+}
+
+async function bootStack(production: boolean): Promise<StackLayer[]> {
+  const app = (await bootApp(production)) as unknown as { router: { stack: StackLayer[] } };
   return app.router.stack;
 }
 
@@ -153,5 +160,69 @@ describe("canonical middleware order (docs/adr-startup-pattern.md)", () => {
   it("mounts the CSP nonce middleware only in production", async () => {
     const stack = await bootStack(false);
     expect(stack.some(named("cspNonceMiddleware"))).toBe(false);
+  });
+});
+
+/**
+ * The API answers with credentials allowed, so an origin CORS lets in can read
+ * an athlete's data through the session in their browser. Echoing back whatever
+ * origin a request names would let in every website.
+ */
+describe("the production server's headers", () => {
+  let app: Express;
+
+  beforeAll(async () => {
+    vi.resetModules();
+    app = await bootApp(true, {
+      APP_URL: "https://app.example.test",
+      ALLOWED_ORIGINS: "https://one.example.test, https://two.example.test",
+    });
+  });
+
+  afterAll(() => {
+    vi.doUnmock("../env");
+  });
+
+  /** A read and the preflight of a write, as a browser on `origin` sends them. */
+  const requestsFrom = (origin: string) =>
+    Promise.all([
+      request(app).get("/api/v1/timeline").set("Origin", origin),
+      request(app)
+        .options("/api/v1/workouts")
+        .set("Origin", origin)
+        .set("Access-Control-Request-Method", "POST"),
+    ]);
+
+  it.each([
+    ["the site itself", "https://fitai.coach"],
+    ["APP_URL", "https://app.example.test"],
+    ["the first of ALLOWED_ORIGINS", "https://one.example.test"],
+    ["the second, after a space", "https://two.example.test"],
+  ])("lets %s read answers with the athlete's session", async (_label, origin) => {
+    for (const { headers } of await requestsFrom(origin)) {
+      expect(headers["access-control-allow-origin"]).toBe(origin);
+      expect(headers["access-control-allow-credentials"]).toBe("true");
+    }
+  });
+
+  it.each([
+    ["another site", "https://evil.example"],
+    ["a sandboxed page", "null"],
+    ["a host that starts with ours", "https://fitai.coach.evil.example"],
+    ["a host that ends with ours", "https://evil-fitai.coach"],
+    ["a subdomain nobody listed", "https://other.fitai.coach"],
+    ["our host on another port", "https://fitai.coach:8443"],
+    ["our host without https", "http://fitai.coach"], // DevSkim: ignore DS137138
+    ["a development server", "http://localhost:5173"], // DevSkim: ignore DS137138,DS162092
+  ])("sends %s no CORS headers", async (_label, origin) => {
+    for (const { headers } of await requestsFrom(origin)) {
+      expect(Object.keys(headers).filter((name) => name.startsWith("access-control-"))).toEqual([]);
+    }
+  });
+
+  it("tells browsers to come back over https only, for a year", async () => {
+    const { headers } = await request(app).get("/");
+
+    expect(headers["strict-transport-security"]).toContain("max-age=31536000; includeSubDomains");
   });
 });

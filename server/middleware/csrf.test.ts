@@ -2,7 +2,7 @@ import cookieParser from "cookie-parser";
 import express, { type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getAuth = vi.fn();
 
@@ -18,15 +18,15 @@ const CLERK_NOT_INSTALLED = () => {
   throw new Error("Clerk: getAuth() was called but Clerk middleware was not detected");
 };
 
-function buildApp() {
+function buildApp(csrf: Pick<typeof import("./csrf"), "csrfProtection" | "csrfTokenHandler"> = { csrfProtection, csrfTokenHandler }) {
   const app = express();
   // Production rate-limits every /api/v1 route (routeUtils.rateLimiter); the
   // test app mirrors that with an in-memory limiter no test comes near.
   app.use(rateLimit({ windowMs: 60_000, limit: 1_000 }));
   app.use(cookieParser());
   app.use(express.json());
-  app.get("/api/v1/csrf-token", csrfTokenHandler);
-  app.use("/api/v1", csrfProtection);
+  app.get("/api/v1/csrf-token", csrf.csrfTokenHandler);
+  app.use("/api/v1", csrf.csrfProtection);
   app.get("/api/v1/thing", (_req, res) => res.json({ ok: true }));
   app.post("/api/v1/thing", (_req, res) => res.json({ ok: true }));
   app.delete("/api/v1/thing", (_req, res) => res.json({ ok: true }));
@@ -136,6 +136,33 @@ describe("csrfProtection with bearer-token clients", () => {
     const res = await agent.post("/api/v1/thing").set("x-csrf-token", tokenRes.body.csrfToken).send({});
 
     expect(res.status).toBe(200);
+  });
+});
+
+describe("the CSRF cookie in production", () => {
+  beforeEach(() => {
+    getAuth.mockReset();
+    vi.resetModules();
+    vi.doMock("../env", () => ({
+      env: { NODE_ENV: "production", CSRF_SECRET: "test-csrf-secret-test-csrf-secret-0123" },
+    }));
+  });
+
+  afterEach(() => {
+    vi.doUnmock("../env");
+    vi.resetModules();
+  });
+
+  it("goes over https only, stays hidden from scripts and never leaves our own site", async () => {
+    const res = await request(buildApp(await import("./csrf"))).get("/api/v1/csrf-token");
+
+    const [cookie, ...others] = res.headers["set-cookie"];
+    expect(others).toEqual([]);
+    const [pair, ...attributes] = cookie.split("; ");
+    // __Host-: a browser refuses the cookie unless it is Secure, has Path=/ and
+    // names no Domain, so no subdomain can set or read it.
+    expect(pair).toMatch(/^__Host-fitai\.x-csrf=/);
+    expect(attributes.sort()).toEqual(["HttpOnly", "Path=/", "SameSite=Strict", "Secure"]);
   });
 });
 

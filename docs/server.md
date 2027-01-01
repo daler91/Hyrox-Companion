@@ -155,7 +155,7 @@ In production, `server/middleware/cspNonce.ts` generates a 128-bit random nonce 
 
 ### CORS
 
-A strict origin allowlist is enforced. The `origin` callback in `server/index.ts` answers `callback(null, false)` for an unlisted origin: the server raises no error and still processes the request, but sends no CORS headers, so the browser blocks the calling page from reading the response, and its preflight fails, so a request that needs one is never sent. See the allowed origins list above.
+A strict origin allowlist is enforced. The `origin` callback in `server/index.ts` answers `callback(null, false)` for an unlisted origin: the server raises no error and still processes the request, but sends no CORS headers, so the browser blocks the calling page from reading the response, and its preflight fails, so a request that needs one is never sent. See the allowed origins list above. `server/__tests__/middlewareOrder.test.ts` checks both answers on the real server.
 
 ### Rate Limiting
 
