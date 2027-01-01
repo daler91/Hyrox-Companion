@@ -2,10 +2,11 @@ import { afterEach,describe, expect, it, vi } from "vitest";
 
 import { __testing } from "./garmin";
 
-const { garminCircuitBreaker, inFlightUsers, GLOBAL_429_COOLDOWN_MS } = __testing;
+const { garminCircuitBreaker, garminLoginBreaker, inFlightUsers, GLOBAL_429_COOLDOWN_MS } = __testing;
 
 afterEach(() => {
   garminCircuitBreaker._resetForTests();
+  garminLoginBreaker._resetForTests();
   inFlightUsers.clear();
 });
 
@@ -31,6 +32,28 @@ describe("garmin safety layers", () => {
       garminCircuitBreaker._resetForTests();
       expect(garminCircuitBreaker.isOpen()).toBe(false);
       expect(garminCircuitBreaker.remainingMs()).toBe(0);
+    });
+  });
+
+  describe("garminLoginBreaker", () => {
+    it("is also open while the global one is, for the longer of the two waits", () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const start = Date.now();
+        garminLoginBreaker.trip("test");
+        vi.setSystemTime(start + 10 * 60_000);
+        garminCircuitBreaker.trip("test");
+        expect(garminLoginBreaker.remainingMs()).toBe(GLOBAL_429_COOLDOWN_MS);
+
+        // Its own 30 minutes are over; the global breaker's are not.
+        vi.setSystemTime(start + GLOBAL_429_COOLDOWN_MS);
+        expect(garminLoginBreaker.isOpen()).toBe(true);
+
+        vi.setSystemTime(start + 10 * 60_000 + GLOBAL_429_COOLDOWN_MS);
+        expect(garminLoginBreaker.isOpen()).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -117,20 +140,37 @@ describe("garmin safety layers", () => {
   });
 
   describe("withCircuitBreaker (C4 + breaker)", () => {
-    it("trips the breaker on a 429-looking error", async () => {
+    it("trips the global breaker on a 429-looking error", async () => {
       await expect(
-        __testing.withCircuitBreaker("login", () =>
+        __testing.withCircuitBreaker("getActivities", () =>
           Promise.reject(new Error("Request failed: 429 Too Many Requests")),
         ),
       ).rejects.toThrow();
       expect(__testing.garminCircuitBreaker.isOpen()).toBe(true);
     });
 
-    it("does not trip the breaker on a non-429 error", async () => {
+    it("trips only the login breaker when the call that hit the 429 was a login", async () => {
       await expect(
-        __testing.withCircuitBreaker("login", () => Promise.reject(new Error("invalid credentials"))),
+        __testing.withCircuitBreaker(
+          "login",
+          () => Promise.reject(new Error("Request failed: 429 Too Many Requests")),
+          garminLoginBreaker,
+        ),
+      ).rejects.toThrow();
+      expect(garminLoginBreaker.isOpen()).toBe(true);
+      expect(garminCircuitBreaker.isOpen()).toBe(false);
+    });
+
+    it("does not trip a breaker on a non-429 error", async () => {
+      await expect(
+        __testing.withCircuitBreaker(
+          "login",
+          () => Promise.reject(new Error("invalid credentials")),
+          garminLoginBreaker,
+        ),
       ).rejects.toThrow(/invalid credentials/);
-      expect(__testing.garminCircuitBreaker.isOpen()).toBe(false);
+      // Closed means both are: this one is open whenever the global one is.
+      expect(garminLoginBreaker.isOpen()).toBe(false);
     });
 
     it("times out a hung call without tripping the breaker", async () => {

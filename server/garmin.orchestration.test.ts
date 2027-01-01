@@ -179,6 +179,7 @@ beforeEach(() => {
   FakeGarminConnect.reset();
   __testing.setGarminConnectCtor(FakeGarminConnect as unknown as typeof GarminConnectType);
   __testing.garminCircuitBreaker._resetForTests();
+  __testing.garminLoginBreaker._resetForTests();
   __testing.inFlightUsers.clear();
   const router = express.Router();
   registerGarminRoutes(router);
@@ -598,31 +599,98 @@ describe("getGarminClient token strategy", () => {
 });
 
 describe("circuit breaker integration", () => {
+  const rateLimited = () => Promise.reject(new Error("Request failed: 429 Too Many Requests"));
+
+  function postConnect() {
+    return request(app)
+      .post("/api/v1/garmin/connect")
+      .send({ email: FIXTURE_EMAIL, password: FIXTURE_PW });
+  }
+
+  function postSync(stored = conn()) {
+    connectionMocks.getGarminConnection.mockResolvedValue(stored);
+    return request(app).post("/api/v1/garmin/sync");
+  }
+
+  /** How many logins reached Garmin, over every client built in the test. */
+  function loginCount(): number {
+    return FakeGarminConnect.instances.flatMap((client) => client.login.mock.calls).length;
+  }
+
   // D11 (REFACTORING_REVIEW 2026-09-23): a rate limit says nothing about the
   // credentials. Recording it used to wipe them while the message promised a
   // retry in 30 minutes, so the retry then demanded a full reconnect.
-  it("trips on a 429 login, keeps the connection, and short-circuits the next sync with 503", async () => {
-    vi.mocked(storage.users.getGarminConnection).mockResolvedValue(
-      conn(NO_CACHED_TOKENS), // forces the login path
-    );
-    FakeGarminConnect.loginImpl = () =>
-      Promise.reject(new Error("Request failed: 429 Too Many Requests"));
+  it("keeps the connection when a sync's login is rate limited, and answers 503 instead of logging in again", async () => {
+    FakeGarminConnect.loginImpl = rateLimited;
 
-    const first = await request(app).post("/api/v1/garmin/sync");
+    const first = await postSync(conn(NO_CACHED_TOKENS)); // forces the login path
 
     expect(first.status).toBe(502);
     expect(first.body.code).toBe("GARMIN_API_ERROR");
     expect(first.body.error).toMatch(/rate limit/i);
-    expect(storage.users.setGarminError).not.toHaveBeenCalled();
-    expect(__testing.garminCircuitBreaker.isOpen()).toBe(true);
 
-    const callsAfterFirst = vi.mocked(storage.users.getGarminConnection).mock.calls.length;
-    const second = await request(app).post("/api/v1/garmin/sync");
+    const second = await postSync(conn(NO_CACHED_TOKENS));
 
     expect(second.status).toBe(503);
     expect(second.body.code).toBe("GARMIN_CIRCUIT_OPEN");
+    expect(loginCount()).toBe(1);
+    expect(connectionMocks.setGarminError).not.toHaveBeenCalled();
+  });
+
+  // One rate-limited login, on anybody's Garmin account, used to stop every
+  // athlete's sync for 30 minutes.
+  it.each([
+    ["a new connection", () => postConnect()],
+    ["a sync that had to log in", () => postSync(conn(NO_CACHED_TOKENS))],
+  ])("pauses logins but not syncs when Garmin rate-limits %s", async (_label, refusedLogin) => {
+    FakeGarminConnect.loginImpl = rateLimited;
+    await refusedLogin();
+    expect(loginCount()).toBe(1);
+
+    const sync = await postSync();
+    const status = await request(app).get("/api/v1/garmin/status");
+    const connect = await postConnect();
+
+    expect(sync.status).toBe(200);
+    expect(status.body.syncPausedUntil).toBeNull();
+    expect(connect.status).toBe(503);
+    expect(connect.body.code).toBe("GARMIN_CIRCUIT_OPEN");
+    expect(loginCount()).toBe(1);
+  });
+
+  it("pauses syncs and logins alike when Garmin rate-limits an API call", async () => {
+    FakeGarminConnect.getActivitiesImpl = rateLimited;
+    expect((await postSync()).status).toBe(502);
+    FakeGarminConnect.getActivitiesImpl = () => Promise.resolve([]);
+
+    connectionMocks.getGarminConnection.mockClear();
+    const sync = await postSync();
     // Short-circuited before any storage read.
-    expect(vi.mocked(storage.users.getGarminConnection).mock.calls).toHaveLength(callsAfterFirst);
+    expect(connectionMocks.getGarminConnection).not.toHaveBeenCalled();
+    const connect = await postConnect();
+
+    for (const refused of [sync, connect]) {
+      expect(refused.status).toBe(503);
+      expect(refused.body.code).toBe("GARMIN_CIRCUIT_OPEN");
+    }
+    expect(loginCount()).toBe(0);
+  });
+
+  it("says how long logins are paused for, and lets them through afterwards", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const refusedAt = Date.now();
+    FakeGarminConnect.loginImpl = rateLimited;
+    await postConnect();
+    FakeGarminConnect.loginImpl = () => Promise.resolve();
+
+    vi.setSystemTime(refusedAt + 10 * 60_000);
+    const during = await postConnect();
+    vi.setSystemTime(refusedAt + __testing.GLOBAL_429_COOLDOWN_MS);
+    const after = await postConnect();
+
+    expect(during.status).toBe(503);
+    expect(during.body.error).toMatch(/try again in about 20 minutes/);
+    expect(after.status).toBe(200);
   });
 
   // The route-level check reads only this instance's copy of the breaker; a

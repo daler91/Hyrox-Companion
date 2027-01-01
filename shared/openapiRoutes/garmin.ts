@@ -11,12 +11,13 @@ import type { OpenApiCommon } from "./common";
  * requests (GARMIN_BUSY), syncs closer than five minutes apart
  * (GARMIN_SYNC_TOO_SOON), retries after a failed sync until the athlete
  * reconnects (GARMIN_RECONNECT_REQUIRED), and freezes every Garmin call for
- * 30 minutes after Garmin rate-limits it (GARMIN_CIRCUIT_OPEN).
+ * 30 minutes after Garmin rate-limits one, or only logins when the call was a
+ * login (GARMIN_CIRCUIT_OPEN).
  */
 export function registerGarminPaths(registry: OpenAPIRegistry, common: OpenApiCommon): void {
   const circuitOpen = common.error(
     503,
-    "GARMIN_CIRCUIT_OPEN: Garmin rate-limited this server, so all Garmin calls are paused for a while; try again later",
+    "GARMIN_CIRCUIT_OPEN: Garmin rate-limited this server, so the Garmin calls this needs are paused for a while; try again later",
   );
   const busy = common.error(
     409,
@@ -47,7 +48,7 @@ export function registerGarminPaths(registry: OpenAPIRegistry, common: OpenApiCo
               }),
               syncPausedUntil: z.string().datetime().nullable().optional().openapi({
                 description:
-                  "Set while Garmin calls are paused after Garmin rate-limited the server: until then a sync answers 503 GARMIN_CIRCUIT_OPEN. Null otherwise.",
+                  "Set while all Garmin calls are paused after Garmin rate-limited the server: until then a sync answers 503 GARMIN_CIRCUIT_OPEN. Null otherwise, also while only logins are paused: a sync answers that 503 then only if its stored tokens no longer work.",
               }),
             }),
           },
