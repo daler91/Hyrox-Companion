@@ -37,22 +37,25 @@ export function buildCspDirectives({ isDev }: { isDev: boolean }): CspDirectives
   return {
     defaultSrc: ["'self'"],
     scriptSrc,
-    // style-src keeps 'unsafe-inline' as an accepted trade-off (S3). Recharts
-    // injects <style> tags and Radix UI primitives set inline `style` attributes
-    // for runtime positioning; a nonce/hash-based style-src would require
-    // replacing or forking those libraries. script-src stays nonce-based in
-    // production, so the primary XSS vector (script injection) is still closed.
+    // style-src keeps 'unsafe-inline' as an accepted, low-severity trade-off
+    // (S3). Clerk's sign-in modal adds its <style> tags at runtime, and Clerk's
+    // CSP guide lists 'unsafe-inline' as required for them. A nonce can't stand
+    // in for it: Clerk's one-time-code input writes its tag without one, and a
+    // browser that finds a nonce here ignores 'unsafe-inline'. script-src stays
+    // nonce-based in production, so script injection is still closed. Injected
+    // CSS can only send data to a host it may load from, so keep img-src and
+    // font-src short.
     styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", ...CLERK_DOMAINS],
     fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+    // img.clerk.com serves the profile pictures, our only images from outside.
     // blob: for the previews built with URL.createObjectURL (chat-attachment
     // and workout-scan thumbnails): browsers never match a blob: URL against
     // 'self', so without it every preview rendered as a broken image.
     // U6 (CODEBASE_ANALYSIS_2026-10-03)
-    imgSrc: ["'self'", "data:", "blob:", "https://img.clerk.com", "https://*.clerk.com", "https://*.strava.com"],
+    imgSrc: ["'self'", "data:", "blob:", "https://img.clerk.com"],
     connectSrc: [
       "'self'",
       ...CLERK_DOMAINS,
-      "https://www.strava.com",
       "https://*.ingest.us.sentry.io",
       ...(isDev ? ["ws:", "wss:"] : []),
     ],

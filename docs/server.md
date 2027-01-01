@@ -140,8 +140,8 @@ Route handlers follow a **thin controller** pattern -- they validate input, then
 
 Helmet is configured with the application's full Content-Security-Policy via `buildCspDirectives()` (`server/middleware/csp.ts`), including a per-request nonce in `script-src` (production). `useDefaults` is `false`, so the emitted policy is exactly those directives. Additional settings:
 
-- `img-src` includes `blob:`, so photo previews built with `URL.createObjectURL` render (a `blob:` URL never matches `'self'`)
-- `style-src` keeps `'unsafe-inline'`: Recharts injects `<style>` tags and Radix UI sets inline `style` attributes
+- `img-src` names one outside host, `https://img.clerk.com` (profile pictures), and includes `blob:`, so photo previews built with `URL.createObjectURL` render (a `blob:` URL never matches `'self'`)
+- `style-src` keeps `'unsafe-inline'`, an accepted, low-severity trade-off: Clerk's sign-in modal adds `<style>` tags at runtime and Clerk's CSP guide requires it. A nonce cannot replace it, because Clerk's one-time-code input writes its tag without one and a browser that finds a nonce ignores `'unsafe-inline'`. Injected CSS can only send data to a host it may load from, so keep `img-src` and `font-src` short
 - `base-uri 'self'`, `form-action 'self'` and `object-src 'none'`: helmet's defaults, listed explicitly because `useDefaults` is `false`. The first two never fall back to `default-src`
 - `frame-ancestors 'none'`, and `upgrade-insecure-requests` in production only
 - `strictTransportSecurity`: one year (`maxAge: 31536000`), `includeSubDomains`, `preload`
