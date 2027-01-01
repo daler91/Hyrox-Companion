@@ -24,6 +24,7 @@ import {
   todaySessionDeepLink,
   type WeeklyReviewReminderData,
   type WeeklySummaryData,
+  withoutLinks,
 } from "./email";
 import { logger } from "./logger";
 import { type PushPayload,sendPushToUser } from "./pushNotifications";
@@ -254,7 +255,8 @@ export async function processMissedWorkoutReminder(storage: IStorage, user: User
  * next action, not the verdict. The deep link lands on the session, which leads
  * with the three ways forward — fold it in, shorten it, or let it go.
  */
-export function buildMissedWorkoutPush(missed: MissedWorkoutData[]): PushPayload {
+export function buildMissedWorkoutPush(sessions: MissedWorkoutData[]): PushPayload {
+  const missed = sessions.map(withoutLinks);
   const [first] = missed;
   if (missed.length === 1 && first) {
     return {
@@ -497,7 +499,8 @@ export async function processTodaySessionBrief(storage: IStorage, user: User, no
 }
 
 /** The session-brief push: names the session and deep-links to it, like the missed-workout push. */
-export function buildTodaySessionPush(data: TodaySessionData): PushPayload {
+export function buildTodaySessionPush(brief: TodaySessionData): PushPayload {
+  const data = { ...brief, sessions: brief.sessions.map(withoutLinks) };
   const dayWord = data.isTomorrow ? "Tomorrow" : "Today";
   const [first] = data.sessions;
   if (data.sessions.length === 1 && first) {

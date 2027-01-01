@@ -3,7 +3,7 @@ import type { User } from "@shared/schema";
 
 import { buildUnsubscribeUrl, getAppUrl } from "./emailUnsubscribeToken";
 import { markdownToEmailHtml } from "./utils/markdownToEmailHtml";
-import { sanitizeHtml } from "./utils/sanitize";
+import { sanitizeHtml, withoutWebAddresses } from "./utils/sanitize";
 
 export { getAppUrl };
 
@@ -49,6 +49,22 @@ export interface MissedWorkoutData {
   focus: string;
   mainWorkout: string;
   planName?: string;
+}
+
+/**
+ * A planned session with no web address in its text, as every email and push
+ * shows it. The AI and imported plans write this text as well as the athlete
+ * (see withoutWebAddresses).
+ */
+export function withoutLinks<T extends { focus: string; mainWorkout: string; planName?: string | null }>(
+  session: T,
+): T {
+  return {
+    ...session,
+    focus: withoutWebAddresses(session.focus),
+    mainWorkout: withoutWebAddresses(session.mainWorkout),
+    ...(session.planName ? { planName: withoutWebAddresses(session.planName) } : {}),
+  };
 }
 
 export function getUserName(user: User): string {
@@ -215,7 +231,7 @@ export function buildWeeklyReviewReminderEmail(
     <ul class="pr-list">${prs
       .map(
         (pr) =>
-          `<li>${sanitizeHtml(pr.exerciseName)} — ${sanitizeHtml(PR_METRIC_LABELS[pr.metric] ?? pr.metric)}</li>`,
+          `<li>${sanitizeHtml(withoutWebAddresses(pr.exerciseName))} — ${sanitizeHtml(PR_METRIC_LABELS[pr.metric] ?? pr.metric)}</li>`,
       )
       .join("")}</ul>`
       : "";
@@ -309,8 +325,9 @@ export function todaySessionDeepLink(sessions: readonly TodaySessionItem[]): str
 
 export function buildTodaySessionEmail(
   user: User,
-  data: TodaySessionData,
+  brief: TodaySessionData,
 ): { subject: string; html: string } {
+  const data = { ...brief, sessions: brief.sessions.map(withoutLinks) };
   const name = getUserName(user);
   const dayWord = data.isTomorrow ? "Tomorrow" : "Today";
   const [first] = data.sessions;
@@ -559,8 +576,9 @@ ${data.currentStreak > 0 ? `
 
 export function buildMissedWorkoutEmail(
   user: User,
-  missed: MissedWorkoutData[],
+  sessions: MissedWorkoutData[],
 ): { subject: string; html: string } {
+  const missed = sessions.map(withoutLinks);
   const name = getUserName(user);
   const count = missed.length;
   let sessionsSuffix = "";

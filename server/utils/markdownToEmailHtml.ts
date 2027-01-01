@@ -1,4 +1,4 @@
-import { sanitizeHtml } from "./sanitize";
+import { sanitizeHtml, withoutWebAddresses } from "./sanitize";
 
 /**
  * Render the small Markdown subset the coach writes into email-safe HTML.
@@ -6,9 +6,10 @@ import { sanitizeHtml } from "./sanitize";
  * The input is model output, so everything is entity-escaped FIRST and the
  * conversion only ever emits tags of its own: `#`/`##`/`###` headings,
  * `**bold**`, `-`/`*` bullets, `1.` numbered items, and blank-line separated
- * paragraphs. Links, code, tables and raw HTML stay as literal text. No
- * markdown library is installed server-side and this covers the four-section
- * shape `coachInsightsService` asks for.
+ * paragraphs. Code, tables and raw HTML stay as literal text, and web addresses
+ * don't survive (withoutWebAddresses). No markdown library is installed
+ * server-side and this covers the four-section shape `coachInsightsService`
+ * asks for.
  *
  * Every line is trimmed before matching, so each block pattern separates its
  * marker from a capture that starts at a non-space character — the whitespace
@@ -79,7 +80,15 @@ export function markdownToEmailHtml(markdown: string): string {
   return out.join("\n");
 }
 
-/** `**bold**` only; an unmatched `**` is left as typed. */
+/**
+ * `**bold**` only; an unmatched `**` is left as typed. Every word of the text
+ * comes through here, so this is where web addresses go. A block that had one
+ * loses its bold: markers inside an address ("name.**com**") would hide it from
+ * the check and then vanish, leaving the address whole.
+ */
 function inline(text: string): string {
+  const plain = text.replaceAll("**", "");
+  const safe = withoutWebAddresses(plain);
+  if (safe !== plain) return safe;
   return text.replaceAll(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }

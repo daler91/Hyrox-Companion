@@ -33,6 +33,7 @@ vi.mock('./email', async () => {
   const templates = await import('./emailTemplates');
   return {
     todaySessionDeepLink: templates.todaySessionDeepLink,
+    withoutLinks: templates.withoutLinks,
     sendMafTestReminder: vi.fn().mockResolvedValue(true),
     sendWeeklySummary: vi.fn().mockResolvedValue(true),
     sendMissedWorkoutReminder: vi.fn().mockResolvedValue(true),
@@ -739,6 +740,19 @@ describe('processTodaySessionBrief', () => {
     expect(push.url).toBe('/');
   });
 
+  it('leaves no web address in the push, for one session or several', async () => {
+    const { sendPushToUser } = await import('./pushNotifications');
+    const user = makeMockUser({ id: 'u1', email: 'a@example.com', emailTodaySession: true });
+    const planted = { ...session, focus: 'Run evil.example', mainWorkout: 'Start at https://evil.example/go', expectedDurationMin: null, expectedRpe: null };
+
+    await processTodaySessionBrief(briefStorage(user, [planted]).storage, user as never, morning);
+    await processTodaySessionBrief(briefStorage(user, [planted, session]).storage, user as never, morning);
+
+    const [[, one], [, several]] = vi.mocked(sendPushToUser).mock.calls;
+    expect(one).toMatchObject({ title: 'Today: Run evil. example', body: 'Start at [link removed]', url: '/?workout=pd-1' });
+    expect(several.body).toBe('Run evil. example, Threshold intervals');
+  });
+
   it('briefs tomorrow for an afternoon or evening notify hour', async () => {
     const { sendTodaySessionBrief } = await import('./email');
     // 18:00 in Los Angeles on Tuesday 2026-07-21 = 01:00 UTC Wednesday.
@@ -1185,6 +1199,23 @@ describe('claim-before-send ledger', () => {
       url: '/?workout=pd-1',
       category: 'training',
     });
+  });
+
+  it('leaves no web address in the push, for one session or several', async () => {
+    const { sendPushToUser } = await import('./pushNotifications');
+    const user = makeMockUser({ id: 1, email: 'a@example.com' });
+    const { storage } = emailStorage(user, [true, true]);
+    const planted = { planDayId: 'pd-1', date: '2026-07-19', focus: 'Run evil.example', mainWorkout: '5k', planName: 'Plan' };
+    storage.analytics.getMissedWorkoutsForDate = vi.fn()
+      .mockResolvedValueOnce([planted])
+      .mockResolvedValueOnce([planted, { ...planted, planDayId: 'pd-2', focus: 'Sled Push' }]);
+
+    await processMissedWorkoutReminder(storage, user as never, monday);
+    await processMissedWorkoutReminder(storage, user as never, monday);
+
+    const [[, one], [, several]] = vi.mocked(sendPushToUser).mock.calls;
+    expect(one.title).toBe('Missed: Run evil. example');
+    expect(several.body).toContain('Run evil. example, Sled Push');
   });
 
   it('falls back to the timeline root when several sessions were missed', async () => {
