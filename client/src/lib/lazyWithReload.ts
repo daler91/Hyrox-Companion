@@ -121,6 +121,8 @@ export function preloadablePage(load: () => Promise<{ default: ComponentType }>)
   }
 
   async function preload(): Promise<void> {
+    // Link hovers call this repeatedly.
+    if (loadedPage) return;
     await load().then((module) => {
       loadedPage = module.default;
     }, ignoreResult);

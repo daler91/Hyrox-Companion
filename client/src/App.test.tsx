@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const showSpy = vi.fn();
@@ -24,7 +24,16 @@ vi.mock("@/components/ui/toaster", () => ({ Toaster: () => <div data-testid="toa
 vi.mock("@/components/ui/OfflineIndicator", () => ({ OfflineIndicator: () => <div data-testid="offline-indicator" /> }));
 vi.mock("@/components/PrivacyConsentBanner", () => ({ PrivacyConsentBanner: () => <div data-testid="privacy-banner" /> }));
 vi.mock("@/components/Breadcrumbs", () => ({ Breadcrumbs: () => <div data-testid="breadcrumbs" /> }));
-vi.mock("@/components/AppSidebar", () => ({ AppSidebar: () => <div data-testid="app-sidebar" /> }));
+vi.mock("@/components/AppSidebar", () => ({
+  AppSidebar: () => (
+    <div data-testid="app-sidebar">
+      <a href="/settings"><span data-testid="settings-link-label">Settings</span></a>
+      <a href="/analytics"><span data-testid="analytics-link-label">Analytics</span></a>
+      <a href="/review" data-testid="review-link">Review</a>
+      <a href="https://example.com/review" data-testid="external-link">Elsewhere</a>
+    </div>
+  ),
+}));
 vi.mock("@/components/brand/Logo", () => ({ Logo: () => <div data-testid="logo" /> }));
 vi.mock("@/components/FeatureErrorBoundaryWrapper", () => ({ FeatureErrorBoundaryWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/components/ui/loading-spinner", () => ({ LoadingSpinner: () => <div data-testid="loading-spinner" /> }));
@@ -47,6 +56,8 @@ vi.mock("@/hooks/useNavigationBreadcrumb", () => ({ useNavigationBreadcrumb: vi.
 vi.mock("@/hooks/useOfflineDropNotifier", () => ({ useOfflineDropNotifier: vi.fn() }));
 
 vi.mock("@/pages/not-found", () => ({ default: () => <div>Not Found</div> }));
+// A mock factory runs once per file, resetModules or not, so each page below
+// can be seen loading in one test only.
 const loadedPages = vi.hoisted(() => new Set<string>());
 vi.mock("@/pages/Timeline", () => {
   loadedPages.add("Timeline");
@@ -56,8 +67,18 @@ vi.mock("@/pages/LogWorkout", () => {
   loadedPages.add("LogWorkout");
   return { default: () => <div data-testid="log-workout-page">Log Workout</div> };
 });
-vi.mock("@/pages/Settings", () => ({ default: () => <div>Settings</div> }));
-vi.mock("@/pages/Analytics", () => ({ default: () => <div>Analytics</div> }));
+vi.mock("@/pages/Settings", () => {
+  loadedPages.add("Settings");
+  return { default: () => <div data-testid="settings-page">Settings</div> };
+});
+vi.mock("@/pages/Analytics", () => {
+  loadedPages.add("Analytics");
+  return { default: () => <div data-testid="analytics-page">Analytics</div> };
+});
+vi.mock("@/pages/Review", () => {
+  loadedPages.add("Review");
+  return { default: () => <div>Review</div> };
+});
 vi.mock("@/pages/Landing", () => ({ default: () => <div>Landing</div> }));
 vi.mock("@/pages/Privacy", () => ({ default: () => <div>Privacy</div> }));
 
@@ -107,6 +128,62 @@ describe("page preload while the user row loads", () => {
 
     expect(screen.getByTestId("loading-spinner")).toBeInTheDocument();
     expect(loadedPages.size).toBe(0);
+  });
+});
+
+describe("page preload from a link", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    loadedPages.clear();
+    (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress = {};
+  });
+
+  afterEach(() => {
+    // Before the URL goes back to "/", which would mount Timeline again. Two
+    // concurrent imports of a mocked module (lazy and preload, on first load)
+    // give the second one the real page in Vitest.
+    cleanup();
+    globalThis.history.replaceState(null, "", "/");
+    delete (globalThis as typeof globalThis & { Cypress?: unknown }).Cypress;
+  });
+
+  async function renderTimeline() {
+    const App = await loadApp();
+    const view = render(<App />);
+    await screen.findByTestId("timeline-page");
+    return view;
+  }
+
+  it.each([
+    ["pointed at", fireEvent.pointerOver, "Settings", "settings"],
+    ["focused", fireEvent.focusIn, "Analytics", "analytics"],
+  ])("loads a page when its link is %s, then opens it without the spinner", async (_how, fire, page, slug) => {
+    await renderTimeline();
+    expect(loadedPages).not.toContain(page);
+
+    fire(screen.getByTestId(`${slug}-link-label`));
+    await waitFor(() => expect(loadedPages).toContain(page));
+    // The preload stores the page just after its module is evaluated.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByTestId("timeline-page")).toBeInTheDocument();
+
+    act(() => globalThis.history.pushState(null, "", `/${slug}`));
+    expect(screen.getByTestId(`${slug}-page`)).toBeInTheDocument();
+    expect(screen.queryByTestId("loading-spinner")).not.toBeInTheDocument();
+  });
+
+  it("ignores links to other sites, and stops listening after unmount", async () => {
+    const { unmount } = await renderTimeline();
+
+    fireEvent.pointerOver(screen.getByTestId("external-link"));
+    const link = screen.getByTestId("review-link");
+    unmount();
+    document.body.append(link);
+    fireEvent.pointerOver(link);
+    link.remove();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(loadedPages).not.toContain("Review");
   });
 });
 

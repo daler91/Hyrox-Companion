@@ -63,6 +63,30 @@ function preloadCurrentPage(): void {
   void PRELOADABLE_PAGES.get(globalThis.location.pathname)?.preload();
 }
 
+/**
+ * ⚡ Bolt: downloads a page when its link is pointed at or focused, ahead of the
+ * click. Without it, the first visit to each page shows the route spinner for
+ * at least 300 ms, even when the chunk is already cached (see preloadablePage).
+ * A tap fires `pointerover` as the finger lands, which is a shorter lead: a quick
+ * tap (80 ms) still shows the spinner, a 120 ms one does not.
+ */
+function preloadLinkedPage(event: Event): void {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest<HTMLAnchorElement>("a[href]");
+  if (link?.origin !== globalThis.location.origin) return;
+  void PRELOADABLE_PAGES.get(link.pathname)?.preload();
+}
+
+/** One delegated listener, so links inside pages are covered as well as the nav. */
+function listenForPageLinks(): () => void {
+  document.addEventListener("pointerover", preloadLinkedPage, { passive: true });
+  document.addEventListener("focusin", preloadLinkedPage);
+  return () => {
+    document.removeEventListener("pointerover", preloadLinkedPage);
+    document.removeEventListener("focusin", preloadLinkedPage);
+  };
+}
+
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
 function DevModeBanner() {
@@ -127,6 +151,7 @@ function AuthenticatedLayout() {
   useFocusMainOnRouteChange();
   // After useAuth, so the user request is sent first.
   useEffect(preloadCurrentPage, []);
+  useEffect(listenForPageLinks, []);
 
   // Lock html/body/#root so only #main-content scrolls. `overflow: clip`
   // removes the visible document scrollbar, and fixing body to the viewport
