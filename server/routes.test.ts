@@ -7,6 +7,7 @@ import { setupAuth } from "./clerkAuth";
 import { registerGarminRoutes } from "./garmin";
 import { appVersionGate } from "./middleware/appVersion";
 import { csrfProtection, csrfTokenHandler } from "./middleware/csrf";
+import { noStore } from "./middleware/noStore";
 import { registerRoutes } from "./routes";
 import accountRoutes from "./routes/account";
 import aiRoutes from "./routes/ai";
@@ -80,6 +81,16 @@ describe("registerRoutes", () => {
   it("should setup authentication", async () => {
     await registerRoutes(httpServer, app);
     expect(setupAuth).toHaveBeenCalledWith(app);
+  });
+
+  it("marks /api/v1 no-store before anything else can answer", async () => {
+    await registerRoutes(httpServer, app);
+
+    const useMock = app.use as unknown as ReturnType<typeof vi.fn>;
+    expect(useMock.mock.calls[0]).toEqual(["/api/v1", noStore]);
+    // Clerk's middleware can answer a request itself.
+    const authOrder = (setupAuth as unknown as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
+    expect(useMock.mock.invocationCallOrder[0]).toBeLessThan(authOrder);
   });
 
   it("should mount CSRF protection correctly", async () => {

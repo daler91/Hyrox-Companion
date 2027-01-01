@@ -42,14 +42,13 @@ describe("buildCspDirectives", () => {
     // U6 (CODEBASE_ANALYSIS_2026-10-03): photo previews are URL.createObjectURL
     // blob: URLs, which 'self' never matches.
     it("allows blob: images so photo previews render", () => {
-      expect(directives.imgSrc).toEqual([
-        "'self'",
-        "data:",
-        "blob:",
-        "https://img.clerk.com",
-        "https://*.clerk.com",
-        "https://*.strava.com",
-      ]);
+      expect(directives.imgSrc).toContain("blob:");
+    });
+
+    // style-src has to keep 'unsafe-inline' for Clerk, so this list is what
+    // stops injected CSS from sending data out through an image.
+    it("loads images from no outside host but Clerk's picture host", () => {
+      expect(directives.imgSrc).toEqual(["'self'", "data:", "blob:", "https://img.clerk.com"]);
     });
 
     it("uses a per-request nonce for scripts, not unsafe-inline/eval", () => {
@@ -70,12 +69,14 @@ describe("buildCspDirectives", () => {
       expect(directives.frameSrc).toContain("https://challenges.cloudflare.com");
     });
 
-    it("allows Clerk/Strava/Sentry on connect-src, no websockets", () => {
-      expect(connectSrc).toContain("https://*.clerk.accounts.dev");
-      expect(connectSrc).toContain("https://www.strava.com");
-      expect(connectSrc).toContain("https://*.ingest.us.sentry.io");
-      expect(connectSrc).not.toContain("ws:");
-      expect(connectSrc).not.toContain("wss:");
+    it("allows only Clerk and Sentry on connect-src, no websockets", () => {
+      expect(connectSrc).toEqual([
+        "'self'",
+        "https://*.clerk.accounts.dev",
+        "https://*.fitai.coach",
+        "https://clerk.fitai.coach",
+        "https://*.ingest.us.sentry.io",
+      ]);
     });
   });
 

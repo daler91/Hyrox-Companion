@@ -100,7 +100,7 @@ sequenceDiagram
    (`GET /.well-known/assetlinks.json`, the Android app's Digital Asset Links, is registered at the same point)
 3. `cors()` -- origin allowlist with `credentials: true`
 4. CSP nonce middleware -- per-request nonce for `<script>` tags (production only)
-5. `helmet()` -- security headers, including the full Content-Security-Policy (Clerk/Strava/Sentry origins + per-request nonce) built by `buildCspDirectives()` in `server/middleware/csp.ts`, plus HSTS with preload, X-Frame-Options, etc.
+5. `helmet()` -- security headers, including the full Content-Security-Policy (Clerk/Sentry origins + per-request nonce) built by `buildCspDirectives()` in `server/middleware/csp.ts`, plus HSTS with preload, X-Frame-Options, etc.
 6. Permissions-Policy header
 7. `express.json()` -- body parsing with a 100kb limit. The routes that take more (1mb for `/api/v1/plans/import`, 2mb for `/api/v1/coaching-materials`, 5mb for coach chat sends, 10mb for image-parse routes) are skipped here and parsed inside their protected route stack, after auth and the route's rate limiter (`server/largeBodyParsers.ts`)
 8. `express.urlencoded()` -- form body parsing (100kb limit)
@@ -109,7 +109,7 @@ sequenceDiagram
 11. request-context wiring -- async context carrying `requestId` only
 12. Route handlers (registered via `registerRoutes`)
 
-`registerRoutes()` first installs `clerkMiddleware()` via `setupAuth()` (`server/clerkAuth.ts`, when Clerk keys are configured), so Clerk JWT verification runs after everything above. It then mounts `appVersionGate` on `/api/v1` (outdated native builds get 426 `APP_UPDATE_REQUIRED`), the `GET /api/v1/csrf-token` issuer and the Strava webhook and email-unsubscribe routes (which carry no CSRF token), then `csrfProtection` and `invalidateTrainingContextOnWrite` on `/api/v1`, then the route modules; idempotency runs per protected mutating route via the `protectedRouteBuilder` guards rather than as a global middleware.
+`registerRoutes()` first marks every `/api/v1` answer `Cache-Control: no-store` (`server/middleware/noStore.ts`), then installs `clerkMiddleware()` via `setupAuth()` (`server/clerkAuth.ts`, when Clerk keys are configured), so Clerk JWT verification runs after everything above. It then mounts `appVersionGate` on `/api/v1` (outdated native builds get 426 `APP_UPDATE_REQUIRED`), the `GET /api/v1/csrf-token` issuer and the Strava webhook and email-unsubscribe routes (which carry no CSRF token), then `csrfProtection` and `invalidateTrainingContextOnWrite` on `/api/v1`, then the route modules; idempotency runs per protected mutating route via the `protectedRouteBuilder` guards rather than as a global middleware.
 
 ---
 

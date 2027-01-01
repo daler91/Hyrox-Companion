@@ -603,6 +603,11 @@ Storage being keyed by URL with **no per-user partition**:
   next athlete to sign in could be served the previous one's cached responses
   while the network was slow or offline.
 
+The browser's own HTTP cache is beyond that sweep's reach, so the server marks
+every `/api/v1` answer `Cache-Control: no-store` and none is kept there
+(`server/middleware/noStore.ts`). `api-cache` is unaffected: Workbox decides what
+to keep by status code, not by that header.
+
 The same sweep clears the per-user analytics snapshots (coach insights, race
 prediction, overview analysis, MAF heart-rate tests) and the weekly-review
 dismissal keys, which hold AI-written narratives and health data and previously

@@ -93,13 +93,14 @@ Requests with no `Origin` header (same-origin and server-to-server requests) are
 
 `server/routes.ts` exports `registerRoutes(httpServer, app)` which performs:
 
-1. **Clerk auth setup** -- `setupAuth(app)` from `server/clerkAuth.ts`
-2. **Native app version gate** -- `app.use("/api/v1", appVersionGate)` from `server/middleware/appVersion.ts`. The mobile app sends `X-App-Platform` and `X-App-Version` on every request; once `MIN_APP_VERSION_ANDROID` or `MIN_APP_VERSION_IOS` is set, a build older than that minimum, or one whose version is missing or malformed, is answered `426` with code `APP_UPDATE_REQUIRED`. It mounts first so an outdated build sees its update prompt rather than whatever auth or CSRF error it would trip over. Requests without a recognised platform header (the web app, Strava's webhook) pass untouched.
-3. **CSRF token endpoint** -- `GET /api/v1/csrf-token` is mounted before the protecting middleware so the safe-method request can set the cookie.
-4. **CSRF protection** -- `app.use("/api/v1", csrfProtection)` guards every mutating `/api/v1` request. Two exceptions mount just before it, because their callers send neither a session cookie nor a CSRF token. The first, `registerStravaWebhookRoutes(app)` from `server/stravaWebhook.ts`, registers `GET`/`POST /api/v1/strava/webhook`, which Strava calls without a token (see [Integrations → Automatic Sync](integrations.md#automatic-sync)). The second, `registerEmailUnsubscribeRoutes(app)` from `server/routes/emailUnsubscribe.ts`, registers `GET`/`POST /api/v1/emails/unsubscribe`, which mail clients POST to for one-click unsubscribe and which is authorised by its signed token alone (see [Integrations → One-Click Unsubscribe](integrations.md#one-click-unsubscribe)).
-5. **Training-context invalidation** -- `app.use("/api/v1", invalidateTrainingContextOnWrite)` from `server/services/trainingContextCache.ts`. Once a write (`POST`/`PUT`/`PATCH`/`DELETE`) outside `/chat` has answered with a status below 400, the athlete's cached coach-chat training context is dropped.
-6. **Strava + Garmin OAuth routes** -- `registerStravaRoutes(app)` from `server/strava.ts` and `registerGarminRoutes(app)` from `server/garmin.ts`.
-7. **API route modules** -- Each mounted via `app.use(router)`:
+1. **No HTTP caching** -- `app.use("/api/v1", noStore)` from `server/middleware/noStore.ts` marks every `/api/v1` answer from here on, errors included, `Cache-Control: no-store`, so neither a CDN nor the browser's HTTP cache keeps an athlete's data. Sign-out cannot clear that cache. Offline use is unaffected: the service worker's `api-cache` is separate and ignores the header (see [Client → Cached API data](client.md#cached-api-data-and-sign-out)). The chat stream sets its own `no-cache`, and the health probes, which hold no personal data, are mounted earlier.
+2. **Clerk auth setup** -- `setupAuth(app)` from `server/clerkAuth.ts`
+3. **Native app version gate** -- `app.use("/api/v1", appVersionGate)` from `server/middleware/appVersion.ts`. The mobile app sends `X-App-Platform` and `X-App-Version` on every request; once `MIN_APP_VERSION_ANDROID` or `MIN_APP_VERSION_IOS` is set, a build older than that minimum, or one whose version is missing or malformed, is answered `426` with code `APP_UPDATE_REQUIRED`. It mounts ahead of CSRF so an outdated build sees its update prompt rather than whatever auth or CSRF error it would trip over. Requests without a recognised platform header (the web app, Strava's webhook) pass untouched.
+4. **CSRF token endpoint** -- `GET /api/v1/csrf-token` is mounted before the protecting middleware so the safe-method request can set the cookie.
+5. **CSRF protection** -- `app.use("/api/v1", csrfProtection)` guards every mutating `/api/v1` request. Two exceptions mount just before it, because their callers send neither a session cookie nor a CSRF token. The first, `registerStravaWebhookRoutes(app)` from `server/stravaWebhook.ts`, registers `GET`/`POST /api/v1/strava/webhook`, which Strava calls without a token (see [Integrations → Automatic Sync](integrations.md#automatic-sync)). The second, `registerEmailUnsubscribeRoutes(app)` from `server/routes/emailUnsubscribe.ts`, registers `GET`/`POST /api/v1/emails/unsubscribe`, which mail clients POST to for one-click unsubscribe and which is authorised by its signed token alone (see [Integrations → One-Click Unsubscribe](integrations.md#one-click-unsubscribe)).
+6. **Training-context invalidation** -- `app.use("/api/v1", invalidateTrainingContextOnWrite)` from `server/services/trainingContextCache.ts`. Once a write (`POST`/`PUT`/`PATCH`/`DELETE`) outside `/chat` has answered with a status below 400, the athlete's cached coach-chat training context is dropped.
+7. **Strava + Garmin OAuth routes** -- `registerStravaRoutes(app)` from `server/strava.ts` and `registerGarminRoutes(app)` from `server/garmin.ts`.
+8. **API route modules** -- Each mounted via `app.use(router)`:
 
 Listed in mount order:
 
@@ -139,8 +140,8 @@ Route handlers follow a **thin controller** pattern -- they validate input, then
 
 Helmet is configured with the application's full Content-Security-Policy via `buildCspDirectives()` (`server/middleware/csp.ts`), including a per-request nonce in `script-src` (production). `useDefaults` is `false`, so the emitted policy is exactly those directives. Additional settings:
 
-- `img-src` includes `blob:`, so photo previews built with `URL.createObjectURL` render (a `blob:` URL never matches `'self'`)
-- `style-src` keeps `'unsafe-inline'`: Recharts injects `<style>` tags and Radix UI sets inline `style` attributes
+- `img-src` names one outside host, `https://img.clerk.com` (profile pictures), and includes `blob:`, so photo previews built with `URL.createObjectURL` render (a `blob:` URL never matches `'self'`)
+- `style-src` keeps `'unsafe-inline'`, an accepted, low-severity trade-off: Clerk's sign-in modal adds `<style>` tags at runtime and Clerk's CSP guide requires it. A nonce cannot replace it, because Clerk's one-time-code input writes its tag without one and a browser that finds a nonce ignores `'unsafe-inline'`. Injected CSS can only send data to a host it may load from, so keep `img-src` and `font-src` short
 - `base-uri 'self'`, `form-action 'self'` and `object-src 'none'`: helmet's defaults, listed explicitly because `useDefaults` is `false`. The first two never fall back to `default-src`
 - `frame-ancestors 'none'`, and `upgrade-insecure-requests` in production only
 - `strictTransportSecurity`: one year (`maxAge: 31536000`), `includeSubDomains`, `preload`
@@ -154,7 +155,7 @@ In production, `server/middleware/cspNonce.ts` generates a 128-bit random nonce 
 
 ### CORS
 
-A strict origin allowlist is enforced. The `origin` callback in `server/index.ts` answers `callback(null, false)` for an unlisted origin: the server raises no error and still processes the request, but sends no CORS headers, so the browser blocks the calling page from reading the response, and its preflight fails, so a request that needs one is never sent. See the allowed origins list above.
+A strict origin allowlist is enforced. The `origin` callback in `server/index.ts` answers `callback(null, false)` for an unlisted origin: the server raises no error and still processes the request, but sends no CORS headers, so the browser blocks the calling page from reading the response, and its preflight fails, so a request that needs one is never sent. See the allowed origins list above. `server/__tests__/middlewareOrder.test.ts` checks both answers on the real server.
 
 ### Rate Limiting
 

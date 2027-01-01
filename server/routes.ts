@@ -6,6 +6,7 @@ import { setupAuth } from "./clerkAuth";
 import { registerGarminRoutes } from "./garmin";
 import { appVersionGate } from "./middleware/appVersion";
 import { csrfProtection, csrfTokenHandler } from "./middleware/csrf";
+import { noStore } from "./middleware/noStore";
 import accountRoutes from "./routes/account";
 import aiRoutes from "./routes/ai";
 import analyticsRoutes from "./routes/analytics";
@@ -34,6 +35,10 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // First, so an answer from Clerk's middleware or an error carries it too. A
+  // route that sets its own Cache-Control (the chat stream) still can.
+  app.use("/api/v1", noStore);
+
   await setupAuth(app);
 
   // Outdated native app builds are turned away first, with 426

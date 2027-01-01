@@ -42,7 +42,7 @@ stands in for items 13–16 as one step). Change the list and the test together.
 10. `cookie-parser`
 11. HTTP request logger (`pino-http`)
 12. Request context enrichment (request id only; Clerk has not run yet at this point, so no user id is bound)
-13. Auth middleware mounting (Clerk) — inside `registerRoutes()`
+13. `Cache-Control: no-store` on `/api/v1`, ahead of anything that can answer, then auth middleware mounting (Clerk) — inside `registerRoutes()`
 14. Native app version gate — inside `registerRoutes()`, ahead of CSRF so an outdated build gets its update prompt rather than an auth or CSRF error
 15. CSRF token issuance, then the CSRF protection mount — inside `registerRoutes()`. The Strava webhook and email-unsubscribe routes mount between the two, because their callers carry no token
 16. API route registration — inside `registerRoutes()`, behind the write hook that drops the cached coach-chat training context
