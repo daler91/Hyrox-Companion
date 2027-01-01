@@ -255,10 +255,10 @@ export async function processMissedWorkoutReminder(storage: IStorage, user: User
  * next action, not the verdict. The deep link lands on the session, which leads
  * with the three ways forward — fold it in, shorten it, or let it go.
  */
-export function buildMissedWorkoutPush(missed: MissedWorkoutData[]): PushPayload {
-  const sessions = missed.map(withoutLinks);
-  const [first] = sessions;
-  if (sessions.length === 1 && first) {
+export function buildMissedWorkoutPush(sessions: MissedWorkoutData[]): PushPayload {
+  const missed = sessions.map(withoutLinks);
+  const [first] = missed;
+  if (missed.length === 1 && first) {
     return {
       title: `Missed: ${first.focus}`,
       body: "Fold it into another day, shorten it, or let it go — see what each does to your plan.",
@@ -268,8 +268,8 @@ export function buildMissedWorkoutPush(missed: MissedWorkoutData[]): PushPayload
   }
 
   return {
-    title: `${sessions.length} missed sessions`,
-    body: `${sessions.map(s => s.focus).join(", ")} — fold them into other days, shorten them, or let them go.`,
+    title: `${missed.length} missed sessions`,
+    body: `${missed.map(m => m.focus).join(", ")} — fold them into other days, shorten them, or let them go.`,
     url: "/",
     category: "training",
   };
@@ -499,24 +499,24 @@ export async function processTodaySessionBrief(storage: IStorage, user: User, no
 }
 
 /** The session-brief push: names the session and deep-links to it, like the missed-workout push. */
-export function buildTodaySessionPush(data: TodaySessionData): PushPayload {
+export function buildTodaySessionPush(brief: TodaySessionData): PushPayload {
+  const data = { ...brief, sessions: brief.sessions.map(withoutLinks) };
   const dayWord = data.isTomorrow ? "Tomorrow" : "Today";
-  const sessions = data.sessions.map(withoutLinks);
-  const [first] = sessions;
-  if (sessions.length === 1 && first) {
+  const [first] = data.sessions;
+  if (data.sessions.length === 1 && first) {
     const parts: string[] = [];
     if (first.expectedDurationMin != null) parts.push(`~${first.expectedDurationMin} min`);
     if (first.expectedRpe != null) parts.push(`RPE ${first.expectedRpe}`);
     return {
       title: `${dayWord}: ${first.focus}`,
       body: parts.length > 0 ? parts.join(" · ") : first.mainWorkout.substring(0, 120),
-      url: todaySessionDeepLink(sessions),
+      url: todaySessionDeepLink(data.sessions),
       category: "training",
     };
   }
   return {
-    title: `${dayWord}: ${sessions.length} sessions`,
-    body: sessions.map((s) => s.focus).join(", "),
+    title: `${dayWord}: ${data.sessions.length} sessions`,
+    body: data.sessions.map((s) => s.focus).join(", "),
     url: "/",
     category: "training",
   };

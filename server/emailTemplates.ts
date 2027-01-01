@@ -325,18 +325,18 @@ export function todaySessionDeepLink(sessions: readonly TodaySessionItem[]): str
 
 export function buildTodaySessionEmail(
   user: User,
-  data: TodaySessionData,
+  brief: TodaySessionData,
 ): { subject: string; html: string } {
+  const data = { ...brief, sessions: brief.sessions.map(withoutLinks) };
   const name = getUserName(user);
   const dayWord = data.isTomorrow ? "Tomorrow" : "Today";
-  const sessions = data.sessions.map(withoutLinks);
-  const [first] = sessions;
+  const [first] = data.sessions;
   const subject =
-    sessions.length === 1 && first
+    data.sessions.length === 1 && first
       ? `${dayWord}: ${first.focus}`
-      : `${dayWord}: ${sessions.length} sessions`;
+      : `${dayWord}: ${data.sessions.length} sessions`;
 
-  const items = sessions
+  const items = data.sessions
     .map((session) => {
       const meta = sessionMetaLine(session);
       const excerpt = session.mainWorkout.substring(0, WORKOUT_EXCERPT_CHARS);
@@ -576,8 +576,9 @@ ${data.currentStreak > 0 ? `
 
 export function buildMissedWorkoutEmail(
   user: User,
-  missed: MissedWorkoutData[],
+  sessions: MissedWorkoutData[],
 ): { subject: string; html: string } {
+  const missed = sessions.map(withoutLinks);
   const name = getUserName(user);
   const count = missed.length;
   let sessionsSuffix = "";
@@ -589,7 +590,6 @@ export function buildMissedWorkoutEmail(
   const subject = `${count} missed workout${sessionsSuffix} — get back on track`;
 
   const workoutItems = missed
-    .map(withoutLinks)
     .map(
       (w) => `
     <div class="workout-item">
