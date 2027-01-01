@@ -101,6 +101,12 @@ function RecipeBuilderForm({
   const servingsNum = Number(servings);
   const valid = name.trim().length > 0 && ingredients.length > 0 && servingsNum > 0;
   const saveLabel = initial ? "Save" : "Create recipe";
+  let saveBlockedReason: string | null = null;
+  if (!isPending && !valid) {
+    if (name.trim().length === 0) saveBlockedReason = "Give the recipe a name to save.";
+    else if (ingredients.length === 0) saveBlockedReason = "Search below to add at least one ingredient.";
+    else if (servingsNum <= 0) saveBlockedReason = "Enter how many servings this makes.";
+  }
 
   const totals: NutritionMacroTotals = { calories: 0, protein: 0, carb: 0, fat: 0, fiber: 0 };
   for (const ing of ingredients) {
@@ -157,16 +163,22 @@ function RecipeBuilderForm({
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-3">
           <div className="col-span-2 space-y-1.5">
-            <Label htmlFor="recipe-name">Name</Label>
+            <Label htmlFor="recipe-name">
+              Name <span className="text-destructive">*</span>
+            </Label>
             <Input
               id="recipe-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              required
+              aria-required="true"
               data-testid="input-recipe-name"
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="recipe-servings">Servings</Label>
+            <Label htmlFor="recipe-servings">
+              Servings <span className="text-destructive">*</span>
+            </Label>
             <Input
               id="recipe-servings"
               type="number"
@@ -174,6 +186,8 @@ function RecipeBuilderForm({
               inputMode="decimal"
               value={servings}
               onChange={(e) => setServings(e.target.value)}
+              required
+              aria-required="true"
               data-testid="input-recipe-servings"
             />
           </div>
@@ -247,6 +261,16 @@ function RecipeBuilderForm({
         <p className="text-center text-[10px] text-muted-foreground">per serving</p>
       </div>
 
+      {saveBlockedReason && (
+        <output
+          id="recipe-save-hint"
+          className="block text-center text-xs text-muted-foreground"
+          data-testid="text-recipe-save-blocked"
+        >
+          {saveBlockedReason}
+        </output>
+      )}
+
       <DialogFooter>
         <Button variant="ghost" onClick={onClose} disabled={isPending}>
           Cancel
@@ -255,6 +279,7 @@ function RecipeBuilderForm({
           onClick={submit}
           disabled={!valid || isPending}
           aria-busy={isPending}
+          aria-describedby={saveBlockedReason ? "recipe-save-hint" : undefined}
           data-testid="button-save-recipe"
         >
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
