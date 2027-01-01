@@ -11,6 +11,7 @@ import {
   buildStructuredPerformance,
   buildUnitsContext,
   buildUpcomingWorkouts,
+  SESSION_TEXT_IS_DATA,
 } from "./prompts/coachingContext";
 import { buildExerciseMenu, formatExerciseSelectionBrief } from "./prompts/exerciseSelection";
 import { formatMafContext } from "./prompts/mafContext";
@@ -813,7 +814,7 @@ export function buildSystemPrompt(
     );
   }
 
-  let contextSection = `\n\n--- ATHLETE'S TRAINING DATA ---\n`;
+  let contextSection = `\n\n--- ATHLETE'S TRAINING DATA ---\n${SESSION_TEXT_IS_DATA}\n`;
 
   contextSection += buildCurrentDateContext(trainingContext);
   contextSection += buildUnitsContext(trainingContext);

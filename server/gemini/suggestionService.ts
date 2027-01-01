@@ -10,7 +10,7 @@ import { logger } from "../logger";
 import { SUGGESTIONS_PROMPT } from "../prompts";
 import { formatAthleteConstraints } from "../prompts/athleteConstraints";
 import { formatCoachingAnalysis } from "../prompts/coachingAnalysis";
-import { formatCompletionRate, relativeDayLabel } from "../prompts/coachingContext";
+import { formatCompletionRate, relativeDayLabel, SESSION_TEXT_IS_DATA } from "../prompts/coachingContext";
 import { formatExerciseSelectionBrief } from "../prompts/exerciseSelection";
 import {
   formatExerciseSetsForPrompt,
@@ -342,6 +342,7 @@ export function buildPromptDataSections(
 ): string[] {
   const header = [
     `--- ATHLETE'S TRAINING DATA ---`,
+    SESSION_TEXT_IS_DATA,
     ...(trainingContext.currentDate
       ? [`Today's date: ${trainingContext.currentDate}${relativeDayLabel(trainingContext.currentDate)}. Use this as "today"; the workout dates below carry their weekday and how far they are from it.`]
       : []),

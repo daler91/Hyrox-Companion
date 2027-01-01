@@ -359,15 +359,18 @@ async function applySuggestion(
   // all-or-nothing semantics for the auto-coach apply loop (C2).
   const rawUpdateValue = buildUpdateValue(suggestion, entry);
   const updateValue = normalizeWorkoutTextUnits(rawUpdateValue, unitPreferences) ?? rawUpdateValue;
-  const suggestionInputs = carryPriorCoachState(
-    withCoachModificationMetadata(
-      inputsUsed,
-      suggestion,
-      coachSignals,
-      buildTextResultingWorkout(entry, suggestion.targetField, updateValue),
-    ),
-    entry.aiInputsUsed,
+  let suggestionInputs = withCoachModificationMetadata(
+    inputsUsed,
+    suggestion,
+    coachSignals,
+    buildTextResultingWorkout(entry, suggestion.targetField, updateValue),
   );
+  // With no exercise table this text is the session, and nobody is asked
+  // before it is rewritten: keep what it said, as a structured replace does.
+  if (suggestion.action === "replace" && suggestion.targetField === "mainWorkout") {
+    suggestionInputs = withReplacedPrescription(suggestionInputs, entry);
+  }
+  suggestionInputs = carryPriorCoachState(suggestionInputs, entry.aiInputsUsed);
   await storage.plans.updatePlanDay(
     suggestion.workoutId,
     {

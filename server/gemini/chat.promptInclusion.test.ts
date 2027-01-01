@@ -7,6 +7,7 @@ import {
   CHAT_HR_MEDICATION_GUIDANCE,
   CHAT_RED_FLAG_GUIDANCE,
 } from "../prompts";
+import { SESSION_TEXT_IS_DATA } from "../prompts/coachingContext";
 import { buildSuggestionsPrompt } from "./suggestionService";
 
 const CLEAN = { redFlagDetected: false, hrMedicationDetected: false };
@@ -174,6 +175,12 @@ describe("chat system prompt — parity with the auto-coach prompt", () => {
     expect(chat).toContain("- Hip Thrust &lt;3: trained 2x, max weight: 330 lbs");
     const suggestions = buildSuggestionsPrompt(ctx, [createMockUpcomingWorkout()], "Sub-90 half");
     expect(suggestions).toContain("- Hip Thrust &lt;3: trained 2x, max weight: 330 lbs");
+  });
+
+  it("names session text as data ahead of every session, in both prompts", () => {
+    const opening = `--- ATHLETE'S TRAINING DATA ---\n${SESSION_TEXT_IS_DATA}\n`;
+    expect(chat).toContain(opening);
+    expect(buildSuggestionsPrompt(ctx, [createMockUpcomingWorkout()], "Sub-90 half")).toContain(opening);
   });
 
   it("states the athlete's units outright, with or without logged workouts", () => {
