@@ -54,12 +54,19 @@ describe("markdownToEmailHtml", () => {
   const BLOCK_CASES = {
     "#Heading": "<p>#Heading</p>",
     "-bullet": "<p>-bullet</p>",
-    "1.numbered": "<p>1.numbered</p>",
+    "1.numbered": "<p>1. numbered</p>", // no list item; withoutWebAddresses adds the space
     "#   ": "<p>#</p>",
     "-": "<p>-</p>",
     "##  Spaced heading": "<h3>Spaced heading</h3>",
     "-    Real bullet": "<ul>\n<li>Real bullet</li>\n</ul>",
     "1)   Numbered": "<ol>\n<li>Numbered</li>\n</ol>",
+    // No block leaves a web address for a mail app to link, not even one that
+    // bold markers split.
+    "## See www.evil.example": "<h3>See [link removed]</h3>",
+    "- Plan: https://evil.example/plan": "<ul>\n<li>Plan: [link removed]</li>\n</ul>",
+    "1. Ask coach@evil.example": "<ol>\n<li>Ask coach@evil. example</li>\n</ol>",
+    "Open evil.example/login today.": "<p>Open evil. example/login today.</p>",
+    "**Note:** open evil.**example**/login": "<p>Note: open evil. example/login</p>",
   };
 
   it.each(Object.entries(BLOCK_CASES))("renders %j as %j", (markdown, html) => {

@@ -15,6 +15,26 @@ export function sanitizeHtml(str: string): string {
     .replaceAll("'", "&#39;");
 }
 
+/** An address that names itself: "https://…", "mailto:…", "www.…". */
+const EXPLICIT_ADDRESS = /(?:[a-z\d+-]{1,20}:\/\/|\bmailto:|\bwww\.)[^\s<>()[\]"'*]*/gi;
+/** A dot glued to the word after it, as in "name.com". */
+const GLUED_DOT = /\.(?=\p{L}{2})/gu;
+
+/**
+ * Text with no web address left in it, for an email or a notification.
+ *
+ * Mail apps turn a bare address into a link, so one that the AI, an imported
+ * plan or a synced title put into our text would look like a link we sent. An
+ * address that names itself is removed. Any other ("name.com") can't be told
+ * from a missing space ("squats.rest 90s"), so its dots get that space: the
+ * link is gone, and ordinary text still reads right.
+ *
+ * A bare IP address stays: it looks the same as a lifting tempo (3.1.1.0).
+ */
+export function withoutWebAddresses(text: string): string {
+  return text.replaceAll(EXPLICIT_ADDRESS, "[link removed]").replaceAll(GLUED_DOT, ". ");
+}
+
 /**
  * Sanitizes text on its way into an AI prompt. Escapes the characters that can
  * open or close a tag (`&`, `<`, `>`), so the text cannot break out of the

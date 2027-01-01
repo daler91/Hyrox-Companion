@@ -3,7 +3,7 @@ import type { User } from "@shared/schema";
 
 import { buildUnsubscribeUrl, getAppUrl } from "./emailUnsubscribeToken";
 import { markdownToEmailHtml } from "./utils/markdownToEmailHtml";
-import { sanitizeHtml } from "./utils/sanitize";
+import { sanitizeHtml, withoutWebAddresses } from "./utils/sanitize";
 
 export { getAppUrl };
 
@@ -49,6 +49,22 @@ export interface MissedWorkoutData {
   focus: string;
   mainWorkout: string;
   planName?: string;
+}
+
+/**
+ * A planned session with no web address in its text, as every email and push
+ * shows it. The AI and imported plans write this text as well as the athlete
+ * (see withoutWebAddresses).
+ */
+export function withoutLinks<T extends { focus: string; mainWorkout: string; planName?: string | null }>(
+  session: T,
+): T {
+  return {
+    ...session,
+    focus: withoutWebAddresses(session.focus),
+    mainWorkout: withoutWebAddresses(session.mainWorkout),
+    ...(session.planName ? { planName: withoutWebAddresses(session.planName) } : {}),
+  };
 }
 
 export function getUserName(user: User): string {
@@ -215,7 +231,7 @@ export function buildWeeklyReviewReminderEmail(
     <ul class="pr-list">${prs
       .map(
         (pr) =>
-          `<li>${sanitizeHtml(pr.exerciseName)} — ${sanitizeHtml(PR_METRIC_LABELS[pr.metric] ?? pr.metric)}</li>`,
+          `<li>${sanitizeHtml(withoutWebAddresses(pr.exerciseName))} — ${sanitizeHtml(PR_METRIC_LABELS[pr.metric] ?? pr.metric)}</li>`,
       )
       .join("")}</ul>`
       : "";
@@ -313,13 +329,14 @@ export function buildTodaySessionEmail(
 ): { subject: string; html: string } {
   const name = getUserName(user);
   const dayWord = data.isTomorrow ? "Tomorrow" : "Today";
-  const [first] = data.sessions;
+  const sessions = data.sessions.map(withoutLinks);
+  const [first] = sessions;
   const subject =
-    data.sessions.length === 1 && first
+    sessions.length === 1 && first
       ? `${dayWord}: ${first.focus}`
-      : `${dayWord}: ${data.sessions.length} sessions`;
+      : `${dayWord}: ${sessions.length} sessions`;
 
-  const items = data.sessions
+  const items = sessions
     .map((session) => {
       const meta = sessionMetaLine(session);
       const excerpt = session.mainWorkout.substring(0, WORKOUT_EXCERPT_CHARS);
@@ -572,6 +589,7 @@ export function buildMissedWorkoutEmail(
   const subject = `${count} missed workout${sessionsSuffix} — get back on track`;
 
   const workoutItems = missed
+    .map(withoutLinks)
     .map(
       (w) => `
     <div class="workout-item">

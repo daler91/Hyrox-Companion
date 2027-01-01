@@ -456,6 +456,8 @@ Each session becomes a standalone `workout_logs` row with `source = 'health_conn
 
 **Delivery.** Each email's claim is taken before it is built and its job never reruns (the job also sends a push, which a rerun would duplicate), so `sendEmail()` retries the send itself: a failure that may pass (Resend's `rate_limit_exceeded`, `application_error` or `internal_server_error`, a concurrent-request clash, or no response at all) is tried twice more, 2 s and 8 s apart (`EMAIL_SEND_RETRY_DELAYS_MS`); a failure that won't (a bad address, key or quota) ends the send at once. Every attempt carries the same Resend `Idempotency-Key` from `emailIdempotencyKey()`, the email kind plus a hash of the athlete id and their local date, and Resend drops a repeat of a key within 24 hours, so an attempt that was delivered but looked failed cannot arrive twice. Before 2026-11-19 a single failed attempt cost the athlete that window's email (tech debt #39).
 
+**Links.** The only links in an email are ours. Mail apps turn a bare web address into a link, and session text, exercise names and the coach's insights can be written by the AI, an imported plan or a synced app, so `withoutWebAddresses()` (`server/utils/sanitize.ts`) takes addresses out of them: one that names itself (`https://…`, `www.…`, `mailto:…`) becomes `[link removed]`, and any other (`name.com`) gets a space after its dots. The pushes built from the same sessions go through it too. A link the athlete keeps in a session is still there in the app. The athlete's own "Last week you said" line is quoted as typed.
+
 ### Environment Variables
 
 | Variable | Required | Description |
@@ -504,7 +506,7 @@ Each scheduled email goes out at its own **send hour** (0–23 in the athlete's 
 
 - **Trigger**: Daily at its send hour, for athletes with `emailAnalysisDigest` on, when a stored `analytics_results` row (`race_prediction` or `coach_insights`) is newer than `user.lastAnalysisDigestAt`
 - **Guard**: Claims `user.lastAnalysisDigestAt` (6-day window) — so at most about one digest a week however often the analyses refresh. **Never spends AI budget**: it reads stored rows only, so an athlete who has not opened those surfaces has no rows and gets no email. Malformed rows are ignored rather than treated as new.
-- **Data gathered**: Predicted finish time, confidence, cohort percentile and race readiness from the stored prediction; the coach's Markdown rendered through `server/utils/markdownToEmailHtml.ts` (escaped first; headings, bold, lists and paragraphs only)
+- **Data gathered**: Predicted finish time, confidence, cohort percentile and race readiness from the stored prediction; the coach's Markdown rendered through `server/utils/markdownToEmailHtml.ts` (escaped first; headings, bold, lists and paragraphs only, without web addresses)
 - **Subject line**: `Your training analysis: predicted finish H:MM:SS` (or `Your coach insights are ready`)
 - **Template**: Headline card, readiness note, the rendered insights, and a CTA to `/analytics`.
 

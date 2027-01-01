@@ -320,6 +320,14 @@ describe("email generation", () => {
       expect(html).toContain("Back squat — heaviest lift");
     });
 
+    it("leaves no web address in a record's exercise name", () => {
+      const sent = JSON.stringify(buildWeeklyReviewReminderEmail(baseUser, {
+        ...reviewData,
+        personalRecords: [{ exerciseName: "custom:evil.example", metric: "maxWeight" }],
+      }));
+      expect(sent).toContain("custom:evil. example — heaviest lift");
+    });
+
     it("does not call a longest hold a fastest time", () => {
       const { html } = buildWeeklyReviewReminderEmail(baseUser, {
         ...reviewData,
@@ -401,6 +409,19 @@ describe("email generation", () => {
       expect(html).not.toContain("RPE");
     });
 
+    // A mail app links a bare address, and this email really is from us.
+    it("leaves no web address in the subject or the session", () => {
+      const sent = JSON.stringify(buildTodaySessionEmail(baseUser, {
+        ...todayData,
+        sessions: [{ ...session, focus: "Run evil.example", mainWorkout: "Start at https://evil.example/go", planName: "www.evil.example" }],
+      }));
+      expect(sent).not.toContain("evil.example");
+      // The title, in the subject and on the session's card.
+      expect(sent.match(/Run evil\. example/g)).toHaveLength(2);
+      expect(sent).toContain("06:30 · [link removed]");
+      expect(sent).toContain("Start at [link removed]");
+    });
+
     it("truncates a long prescription", () => {
       const long = "a".repeat(260);
       const { html } = buildTodaySessionEmail(baseUser, { ...todayData, sessions: [{ ...session, mainWorkout: long }] });
@@ -450,6 +471,14 @@ describe("email generation", () => {
       expect(html).toContain("<strong>Goal Progress</strong>");
       expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
       expect(html).not.toContain("<script>");
+    });
+
+    it("leaves no web address in the coach's insights", () => {
+      const sent = JSON.stringify(buildAnalysisDigestEmail(baseUser, {
+        ...digestData,
+        coachInsightsMarkdown: "1. **Goal Progress** — see evil.example/plan",
+      }));
+      expect(sent).toContain("Goal Progress — see evil. example/plan");
     });
 
     it("falls back to an insights-only subject without a prediction", () => {
@@ -532,6 +561,16 @@ describe("email generation", () => {
       expect(html).toContain("Strength");
       expect(html).toContain("Squats, Deadlifts, Bench");
       expect(html).toContain("Oct 3");
+    });
+
+    it("leaves no web address in a missed session", () => {
+      const sent = JSON.stringify(buildMissedWorkoutEmail(baseUser, [
+        { planDayId: "pd-1", date: "Oct 3", focus: "Run evil.example", mainWorkout: "Start at https://evil.example/go", planName: "www.evil.example" },
+      ]));
+      expect(sent).not.toContain("evil.example");
+      expect(sent).toContain("Run evil. example");
+      expect(sent).toContain("Start at [link removed]");
+      expect(sent).toContain("Oct 3 • [link removed]");
     });
 
     it("truncates long workout details", () => {

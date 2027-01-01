@@ -1,6 +1,6 @@
 import { describe, expect,it } from "vitest";
 
-import { ampersandsToAnd, createStreamingOutputValidator, formatZodIssues, sanitizeForLog, sanitizeUserInput, validateAiOutput } from "./sanitize";
+import { ampersandsToAnd, createStreamingOutputValidator, formatZodIssues, sanitizeForLog, sanitizeUserInput, validateAiOutput, withoutWebAddresses } from "./sanitize";
 
 describe("sanitizeUserInput", () => {
   it("should replace XML tags to prevent prompt injection", () => {
@@ -17,6 +17,43 @@ describe("sanitizeUserInput", () => {
 
   it("escapes ampersands but leaves quotes and apostrophes as typed", () => {
     expect(sanitizeUserInput(`I can't do "deep" lunges & squats`)).toBe(`I can't do "deep" lunges &amp; squats`);
+  });
+});
+
+describe("withoutWebAddresses", () => {
+  it.each([
+    ["Open https://evil.example/login?a=1&b=2 now", "Open [link removed] now"],
+    ["(see HTTPS://EVIL.EXAMPLE)", "(see [link removed])"],
+    ["Plan:https://192.0.2.10/login", "Plan:[link removed]"],
+    ["www.evil.example/login", "[link removed]"],
+    ["mailto:coach@evil.example", "[link removed]"],
+  ])("removes an address that names itself: %s", (text, expected) => {
+    expect(withoutWebAddresses(text)).toBe(expected);
+  });
+
+  it.each([
+    ["Open evil.example/login now", "Open evil. example/login now"],
+    ["login.evil.co.uk", "login. evil. co. uk"],
+    ["Evil.Example", "Evil. Example"],
+    ["84921.example", "84921. example"],
+    ["coach@evil.example", "coach@evil. example"],
+    ["пример.рф", "пример. рф"],
+  ])("splits any other address at its dots: %s", (text, expected) => {
+    expect(withoutWebAddresses(text)).toBe(expected);
+  });
+
+  it("gives a missing space back instead of cutting words out of a workout", () => {
+    expect(withoutWebAddresses("3x10 squats.rest 90s.Then row")).toBe("3x10 squats. rest 90s. Then row");
+  });
+
+  it.each([
+    "5x1km @ 4:30/km, rest 90s",
+    "10.5 km easy, RPE 4.5",
+    "Tempo 3.1.1.0 squats @ 102.25 kg",
+    "e.g. bike erg, 6 a.m. start",
+    "10 min row... then easy. Done.",
+  ])("leaves ordinary training text alone: %s", (text) => {
+    expect(withoutWebAddresses(text)).toBe(text);
   });
 });
 
