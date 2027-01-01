@@ -22,7 +22,7 @@ export interface ChatTurnTelemetry {
   contextReadyAt?: number;
   /** When the first reply text was written: the time to first token ends here. */
   firstTextAt?: number;
-  /** Classic mode: whether the gate let the message through to the classifier, and its verdict. */
+  /** Classic mode: whether the gate let the message through to the classifier, and its verdict. Tools mode: the verdict, when auto-apply needed one. */
   planEdit?: { readonly gate: "closed" } | { readonly gate: "open"; readonly intent: string; readonly confidence: number };
   /** Tools mode: each tool the coach called, in order. */
   readonly toolCalls: string[];

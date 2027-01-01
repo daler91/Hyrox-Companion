@@ -328,6 +328,48 @@ describe("coachService triggerAutoCoach suggestion application", () => {
     });
   });
 
+  describe("the record of a free-text session the coach rewrote", () => {
+    const TEMPO = { focus: "Tempo Run", mainWorkout: "40 min tempo", accessory: "Calf raises 3x15", notes: "Flat route" };
+    const record = () => vi.mocked(storage.plans).updatePlanDay.mock.calls[0][1].aiInputsUsed?.replacedPrescription;
+
+    it("keeps what the athlete had planned", async () => {
+      mockBaseAutoCoachDeps(storage, buildTrainingContext, [makeTimelineEntry(TEMPO)]);
+      vi.mocked(generateWorkoutSuggestions).mockResolvedValue([makeSuggestion({ recommendation: "30 min easy" })]);
+      vi.mocked(storage.plans).updatePlanDay.mockResolvedValue({});
+
+      expect(await triggerAutoCoach("user-1")).toEqual({ adjusted: 1 });
+
+      expectPlanDayUpdate("day-1", { mainWorkout: "30 min easy" });
+      expect(record()).toEqual(TEMPO);
+    });
+
+    it("stays the athlete's version when the coach rewrites its own", async () => {
+      mockBaseAutoCoachDeps(storage, buildTrainingContext, [
+        makeTimelineEntry({ ...TEMPO, mainWorkout: "30 min easy", aiInputsUsed: { replacedPrescription: TEMPO } }),
+      ]);
+      vi.mocked(generateWorkoutSuggestions).mockResolvedValue([makeSuggestion({ recommendation: "20 min easy" })]);
+      vi.mocked(storage.plans).updatePlanDay.mockResolvedValue({});
+
+      await triggerAutoCoach("user-1");
+
+      expect(record()).toEqual(TEMPO);
+    });
+
+    it("is not made when the session itself keeps its text", async () => {
+      for (const suggestion of [
+        makeSuggestion({ targetField: "accessory", action: "replace", recommendation: "Calf raises 2x15" }),
+        makeSuggestion({ targetField: "mainWorkout", action: "append", recommendation: "4x100 m strides" }),
+      ]) {
+        vi.mocked(storage.plans).updatePlanDay.mockReset().mockResolvedValue({});
+        mockBaseAutoCoachDeps(storage, buildTrainingContext, [makeTimelineEntry(TEMPO)]);
+        vi.mocked(generateWorkoutSuggestions).mockResolvedValue([suggestion]);
+
+        expect(await triggerAutoCoach("user-1")).toEqual({ adjusted: 1 });
+        expect(record()).toBeUndefined();
+      }
+    });
+  });
+
   it("keeps notes suggestions as text writes for table-backed workouts", async () => {
     mockBaseAutoCoachDeps(storage, buildTrainingContext, [
       makeTimelineEntry({

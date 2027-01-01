@@ -196,6 +196,8 @@ function normalizeProposalAiSource(source: "rag" | "legacy" | "none"): string | 
 export interface CreatePlanAdjustmentProposalInput {
   userId: string;
   message: string;
+  /** The coach's own summary of the change, when it asked for the draft itself (propose_plan_changes). Never stored as the athlete's request. */
+  coachSummary?: string;
   history: Pick<ChatMessage, "role" | "content">[];
   aiContext: AIContext;
   /** Day the athlete is viewing when chatting from the workout-detail dialog. */
@@ -372,6 +374,7 @@ export async function createPlanAdjustmentProposal(
       upcomingWorkouts,
       structureBlockDayIds,
       userMessage: message,
+      coachSummary: input.coachSummary,
       history,
       planGoal: aiContext.trainingContext.activePlan?.goal ?? undefined,
       coachingMaterials: extractCoachingMaterialsText(aiContext),

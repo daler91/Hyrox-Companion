@@ -151,6 +151,27 @@ describe("buildPlanAdjustmentUserPrompt", () => {
     expect(prompt).not.toContain("FOCUSED DAY");
     expect(prompt).not.toContain("--- RECENT CONVERSATION ---");
     expect(prompt).not.toContain("--- RECENT PLAN CHANGES ---");
+    expect(prompt).not.toContain("coach_summary");
+  });
+
+  it("gives the coach's summary of the change as the coach's, ahead of the athlete's request", () => {
+    const prompt = buildPlanAdjustmentUserPrompt({
+      trainingContext,
+      upcomingWorkouts,
+      structureBlockDayIds: new Set(),
+      userMessage: "yes please",
+      coachSummary: "Swap Saturday <> Sunday",
+      history: [],
+    });
+
+    const [, summary] = /<coach_summary>\n(.*)\n<\/coach_summary>/.exec(prompt) ?? [];
+    const [, request] = /<user_input>\n(.*)\n<\/user_input>/.exec(prompt) ?? [];
+    // Escaped, so it can't close its own tag and go on as instructions.
+    expect(summary).toBe("Swap Saturday &lt;&gt; Sunday");
+    expect(request).toBe("yes please");
+    expect(prompt).toContain("not the athlete's own words");
+    expect(prompt).toContain("make no change in it that they didn't ask for or agree to");
+    expect(prompt.indexOf("coach_summary")).toBeLessThan(prompt.indexOf("user_input"));
   });
 
   it("gives the plan changes already made ahead of the conversation that asked for them", () => {

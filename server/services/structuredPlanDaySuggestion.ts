@@ -55,10 +55,11 @@ interface ReplacedDay {
 }
 
 /**
- * Keep what a structured "replace" swapped out as the day's "Originally
- * planned" record. Only the first replace records it, so a later one does not
- * record the coach's own earlier version as the original — unless `force`, for
- * a conversion that retitles the day. AI13 (CODEBASE_ANALYSIS_2026-10-03)
+ * Keep what a "replace" swapped out as the day's "Originally planned" record:
+ * a structured one, or the auto-coach's rewrite of a day that is only text.
+ * Only the first replace records it, so a later one does not record the
+ * coach's own earlier version as the original — unless `force`, for a
+ * conversion that retitles the day. AI13 (CODEBASE_ANALYSIS_2026-10-03)
  */
 export function withReplacedPrescription(
   inputs: CoachNoteInputs,

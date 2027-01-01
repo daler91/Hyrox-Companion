@@ -190,6 +190,16 @@ describe("createPlanAdjustmentProposal", () => {
     expect(vi.mocked(generatePlanAdjustment).mock.calls.at(-1)?.[0]).toMatchObject({ recentPlanChanges: recent, userMessage: "undo that" });
   });
 
+  it("gives the generation the coach's summary of the change apart from the athlete's words", async () => {
+    vi.mocked(storage.timeline).getUpcomingPlannedDays.mockResolvedValue([upcomingDay()] as never);
+    vi.mocked(generatePlanAdjustment).mockResolvedValue({ summaryMessage: "Done.", changes: [] });
+    const asked = { message: "yes please", coachSummary: "Make Thursday a class" };
+
+    await createPlanAdjustmentProposal({ ...input, ...asked });
+
+    expect(vi.mocked(generatePlanAdjustment).mock.calls.at(-1)?.[0]).toMatchObject({ userMessage: asked.message, coachSummary: asked.coachSummary });
+  });
+
   it("falls back with the safety note on a red flag, without generating", async () => {
     vi.mocked(storage.timeline.getUpcomingPlannedDays).mockResolvedValue([upcomingDay()] as never);
     vi.mocked(analyzeSafetySignals).mockReturnValue({
@@ -236,11 +246,12 @@ describe("createPlanAdjustmentProposal", () => {
     );
     vi.mocked(storage.workouts.getExerciseSetsByPlanDays).mockResolvedValue(new Map());
 
-    const result = await createPlanAdjustmentProposal(input);
+    const result = await createPlanAdjustmentProposal({ ...input, coachSummary: "Make Thursday a class" });
 
     expect(result.kind).toBe("proposal");
     const created = vi.mocked(storage.planProposals.create).mock.calls[0][0];
     expect(created.planId).toBe("plan-1");
+    // The athlete's words only, never the coach's summary of them.
     expect(created.userRequest).toBe(input.message);
     const changes = created.payload.changes;
     expect(changes.map((c: EnrichedPlanAdjustmentChange) => c.planDayId)).toEqual([
