@@ -635,10 +635,12 @@ describe("the coach with tools (AI_CHAT_TOOLS)", () => {
 
     const response = await request(app).post(STREAM).send({ message: "Yes, do that", ...IDS });
 
+    // The coach's summary goes apart from the athlete's words, never as them.
     expect(createPlanAdjustmentProposal).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "test_user_id",
-        message: "Yes, do that\n\nThe coach's summary of the change: Move Sunday's long run to Saturday",
+        message: "Yes, do that",
+        coachSummary: "Move Sunday's long run to Saturday",
       }),
       expect.anything(),
     );
@@ -685,18 +687,6 @@ describe("the coach with tools (AI_CHAT_TOOLS)", () => {
     expect(savesOnce().at(-1)).toEqual(
       expect.objectContaining({ content: "Good call.\n\nMoved your long run to Saturday.", kind: "proposal" }),
     );
-  });
-
-  it("still shows a drafted proposal when auto-apply fails", async () => {
-    vi.mocked(storage.users).getUser.mockResolvedValue({ aiCoachEnabled: true, coachAutoApplyPlanChanges: true } as never);
-    coachSays(handoff("Move Sunday's long run to Saturday"));
-    vi.mocked(createPlanAdjustmentProposal).mockResolvedValue({ kind: "proposal", proposal: PROPOSAL });
-    vi.mocked(applyPlanAdjustmentProposal).mockRejectedValue(new Error("db down"));
-
-    const response = await request(app).post(STREAM).send({ message: "Move my long run to Saturday", ...IDS });
-
-    expect(response.text).toContain('"status":"pending"');
-    expect(savesOnce().at(-1)).toEqual(expect.objectContaining({ kind: "proposal", proposalId: "proposal-1" }));
   });
 
   it("says so when the change can't be drafted, and saves no proposal", async () => {

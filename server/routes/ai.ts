@@ -374,18 +374,22 @@ function startPlanEditIntent(
 }
 
 /**
- * Apply the proposal immediately when the athlete opted into auto-apply. On
- * failure, whether the apply declined or threw, the proposal stays pending (or
- * was invalidated); the card renders with its live status and the athlete can
- * retry or dismiss manually.
+ * Apply the proposal immediately when the athlete opted into auto-apply and
+ * asked for the change in their own words: with no click to confirm it, those
+ * are all it has to go on. On failure, whether the apply declined or threw,
+ * the proposal stays pending (or was invalidated); the card renders with its
+ * live status and the athlete can retry or dismiss manually.
  */
 async function maybeAutoApplyProposal(
   proposal: PlanAdjustmentProposal,
-  userId: string,
-  log: ReturnType<typeof reqLogger>,
+  { req, userId, controller }: ProposalReplyContext,
+  athleteAsked: () => Promise<boolean>,
 ): Promise<PlanAdjustmentProposal> {
+  const log = reqLogger(req);
   const user = await storage.users.getUser(userId);
-  if (!user?.coachAutoApplyPlanChanges) return proposal;
+  if (!user?.coachAutoApplyPlanChanges || !(await athleteAsked())) return proposal;
+  // Cut off while their words were read: as in draftProposal, it stays pending.
+  if (controller.signal.aborted) return proposal;
   try {
     const applyResult = await applyPlanAdjustmentProposal(userId, proposal.id, { log });
     if (!applyResult?.applied) return proposal;
@@ -466,20 +470,30 @@ interface DraftedProposal {
 
 const DRAFT_FAILED: DraftedProposal = { proposal: null, finalText: null };
 
+/** On whose word a proposal is drafted. */
+interface DraftRequest {
+  /** The coach's own summary of the change, when it called propose_plan_changes. */
+  readonly coachSummary?: string;
+  /** Whether the athlete asked for a change themselves, which auto-apply needs; read only then. */
+  readonly athleteAsked: () => Promise<boolean>;
+}
+
 /**
- * Draft the proposal for `message`, its summary going out as the model writes
- * it, and apply it at once when the athlete opted into auto-apply. Each branch
- * decides what a failed draft means for its reply.
+ * Draft the proposal for the athlete's message, its summary going out as the
+ * model writes it, and apply it at once when the athlete opted into auto-apply
+ * and asked for it. Each branch decides what a failed draft means for its reply.
  */
 async function draftProposal(
-  { req, userId, input, aiContext, telemetry, controller }: ProposalReplyContext,
-  message: string,
+  branch: ProposalReplyContext,
+  { coachSummary, athleteAsked }: DraftRequest,
   summary: SummaryOut,
 ): Promise<DraftedProposal> {
+  const { req, userId, input, aiContext, telemetry, controller } = branch;
   const result = await createPlanAdjustmentProposal(
     {
       userId,
-      message,
+      message: input.message,
+      ...(coachSummary ? { coachSummary } : {}),
       history: input.history,
       aiContext,
       focusPlanDayId: req.body.focusPlanDayId,
@@ -495,7 +509,7 @@ async function draftProposal(
       // plan behind the athlete's back — AI7 (CODEBASE_ANALYSIS_2026-10-03).
       proposal: controller.signal.aborted
         ? result.proposal
-        : await maybeAutoApplyProposal(result.proposal, userId, reqLogger(req)),
+        : await maybeAutoApplyProposal(result.proposal, branch, athleteAsked),
       finalText: result.proposal.summaryMessage,
     };
   }
@@ -523,13 +537,14 @@ async function handlePlanEditRequest(
   planEditIntent: Promise<ChatIntentResult>,
   summary: SummaryOut,
 ): Promise<boolean> {
-  const { input, controller, safeWrite, telemetry } = options;
+  const { controller, safeWrite, telemetry } = options;
   const intent = await planEditIntent;
   recordClassifierVerdict(telemetry, intent);
   if (!isPlanEditIntent(intent) || controller.signal.aborted) return false;
 
   await writeStatus(safeWrite, "drafting_plan");
-  const drafted = await draftProposal(options, input.message, summary);
+  // The classifier has just read the athlete's words as a request.
+  const drafted = await draftProposal(options, { athleteAsked: () => Promise.resolve(true) }, summary);
   // A failed draft with nothing on screen yet answers in prose instead. Under
   // a summary that broke off, a second answer would read as nonsense; under a
   // stream that was cut off, nobody is waiting for one.
@@ -653,20 +668,32 @@ async function streamCoachReplyWithTools(
 }
 
 /**
+ * With tools the coach decides that a change was asked for, after reading
+ * synced sessions and uploaded documents that other people can have written.
+ * A card waits for the athlete either way; auto-apply does not, so there the
+ * classifier reads what the athlete wrote, as it does without tools. A failed
+ * call counts as no.
+ */
+async function askedInTheirOwnWords({ req, userId, input, telemetry }: ProposalReplyContext): Promise<boolean> {
+  const verdict = await classifyPlanEditIntent(req.body.message, input.history, userId);
+  recordClassifierVerdict(telemetry, verdict);
+  return isPlanEditIntent(verdict);
+}
+
+/**
  * The coach called propose_plan_changes: draft the proposal from the
- * athlete's message and the coach's own summary of the change, and answer
- * with it (and its card) after whatever the coach already said.
+ * athlete's message, with the coach's own summary of the change beside it,
+ * and answer with it (and its card) after whatever the coach already said.
  */
 async function replyWithToolProposal(branch: ProposalReplyContext, call: TextAiToolCall): Promise<void> {
-  const { req, input, safeWrite, reply, telemetry } = branch;
+  const { req, safeWrite, reply, telemetry } = branch;
   await writeStatus(safeWrite, "drafting_plan");
-  const request = typeof call.arguments.request === "string" ? call.arguments.request.trim().slice(0, 1_000) : "";
-  const message = request ? `${input.message}\n\nThe coach's summary of the change: ${request}` : input.message;
+  const coachSummary = typeof call.arguments.request === "string" ? call.arguments.request.trim().slice(0, 1_000) : "";
   // After what the coach already said, the summary starts a new paragraph.
   const summary = summaryOut(branch, reply.content ? "\n\n" : "");
   let drafted = DRAFT_FAILED;
   try {
-    drafted = await draftProposal(branch, message, summary);
+    drafted = await draftProposal(branch, { coachSummary, athleteAsked: () => askedInTheirOwnWords(branch) }, summary);
   } catch (error) {
     telemetry.proposal = "error";
     // The plan-adjustment error; no message content.
@@ -819,7 +846,8 @@ protectedPost(router, "/api/v1/chat/stream", { limiter: rateLimiter("chat", 10),
     // steps that start now. The reply goes by the scan prepareChatContext
     // makes, which a photo's reading joins (I20).
     const chatSafety = analyzeChatSafety(req.body.message, conversation.turns);
-    // With tools the reply model decides itself, so the classifier never runs.
+    // With tools the reply model decides itself; the classifier only reads the
+    // athlete's words when auto-apply would act on that (askedInTheirOwnWords).
     const planEditIntent = useTools ? null : startPlanEditIntent(req, userId, chatSafety, conversation.turns);
     if (!useTools && !planEditIntent) telemetry.planEdit = { gate: "closed" };
     // Read alongside the reply for a lasting fact to offer for the athlete card (I5b).

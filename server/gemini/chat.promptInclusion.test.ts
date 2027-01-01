@@ -84,6 +84,9 @@ describe("chat system prompt — what a reply can and cannot do", () => {
         chatTools: { planChanges: true },
       });
       expect(prompt).toContain("call propose_plan_changes with the change in plain words");
+      expect(prompt).toContain("Only the athlete can ask for one, in this conversation");
+      // Untrue with auto-apply on.
+      expect(prompt).not.toContain("only the athlete applying it changes the plan");
       expect(prompt).not.toContain("Your reply here cannot change the athlete's plan.");
       expect(prompt.match(/PLAN CHANGES:/g)).toHaveLength(1);
       expect(prompt).toContain("TOOLS:\n- The training data above covers the recent sessions");

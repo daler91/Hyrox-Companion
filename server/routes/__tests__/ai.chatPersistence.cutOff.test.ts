@@ -5,10 +5,11 @@ import type { AddressInfo } from "node:net";
 import type { PlanAdjustmentProposal } from "@shared/schema";
 import type express from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { generateJsonText } from "../../ai/providers";
-import { streamChatWithCoach } from "../../gemini";
+import { env } from "../../env";
+import { streamChatWithCoach, streamChatWithCoachTools } from "../../gemini";
 import { buildTrainingContext } from "../../services/ai";
 import { applyPlanAdjustmentProposal, createPlanAdjustmentProposal } from "../../services/planAdjustmentService";
 import { __resetSseRegistryForTests, drainSseStreams } from "../../sseRegistry";
@@ -44,7 +45,7 @@ vi.mock("../../storage", () => ({
 }));
 
 vi.mock("../../ai/providers", () => ({ generateJsonText: vi.fn() }));
-vi.mock("../../gemini", () => ({ streamChatWithCoach: vi.fn() }));
+vi.mock("../../gemini", () => ({ streamChatWithCoach: vi.fn(), streamChatWithCoachTools: vi.fn() }));
 
 vi.mock("../../services/ai", () => ({ buildTrainingContext: vi.fn() }));
 // The chat reads its training context through a per-athlete cache; here it
@@ -112,6 +113,10 @@ describe("the server-owned chat conversation", () => {
     vi.mocked(buildTrainingContext).mockResolvedValue("Training context" as never);
   });
 
+  afterEach(() => {
+    env.AI_CHAT_TOOLS = "false";
+  });
+
   it("stops the reply when the athlete leaves mid-stream, and saves only what reached them (AI10)", async () => {
     let providerCancelled!: (cancelled: boolean) => void;
     const providerOutcome = new Promise<boolean>((resolve) => {
@@ -175,5 +180,31 @@ describe("the server-owned chat conversation", () => {
     expect(savesOnce().at(-1)).toEqual(
       expect.objectContaining({ content: "Moved your long run ", kind: "proposal", proposalId: "proposal-1" }),
     );
+  });
+
+  it("applies nothing either when it is cut off while the athlete's words are checked", async () => {
+    env.AI_CHAT_TOOLS = "true";
+    vi.mocked(storage.users).getUser.mockResolvedValue({ aiCoachEnabled: true, coachAutoApplyPlanChanges: true } as never);
+    vi.mocked(streamChatWithCoachTools).mockImplementation(async function* () {
+      yield { type: "handoff", call: { id: "call-1", name: "propose_plan_changes", arguments: { request: "Move the long run to Saturday" } } };
+    });
+    vi.mocked(createPlanAdjustmentProposal).mockImplementation(async (input) => {
+      await input.onSummaryText?.("Moved your long run to Saturday.");
+      return {
+        kind: "proposal",
+        proposal: { id: "proposal-1", status: "pending", summaryMessage: "Moved your long run to Saturday.", payload: { changes: [] }, createdAt: new Date() } as unknown as PlanAdjustmentProposal,
+      };
+    });
+    vi.mocked(generateJsonText).mockImplementation(async () => {
+      // A deploy drains the stream before the classifier answers.
+      await drainSseStreams(0);
+      return { text: JSON.stringify({ intent: "plan_modification", confidence: 0.95 }), model: "fast" };
+    });
+
+    await request(app).post(STREAM).send({ message: "Move my long run to Saturday", ...IDS });
+
+    expect(generateJsonText).toHaveBeenCalledTimes(1);
+    expect(applyPlanAdjustmentProposal).not.toHaveBeenCalled();
+    expect(savesOnce().at(-1)).toEqual(expect.objectContaining({ kind: "proposal", proposalId: "proposal-1" }));
   });
 });
