@@ -281,6 +281,59 @@ describe("rateLimiter", () => {
     expect(key.split(":user:")[1]).toBe("user123");
   });
 
+  describe("with a shared bucket", () => {
+    const otherReq = () => ({ ...req, ip: "10.0.0.9", auth: () => ({ userId: "user456" }) });
+
+    it("counts different users together, and differently named buckets apart", () => {
+      const limiter = rateLimiter("garmin-account", 2, DEFAULT_WINDOW_MS, {
+        sharedBucket: (r) => (r.body as { account: string }).account,
+      });
+      const attempt = (caller: typeof req, account: string) =>
+        limiter({ ...caller, body: { account } } as unknown as Request, res as Response, next);
+
+      attempt(req, "a");
+      attempt(otherReq(), "a");
+      expect(next).toHaveBeenCalledTimes(2);
+
+      attempt(otherReq(), "a"); // the third on "a", whoever makes it
+      expect(next).toHaveBeenCalledTimes(2);
+      expect(res.status).toHaveBeenCalledWith(429);
+
+      attempt(req, "b");
+      expect(next).toHaveBeenCalledTimes(3);
+    });
+
+    it("counts a caller who has neither a user id nor an IP", () => {
+      const limiter = rateLimiter("garmin-connect-app", 1, DEFAULT_WINDOW_MS, { sharedBucket: () => "app" });
+
+      limiter({} as Request, res as Response, next);
+      limiter({} as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).toHaveBeenCalledWith(429);
+    });
+
+    it("keeps the shared count out of the RateLimit headers, which a per-user limiter sends", () => {
+      vi.mocked(rateLimit).mockClear();
+      rateLimiter("garmin-connect-app", 1, DEFAULT_WINDOW_MS, { sharedBucket: () => "app" })(req, res as Response, next);
+      rateLimiter("api", 1, DEFAULT_WINDOW_MS)(req, res as Response, next);
+
+      const sent = vi
+        .mocked(rateLimit)
+        .mock.calls.map((c) => (c[0] as { standardHeaders?: boolean }).standardHeaders);
+      expect(sent).toEqual([false, true]);
+    });
+  });
+
+  it("answers with the limiter's own message when it has one", () => {
+    const limiter = rateLimiter("garmin-connect-day", 1, DEFAULT_WINDOW_MS, { message: "Please try again tomorrow." });
+
+    limiter(req, res as Response, next);
+    limiter(req, res as Response, next);
+
+    expect(res.json).toHaveBeenCalledWith({ error: "Please try again tomorrow.", code: "RATE_LIMITED" });
+  });
+
   it("builds a fail-open limiter for safe-method reads but fail-closed for mutations (W6)", () => {
     vi.mocked(rateLimit).mockClear();
     const limiter = rateLimiter("analytics", 5, DEFAULT_WINDOW_MS);

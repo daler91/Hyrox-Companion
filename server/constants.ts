@@ -7,6 +7,9 @@ export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 /** Rate-limit window for static/proxy routes (15 minutes) */
 export const RATE_LIMIT_WINDOW_15M_MS = 15 * 60 * 1000;
 
+/** Rate-limit window for a cap the whole app shares (1 hour) */
+export const RATE_LIMIT_WINDOW_1H_MS = 60 * 60 * 1000;
+
 /** Analytics cache time-to-live (5 minutes) */
 export const ANALYTICS_CACHE_TTL_MS = 5 * 60 * 1000;
 

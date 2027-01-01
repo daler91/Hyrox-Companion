@@ -854,6 +854,8 @@ Entries expire after 7 days. The `idempotencyMiddleware` checks this table befor
 
 Shared rate-limit counters for the route limiters in `server/routeUtils.ts`, written through `PostgresRateLimitStore` (`server/rateLimitStore.ts`). Every environment except `NODE_ENV=test` (which uses an in-memory store) keeps its buckets here so limits apply globally across app replicas.
 
+A key names the limiter, then whose count it is: `:user:<id>`, `:ip:<address>` or, for a limit all users share, `:shared:<name>`. Account erasure removes the `:user:` ones. The Garmin sign-in limit's shared name is a keyed digest of the Garmin email, which the cleanup below removes within two days.
+
 | Column | Type | Constraints |
 |---|---|---|
 | `key` | text | Primary key |

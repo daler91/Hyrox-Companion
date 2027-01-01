@@ -54,6 +54,16 @@ describe("crypto key rotation (W6)", () => {
     expect(after.reencryptToken(migrated)).toBe(migrated);
   });
 
+  // A plain hash would be the same under every key, so anyone who can read the
+  // table could test a guessed email against it.
+  it("digests under the active key, so a digest can't be recomputed without it", async () => {
+    const before = await loadCrypto({ ENCRYPTION_KEY: KEY_V1 });
+    const digest = before.keyedDigest("limit", "athlete@example.com");
+
+    const after = await loadCrypto({ ENCRYPTION_KEY: KEY_V1, ENCRYPTION_KEY_V2: KEY_V2 });
+    expect(after.keyedDigest("limit", "athlete@example.com")).not.toBe(digest);
+  });
+
   it("still decrypts legacy unversioned ciphertext via the v1 slot", async () => {
     // A v1-tagged ciphertext with the version prefix stripped mimics the legacy
     // 3-part format that predates versioning.

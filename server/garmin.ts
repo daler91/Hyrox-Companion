@@ -8,7 +8,7 @@ import type {
 import type { InsertExerciseSet, WorkoutLog } from "@shared/schema";
 import { type GarminConnectBody, garminConnectBodySchema } from "@shared/schema/types/analyticsRequests";
 import { type DistanceUnit, type UnitPreferences } from "@shared/unitConversion";
-import type { Request, Response, Router } from "express";
+import type { NextFunction, Request, Response, Router } from "express";
 
 // @flow-js/garmin-connect ships as a CommonJS bundle that exposes its class
 // via `Object.defineProperty(exports, "GarminConnect", { get: ... })`. Node's
@@ -28,7 +28,8 @@ let GarminConnectCtor: typeof GarminConnectType = garminConnectModule.GarminConn
 type GarminConnect = GarminConnectType;
 
 import { isAuthenticated } from "./clerkAuth";
-import { RATE_LIMIT_WINDOW_15M_MS } from "./constants";
+import { MS_PER_DAY, RATE_LIMIT_WINDOW_1H_MS, RATE_LIMIT_WINDOW_15M_MS } from "./constants";
+import { keyedDigest } from "./crypto";
 import { db } from "./db";
 import { env } from "./env";
 import { logger, reqLogger } from "./logger";
@@ -61,9 +62,11 @@ import { getUserId } from "./types";
 // a buggy code path) could earn an IP ban for everyone. The layers below are
 // strict on purpose — prefer "annoy the user" over "earn an IP ban".
 //
-// Layer 1 — Express rate limiter
+// Layer 1 — Express rate limiters
 //   Per-user, per-route ceilings on /connect and /sync. First line of defence
-//   against accidental click spam.
+//   against accidental click spam. /connect also has a ceiling per Garmin email
+//   and one for the whole app, counted across users, because someone with
+//   several accounts gets a new per-user ceiling with each.
 //
 // Layer 2 — Per-user in-flight mutex (inFlightUsers)
 //   Refuses overlapping /connect or /sync requests for the same user. The
@@ -148,6 +151,27 @@ const LOG_CTX = "garmin" as const;
 // authenticated userId — otherwise users on the same NAT/VPN would throttle
 // each other.
 const garminConnectLimiter = rateLimiter("garmin-connect", 5, RATE_LIMIT_WINDOW_15M_MS);
+
+// The rest of Layer 1 for /connect, where the caller types the password. With
+// only the limit above, several accounts could together test any number of
+// passwords on somebody else's Garmin account, all from our IP. So attempts on
+// one Garmin email, and attempts in the whole app, are also counted whoever
+// makes them. The daily limit per athlete is for the app-wide one: without it,
+// three accounts could use up every hour and shut everyone else out.
+const GARMIN_CONNECTS_PER_DAY = 10;
+const garminConnectDayLimiter = rateLimiter("garmin-connect-day", GARMIN_CONNECTS_PER_DAY, MS_PER_DAY, {
+  message: `You've tried to connect Garmin ${GARMIN_CONNECTS_PER_DAY} times today. Please try again tomorrow.`,
+});
+const garminAccountLimiter = rateLimiter("garmin-account", GARMIN_CONNECTS_PER_DAY, MS_PER_DAY, {
+  // Lower-cased, so that changing the case doesn't start a new count.
+  sharedBucket: (req) => keyedDigest("garmin-account-limit-v1", (req.body as GarminConnectBody).email.toLowerCase()),
+  message: "There have been too many sign-in attempts for this Garmin account today. Please try again tomorrow.",
+});
+const garminAppLimiter = rateLimiter("garmin-connect-app", 60, RATE_LIMIT_WINDOW_1H_MS, {
+  sharedBucket: () => "app",
+  message: "Too many people are connecting Garmin right now. Please try again in an hour.",
+});
+
 const garminSyncLimiter = rateLimiter("garmin-sync", 5, RATE_LIMIT_WINDOW_15M_MS);
 // Status reads and disconnects were the only Garmin routes with no limiter;
 // disconnect also clears stored credentials, so it is worth bounding.
@@ -683,10 +707,7 @@ async function handleGarminStatus(req: Request, res: Response) {
 }
 
 async function handleGarminConnect(req: Request<Record<string, never>, unknown, GarminConnectBody>, res: Response) {
-  // Layer 5 — refuse before any login attempt if Garmin has us in jail. (The
-  // body has already been validated by the route's validateBody middleware.)
-  if (rejectIfCircuitOpen(res)) return;
-
+  // Already validated by the route's validateBody middleware.
   const { email, password } = req.body;
 
   const userId = getUserId(req);
@@ -995,6 +1016,15 @@ function rejectIfCircuitOpen(res: Response): boolean {
 }
 
 /**
+ * Layer 5 for /connect: refuse before any login attempt if Garmin has us in
+ * jail. It is middleware so that it runs ahead of the daily and shared limits.
+ * Garmin never sees an attempt refused here, so it doesn't count against them.
+ */
+function refuseWhileCircuitOpen(_req: Request, res: Response, next: NextFunction): void {
+  if (!rejectIfCircuitOpen(res)) next();
+}
+
+/**
  * Pre-flight checks for /sync. Returns true if the request was rejected
  * (response already sent), false if the caller should continue.
  */
@@ -1128,6 +1158,12 @@ export function registerGarminRoutes(router: Router): void {
     ...protectedMutationGuards,
     garminConnectLimiter,
     validateBody(garminConnectBodySchema),
+    refuseWhileCircuitOpen,
+    garminConnectDayLimiter,
+    // Per email before app-wide, so that refused attempts on one Garmin account
+    // don't use up everyone's hour.
+    garminAccountLimiter,
+    garminAppLimiter,
     asyncHandler(handleGarminConnect),
   );
   router.delete("/api/v1/garmin/disconnect", ...protectedMutationGuards, garminDisconnectLimiter, asyncHandler(handleGarminDisconnect));

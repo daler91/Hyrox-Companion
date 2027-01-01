@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { decryptToken,encryptToken } from './crypto';
+import { decryptToken, encryptToken, keyedDigest } from './crypto';
 
 // We need to mock env since it requires ENCRYPTION_KEY
 vi.mock('./env', () => {
@@ -72,6 +72,19 @@ describe('crypto utilities', () => {
       const corrupted = parts.join(':');
 
       expect(() => decryptToken(corrupted)).toThrow('Failed to decrypt token');
+    });
+  });
+
+  describe('keyedDigest', () => {
+    const email = 'athlete@example.com';
+
+    it('gives one value the same digest each time, and nothing else that digest', () => {
+      const digest = keyedDigest('limit', email);
+
+      expect(digest).toMatch(/^[0-9a-f]{64}$/);
+      expect(keyedDigest('limit', email)).toBe(digest);
+      expect(keyedDigest('limit', 'other@example.com')).not.toBe(digest);
+      expect(keyedDigest('another use', email)).not.toBe(digest);
     });
   });
 });

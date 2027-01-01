@@ -146,6 +146,7 @@ Rate limits are applied per-user (keyed by Clerk userId, falling back to the cli
 
 - **Default window:** 60 seconds
 - **Strava and Garmin routes, and the email unsubscribe link:** 15-minute window (the Strava webhook receiver keeps the default)
+- **Shared limits:** [connecting Garmin](#post-apiv1garminconnect) is also limited per Garmin email and for the whole app, counted across users. Those `429`s carry their own message and no `RateLimit-*` headers, because the count is other people's use
 - **Response on limit:** `429` with `RATE_LIMITED` code and a `Retry-After` header set to the full window length in seconds
 - **Headers:** `RateLimit-Policy`, `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the window resets) — the IETF draft-6 set that express-rate-limit sends for `standardHeaders: true`; legacy `X-RateLimit-*` headers are off
 - **Storage:** PostgreSQL-backed `rate_limit_buckets`, shared across app replicas outside tests
@@ -154,7 +155,7 @@ Rate limits are applied per-user (keyed by Clerk userId, falling back to the cli
   surface); everything else — every mutation, and so every auth, AI-spend and
   write route — fails **closed**.
 
-Implementation: `server/routeUtils.ts` — `rateLimiter(category, maxRequests, windowMs)`
+Implementation: `server/routeUtils.ts` — `rateLimiter(category, maxRequests, windowMs, options?)`
 
 ---
 
@@ -2135,7 +2136,11 @@ Returns the Garmin connection state for the authenticated user.
 Authenticate with Garmin using email + password and persist the encrypted credentials / OAuth tokens.
 
 - **Auth:** Required
-- **Rate limit:** `garmin-connect` category, 5 per 15-minute window per user
+- **Rate limit:** four categories, checked in this order. The last three come after the route's own `503 GARMIN_CIRCUIT_OPEN` check, so an attempt refused there doesn't count towards them.
+  - `garmin-connect`: 5 per 15 minutes per user
+  - `garmin-connect-day`: 10 per day per user
+  - `garmin-account`: 10 per day for one Garmin email, whichever user asks
+  - `garmin-connect-app`: 60 per hour for the whole app
 - **Body:** `{ email: string (valid email, max 254), password: string (1-256) }`
 - **Behavior:** Logs into Garmin _before_ writing any DB row — nothing is stored on failure. Fetches `getUserProfile()` to capture the display name (optional; non-fatal if it fails).
 - **Responses:**
@@ -2143,6 +2148,7 @@ Authenticate with Garmin using email + password and persist the encrypted creden
   - `400 { code: "VALIDATION_ERROR" }` — invalid email / empty password (`validateBody`)
   - `401 { code: "GARMIN_AUTH_FAILED" }` — invalid credentials or 2SV enabled (see error translation in `server/garmin.ts`)
   - `409 { code: "GARMIN_BUSY" }` — another Garmin op for the same user is in progress (per-user mutex)
+  - `429 { code: "RATE_LIMITED" }` — one of the limits above; the message says which
   - `503 { code: "GARMIN_CIRCUIT_OPEN" }` — global 429 breaker is tripped
 
 ### DELETE /api/v1/garmin/disconnect
