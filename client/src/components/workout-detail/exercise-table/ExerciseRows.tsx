@@ -229,17 +229,23 @@ function BlockAssignmentBadge({
   if (!option) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="hidden max-w-[9rem] shrink-0 truncate rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-block"
-          title={option.label}
-          aria-label={`Block assignment for ${label}: ${option.label}`}
-          data-testid="exercise-row-block-assignment"
-        >
-          {option.label}
-        </button>
-      </DropdownMenuTrigger>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="hidden max-w-[9rem] shrink-0 truncate rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-block"
+                aria-label={`Block assignment for ${label}: ${option.label}`}
+                data-testid="exercise-row-block-assignment"
+              >
+                {option.label}
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{option.label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <DropdownMenuContent align="end" className="max-h-72 min-w-56 overflow-y-auto">
         <BlockAssignmentPickerItems value={value} options={options} onAssign={onAssign} />
       </DropdownMenuContent>
