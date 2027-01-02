@@ -14,11 +14,9 @@ import {
   type PlanDayRecovery,
   planDayRecoveryEnum,
   planDays,
-  stoppedSecondsFor,
   timelineAnnotations,
   type TimelineEntry,
   trainingPlans,
-  type WorkoutLog,
   workoutLogs,
   type WorkoutStatus,
 } from "@shared/schema";
@@ -43,10 +41,15 @@ import {
 } from "drizzle-orm";
 
 import { db } from "../db";
-import { deviceSportTypeOf } from "../services/sessionDerivedFields";
 import { planDaysPastRetirement, planDaysWithinLifetimes } from "./planRetirement";
 import { deriveRaceDayOverride, type RaceDayOverride } from "./raceDayView";
 import { resolveUserToday } from "./shared";
+import {
+  attachDeviceActivity,
+  deviceActivityFields,
+  TIMELINE_LOG_COLUMNS,
+  type TimelineLog,
+} from "./timelineDeviceActivity";
 import {
   sortAndWindowTimelineEntries,
   type TimelinePageWindow,
@@ -54,8 +57,7 @@ import {
 } from "./timelineWindow";
 import type { WorkoutStorage } from "./workouts";
 
-function mapWorkoutLogToTimelineFields(log: WorkoutLog) {
-  const raw = log.deviceActivity?.raw;
+function mapWorkoutLogToTimelineFields(log: TimelineLog) {
   return {
     source: (log.source as "manual" | "strava") || "manual",
     // A Strava recording sits on a standalone import (source "strava") or on a
@@ -66,12 +68,9 @@ function mapWorkoutLogToTimelineFields(log: WorkoutLog) {
     // So the card and the review sheet can show (and flip) the training flag
     // without a second fetch.
     countsAsTraining: log.countsAsTraining,
-    deviceActivityName: raw?.name ?? null,
-    // Names the unit avg_cadence is in (rpm for a ride, spm otherwise).
-    deviceSportType: deviceSportTypeOf(log),
-    // `duration` is moving time, so the stop it drops is worth showing next to
-    // it — see the workout_logs.duration column note.
-    stoppedSeconds: stoppedSecondsFor(log.deviceActivity),
+    // What a log without a snapshot reads as; attachDeviceActivity fills them in
+    // for the rest.
+    ...deviceActivityFields({ ...log, deviceActivity: null }),
     suggestedPlanDayId: log.suggestedPlanDayId,
     suggestedWorkoutLogId: log.suggestedWorkoutLogId,
     suggestedLinkConfidence: log.suggestedLinkConfidence,
@@ -214,7 +213,7 @@ function isUndoableMove(
 
 function createLinkedWorkoutEntry(
   day: PlanDay,
-  linkedLog: WorkoutLog,
+  linkedLog: TimelineLog,
   row: { planName: string; planId: string },
 ): TimelineEntry {
   return {
@@ -383,7 +382,7 @@ function toUpcomingPlannedDay(
 // day, or its day past a retirement cutoff) is shown the same way — C16/C17
 // (CODEBASE_ANALYSIS_2026-10-03).
 function createStandaloneWorkoutEntry(
-  log: WorkoutLog,
+  log: TimelineLog,
   planNameById: Map<string, string>,
 ): TimelineEntry {
   return {
@@ -450,8 +449,8 @@ function groupExerciseSetsByWorkoutLogId(sets: ExerciseSet[]): Map<string, Exerc
   return setsByWorkoutId;
 }
 
-function groupWorkoutLogsByPlanDayId(logs: WorkoutLog[]): Map<string, WorkoutLog[]> {
-  const logsByPlanDayId = new Map<string, WorkoutLog[]>();
+function groupWorkoutLogsByPlanDayId(logs: TimelineLog[]): Map<string, TimelineLog[]> {
+  const logsByPlanDayId = new Map<string, TimelineLog[]>();
   for (const log of logs) {
     if (log.planDayId) {
       addToGroup(logsByPlanDayId, log.planDayId, log);
@@ -575,6 +574,7 @@ export class TimelineStorage {
       fetchPlanDayExerciseSets(planDayIds),
       this.workoutStorage.getWorkoutStructuresByWorkoutLogs(workoutLogIds),
       this.workoutStorage.getWorkoutStructuresByPlanDays(planDayIds),
+      attachDeviceActivity(entries, workoutLogIds),
     ]);
 
     hydrateTimelineExerciseSets(entries, groupExerciseSetsByWorkoutLogId(allSets), setsByPlanDayId);
@@ -693,7 +693,7 @@ export class TimelineStorage {
     sqlLimit?: number,
     before?: string,
     retiredDayScope?: SQL,
-  ): Promise<WorkoutLog[]> {
+  ): Promise<TimelineLog[]> {
     // A log linked to a day past its plan's retirement cutoff gets no plan-day
     // entry in the "All plans" view. Retirement must never hide a session the
     // athlete actually did, so it is read here with the unlinked logs — C17
@@ -721,7 +721,7 @@ export class TimelineStorage {
     }
 
     let query = db
-      .select()
+      .select(TIMELINE_LOG_COLUMNS)
       .from(workoutLogs)
       .where(and(...conditions))
       .orderBy(desc(workoutLogs.date))
@@ -736,8 +736,8 @@ export class TimelineStorage {
 
   private buildTimelineEntries(
     scheduledDays: Awaited<ReturnType<TimelineStorage["fetchScheduledDays"]>>["scheduledDays"],
-    linkedWorkouts: WorkoutLog[],
-    standaloneWorkouts: WorkoutLog[],
+    linkedWorkouts: TimelineLog[],
+    standaloneWorkouts: TimelineLog[],
     today: string,
     planNameById: Map<string, string>,
     absences: AbsenceRange[],
@@ -829,7 +829,7 @@ export class TimelineStorage {
     const [linkedWorkouts, standaloneWorkouts] = await Promise.all([
       planDayIds.length > 0
         ? db
-            .select()
+            .select(TIMELINE_LOG_COLUMNS)
             .from(workoutLogs)
             .where(and(eq(workoutLogs.userId, userId), inArray(workoutLogs.planDayId, planDayIds)))
             // Newest first, the order un-completing a day folds its logs back in
@@ -868,7 +868,7 @@ export class TimelineStorage {
       planId,
       sqlOverFetch,
     );
-    // Window BEFORE hydrating: attachExerciseSets fans out four batch reads keyed
+    // Window BEFORE hydrating: attachExerciseSets fans out five batch reads keyed
     // by entry ids, so hydrating the full over-fetched merge (offset + 3x limit
     // PER SOURCE — ~3000 entries for the production limit=500 call) did
     // O(over-fetch) hydration for O(limit) returned rows. The reorder is safe:
