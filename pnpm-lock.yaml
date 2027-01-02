@@ -68,8 +68,8 @@ importers:
         specifier: ^1.8.0
         version: 1.8.0
       '@fontsource/geist-mono':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/geist-sans':
         specifier: ^5.3.1
         version: 5.3.1
@@ -1360,8 +1360,8 @@ packages:
   '@flow-js/garmin-connect@1.8.0':
     resolution: {integrity: sha512-EKvPkGueAKjJVr1XibAp3SIHqm0P2zGkap7ITdY4lhs3ExS+f4CzfjPk0oLxgbwbjpojBE18fE/mRy5CT8OfnA==}
 
-  '@fontsource/geist-mono@5.3.1':
-    resolution: {integrity: sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g==}
+  '@fontsource/geist-mono@6.0.1':
+    resolution: {integrity: sha512-WUNAb8cVE25AV5xVRjdBUjre57rjDun0PlblCTf/3b6AuTUuOJmouJVKVmMy6Rk7eedYPpVwW0onJ6PZ1PVvuQ==}
 
   '@fontsource/geist-sans@5.3.1':
     resolution: {integrity: sha512-uSKsOZOxmOnGwLeliFyzojmLwTrVoi45AzY2bOPUOwQP7dBl14y8ck0TpwX9filu59SjdLUOZMItNxBL1xzRRA==}
@@ -7770,7 +7770,7 @@ snapshots:
       - debug
       - supports-color
 
-  '@fontsource/geist-mono@5.3.1': {}
+  '@fontsource/geist-mono@6.0.1': {}
 
   '@fontsource/geist-sans@5.3.1': {}
 
