@@ -4,7 +4,7 @@ import { SectionHeading } from "./SectionHeading";
 
 export function HowItWorks() {
   return (
-    <section id="how-it-works" className="py-20 md:py-28 bg-muted/30">
+    <section id="how-it-works" className="scroll-mt-16 py-20 md:py-28 bg-muted/30">
       <div className="container mx-auto px-4">
         <SectionHeading
           eyebrow="How It Works"

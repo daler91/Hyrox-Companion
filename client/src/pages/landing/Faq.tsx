@@ -5,7 +5,7 @@ import { SectionHeading } from "./SectionHeading";
 
 export function Faq() {
   return (
-    <section id="faq" className="py-20 md:py-28">
+    <section id="faq" className="scroll-mt-16 py-20 md:py-28">
       <div className="container mx-auto px-4 max-w-3xl">
         <SectionHeading
           eyebrow="FAQ"
