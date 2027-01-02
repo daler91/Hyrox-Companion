@@ -75,7 +75,7 @@ export function Features() {
   // Stretch a lone last card across both columns so the grid never ends with a gap.
   const hasOrphan = FEATURES.length % 2 === 1;
   return (
-    <section id="features" className="py-20 md:py-28">
+    <section id="features" className="scroll-mt-16 py-20 md:py-28">
       <div className="container mx-auto px-4">
         <SectionHeading
           eyebrow="Features"
