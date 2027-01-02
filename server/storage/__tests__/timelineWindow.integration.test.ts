@@ -1,5 +1,5 @@
 import { isUnplannedLog } from "@shared/planDayKind";
-import { planDays, trainingPlans } from "@shared/schema";
+import { type DeviceActivitySnapshot, planDays, trainingPlans, workoutLogs } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -104,6 +104,30 @@ describe("TimelineStorage.getTimeline (real Postgres)", () => {
     // The unbounded (export / email digest) call hydrates everything too.
     const all = await storage.timeline.getTimeline(ALICE);
     expect(all.find((e) => e.workoutLogId === hydratedLogId)?.exerciseSets).toHaveLength(2);
+  });
+
+  it("reads the device fields of the entries on the page from their snapshots", async () => {
+    const snapshot = (name: string, sportType: string): DeviceActivitySnapshot => ({
+      provider: "strava",
+      raw: { name, sport_type: sportType, moving_time: 1800, elapsed_time: 1920 } as DeviceActivitySnapshot["raw"],
+      filledColumns: [],
+      linkedAt: "2026-05-10T08:00:00.000Z",
+    });
+    await db.update(workoutLogs).set({ deviceActivity: snapshot("Lunch Ride", "Ride") }).where(eq(workoutLogs.id, linkedLogId));
+    await db.update(workoutLogs).set({ deviceActivity: snapshot("Morning Run", "Run") }).where(eq(workoutLogs.id, hydratedLogId));
+    // An import from before the snapshot column: its focus is the sport type.
+    const legacy = await seedWorkoutLog(ALICE, "2026-05-03", { source: "strava", focus: "Hike" });
+
+    const { entries } = await storage.timeline.getTimelinePage(ALICE, { limit: 50 });
+    const deviceFields = (logId: string) => {
+      const entry = entries.find((e) => e.workoutLogId === logId);
+      return [entry?.deviceActivityName, entry?.deviceSportType, entry?.stoppedSeconds];
+    };
+
+    expect(deviceFields(linkedLogId)).toEqual(["Lunch Ride", "Ride", 120]);
+    expect(deviceFields(hydratedLogId)).toEqual(["Morning Run", "Run", 120]);
+    expect(deviceFields(legacy.id)).toEqual([null, "Hike", null]);
+    expect(entries.find((e) => e.date === "2026-05-05")).toMatchObject({ deviceActivityName: null, deviceSportType: null, stoppedSeconds: null });
   });
 
   it("pages the merge by date cursor, never splitting a day, and hydrates each page (P3)", async () => {

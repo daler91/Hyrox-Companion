@@ -240,6 +240,15 @@ describe("TimelineStorage standalone workout plan association", () => {
     });
   });
 
+  it("leaves the wide snapshot and prescribed texts out of the over-fetched base read", async () => {
+    await storage.getTimeline("user-1");
+
+    const columns = Object.keys(vi.mocked(db.select).mock.calls.map(([fields]) => fields ?? {}).find((fields) => "mainWorkout" in fields) ?? {});
+    expect(columns).toContain("notes");
+    expect(columns).not.toContain("deviceActivity");
+    expect(columns).not.toContain("prescribedMainWorkout");
+  });
+
   it("tags a standalone workout that carries its own planId with the plan name", async () => {
     standaloneRows = [logRow("x", { planId: "plan-1" })];
 
